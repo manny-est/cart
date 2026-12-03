@@ -9,7 +9,7 @@ const image = process.argv[2];
 if (!image) throw Error("Usage: node scripts/verify-image.mjs IMAGE");
 const name = "cart-release-" + randomBytes(5).toString("hex"),
   volume = name + "-data",
-  backup = mkdtempSync(join(tmpdir(), name));
+  backup = mkdtempSync(join(process.env.CART_VERIFY_TMPDIR ?? tmpdir(), name));
 const credentials = {
   ADMIN_PASSWORD: randomBytes(24).toString("hex"),
   API_TOKEN: randomBytes(24).toString("hex"),
@@ -151,7 +151,7 @@ try {
     );
   const scan = `import fs from 'node:fs';import assert from 'node:assert/strict';
  assert.ok(!fs.existsSync('/app/.env'));assert.deepEqual(fs.readdirSync('/data'),[]);
- function scan(dir){for(const item of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+item.name;if(item.isDirectory())scan(p);else{assert.ok(!/\\.sqlite|\\.env$/.test(p));const text=fs.readFileSync(p,'utf8');assert.ok(!text.includes('/mnt/cart'));assert.ok(!text.includes('192.168.1.55'));assert.ok(!/dckr_pat_[A-Za-z0-9_-]+/.test(text));}}}scan('/app/src');scan('/app/dist');`;
+ function scan(dir){for(const item of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+item.name;if(item.isDirectory())scan(p);else{assert.ok(!/\\.sqlite|\\.env$/.test(p));const text=fs.readFileSync(p,'utf8');assert.ok(!text.includes('/home/'));assert.ok(!/dckr_pat_[A-Za-z0-9_-]+/.test(text));}}}scan('/app/src');scan('/app/dist');`;
   docker([
     "run",
     "--rm",

@@ -1,7 +1,38 @@
+import { isIP } from "node:net";
 export function readConfig(env = process.env) {
   for (const key of ["ADMIN_PASSWORD", "API_TOKEN"])
     if (!env[key]?.trim())
       throw new Error(`${key} must be configured and non-empty`);
+  for (const key of ["ADMIN_PASSWORD", "API_TOKEN"]) {
+    const value = env[key].trim().toLowerCase();
+    if (
+      /^(?:replace[-_ ]|change[-_ ]?me|your[-_ ]|example|placeholder)/.test(
+        value,
+      ) ||
+      ["admin", "password", "secret", "token", "changethis"].includes(value)
+    )
+      throw new Error(
+        `${key} must be a private credential, not an example placeholder`,
+      );
+  }
+  const trustedProxyCidrs = (env.TRUSTED_PROXY_CIDRS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const cidr of trustedProxyCidrs) {
+    const [address, bits, ...extra] = cidr.split("/"),
+      family = isIP(address),
+      max = family === 4 ? 32 : 128;
+    if (
+      !family ||
+      extra.length ||
+      (bits !== undefined &&
+        (!/^\d+$/.test(bits) || Number(bits) < 1 || Number(bits) > max))
+    )
+      throw new Error(
+        "TRUSTED_PROXY_CIDRS must contain explicit IP addresses or CIDRs; wildcard trust is forbidden",
+      );
+  }
   if (env.API_TOKEN === env.ADMIN_PASSWORD)
     throw new Error("ADMIN_PASSWORD and API_TOKEN must be different");
   const guid = env.USE_USER_GUID ?? "false",
@@ -18,6 +49,7 @@ export function readConfig(env = process.env) {
       "USER_COMMAND_COOLDOWN_SECONDS must be a non-negative finite number",
     );
   return {
+    trustedProxyCidrs,
     adminPassword: env.ADMIN_PASSWORD,
     apiToken: env.API_TOKEN,
     useUserGuid: guid === "true",

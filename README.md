@@ -27,15 +27,15 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.0.1/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.0.1/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
 docker compose up -d --wait
 ```
 
-Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API guide at `/docs`. For example, a host at `192.168.1.20` serves the game at `http://192.168.1.20:3000/`. No default admin password or API token is supplied. Viewing is open on the network where you publish the port; controller commands and administration require their respective credentials.
+Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API guide at `/docs`. For example, a host named `cart.example.test` serves the game at `http://cart.example.test:3000/`. No default admin password or API token is supplied. Viewing is open on the network where you publish the port; controller commands and administration require their respective credentials.
 
 ### Docker Compose example
 
@@ -44,16 +44,19 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.0.0}"
+    image: "${CART_IMAGE:-mannyest/cart:1.0.1}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set admin password in .env}"
       API_TOKEN: "${API_TOKEN:?Set API token in .env}"
+      TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
       USE_USER_GUID: "${USE_USER_GUID:-false}"
       USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
     volumes:
       - cart-data:/data
+    mem_limit: 384m
+    cpus: 1.0
     restart: unless-stopped
     init: true
     read_only: true
@@ -75,7 +78,7 @@ docker run -d --name golf-cart \
   --env-file .env \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.0.0
+  mannyest/cart:1.0.1
 ```
 
 ## Environment configuration
@@ -96,8 +99,9 @@ CART_PORT=3000
 | `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
 | `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
 | `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
+| `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.0.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `CART_IMAGE` | `mannyest/cart:1.0.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
@@ -236,7 +240,7 @@ docker build -t cart:dev .
 node scripts/verify-image.mjs cart:dev
 ```
 
-Browser checks use isolated demo data; no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` retains existing host-specific development configuration; use `compose.public.yaml` for portable distribution. Detailed original host operations are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
+Browser checks use isolated demo data; no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` is a generic development configuration; use `compose.public.yaml` for pull-only distribution. Portable development instructions are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
 
 The [release workflow](https://github.com/manny-est/cart/actions/workflows/release.yml) runs regression/browser checks and native image verification before publishing. Stable `vMAJOR.MINOR.PATCH` tags trigger publication; numbered Docker tags are never overwritten. CI builds/tests each platform, uploads verified images by digest, assembles the numbered manifest, verifies a pulled release image, promotes `latest` only for a newer stable version, and creates the GitHub release. Docker Hub documentation sync is attempted when token permissions allow it.
 
@@ -247,8 +251,8 @@ Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
 ```bash
-git tag -a v1.0.1 -m "Cart 1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.2 -m "Cart 1.0.2"
+git push origin v1.0.2
 ```
 
 Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.
@@ -257,4 +261,4 @@ Never move a published release tag or reuse a numbered Docker version. The workf
 
 Original source and procedural assets are **MIT licensed**; see [LICENSE](https://github.com/manny-est/cart/blob/main/LICENSE). Redistribution notices are in [docs/THIRD_PARTY_NOTICES.md](https://github.com/manny-est/cart/blob/main/docs/THIRD_PARTY_NOTICES.md) and `third_party/`. Three.js, Fastify and dependencies are bundled; no runtime model/font/sound downloads are required.
 
-One instance owns one world. This is a friendly department game, with a 64-viewer safeguard rather than a large-scale multiplayer benchmark. Keep clocks sane for timestamp cooldowns. Public internet hosting, TLS and integration identity policy are separate operator decisions. Headless checks verify audio activation/synthesis; physical speaker output depends on the viewing device.
+One instance owns one world. This is a friendly department game, with a 64-viewer safeguard rather than a large-scale multiplayer benchmark. Keep clocks sane for timestamp cooldowns. Public internet hosting, TLS and integration identity policy are separate operator decisions. See [SECURITY.md](https://github.com/manny-est/cart/blob/main/SECURITY.md) for trusted-LAN and HTTPS deployment guidance, proxy trust configuration and private vulnerability reporting. Headless checks verify audio activation/synthesis; physical speaker output depends on the viewing device.

@@ -24,7 +24,9 @@ export async function createApp(
   const app = Fastify({
     logger: false,
     bodyLimit: 8192,
-    trustProxy: false,
+    trustProxy: config.trustedProxyCidrs?.length
+      ? config.trustedProxyCidrs
+      : false,
     requestTimeout: 10000,
   });
   const viewers = new Set(),
@@ -48,7 +50,7 @@ export async function createApp(
       throw new ApiError(403, "CROSS_SITE", "Cross-site submission rejected.");
     if (
       req.headers.origin &&
-      req.headers.origin !== `${req.protocol}://${req.headers.host}`
+      req.headers.origin !== `${req.protocol}://${req.host}`
     )
       throw new ApiError(403, "CROSS_SITE", "Same-origin requests required.");
   }

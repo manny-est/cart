@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createApp } from "../src/server.mjs";
 import { Store } from "../src/store.mjs";
 import { readConfig } from "../src/config.mjs";
@@ -11,7 +13,9 @@ let app,
   password = "browser-test-admin";
 if (external) {
   if (!process.env.API_TOKEN || !process.env.ADMIN_PASSWORD)
-    process.loadEnvFile(".env");
+    throw new Error(
+      "External browser tests require independent ADMIN_PASSWORD and API_TOKEN environment values",
+    );
   token = process.env.API_TOKEN;
   password = process.env.ADMIN_PASSWORD;
 } else {
@@ -25,7 +29,7 @@ if (external) {
   await app.listen({ host: "127.0.0.1", port: 0 });
 }
 const url = external ?? `http://127.0.0.1:${app.server.address().port}`,
-  output = process.env.CART_TEST_OUTPUT ?? "/mnt/cart/tmp/browser";
+  output = process.env.CART_TEST_OUTPUT ?? join(tmpdir(), "cart-browser");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,

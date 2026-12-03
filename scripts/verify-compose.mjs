@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 const image = process.argv[2];
 if (!image) throw Error("Usage: node scripts/verify-compose.mjs IMAGE");
 const project = "cart-public-" + randomBytes(5).toString("hex"),
-  directory = mkdtempSync(join(tmpdir(), project));
+  directory = mkdtempSync(
+    join(process.env.CART_VERIFY_TMPDIR ?? tmpdir(), project),
+  );
 const env = {
   ...process.env,
   CART_IMAGE: image,

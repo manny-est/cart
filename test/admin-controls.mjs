@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
-const output = process.env.CART_ADMIN_TEST_OUTPUT ?? "/mnt/cart/tmp";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const output =
+  process.env.CART_ADMIN_TEST_OUTPUT ?? join(tmpdir(), "cart-admin");
 await mkdir(output, { recursive: true });
 import { createApp } from "../src/server.mjs";
 import { Store } from "../src/store.mjs";
@@ -172,6 +175,16 @@ try {
     guid.app.game.playerList()[0].guid,
     "90bf9f39-9e0f-4ce4-99fb-445e710a714e",
   );
+  const noJs = await browser.newPage({ javaScriptEnabled: false });
+  await noJs.goto(url + "/admin");
+  await noJs.locator("#password").fill("no-js-synthetic-password");
+  const nativePost = noJs.waitForRequest((r) =>
+    r.url().includes("/api/v1/admin/login"),
+  );
+  await noJs.getByRole("button", { name: "Sign in", exact: true }).click();
+  const submitted = await nativePost;
+  assert.equal(submitted.method(), "POST");
+  assert.ok(!submitted.url().includes("no-js-synthetic-password"));
   assert.deepEqual(errors, []);
   console.log(
     "Admin browser checks passed: all command buttons, distance/steering parameters, outcomes, shared five-second cooldown across sessions, immediate operator stop, GUID mode, no frontend token, HTTP-compatible request IDs, responsive layout.",
