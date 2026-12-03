@@ -47,7 +47,7 @@ docker compose up -d --force-recreate --wait
 | `ADMIN_PASSWORD` | Required shared admin password, no default. Set/change here; sessions clear on recreation. |
 | `API_TOKEN` | Required distinct controller Bearer token. Keep it in integration environment configuration. |
 | `USE_USER_GUID` | `false` by default: trimmed NFKC-normalized case-insensitive names identify players. `true`: a stable UUID is required on every command; changing display name does not reset cooldown or activity. |
-| `USER_COMMAND_COOLDOWN_SECONDS` | Nonnegative finite number, default `5`; `0` disables player cooldown. Maximum accepted configuration: 86400 seconds. |
+| `USER_COMMAND_COOLDOWN_SECONDS` | Nonnegative finite number, default `5`; `0` disables player cooldown. Blank or non-finite values are rejected. |
 
 Names and GUIDs are trusted attribution from your integration, not authentication. People with the same normalized name share a cooldown in name mode. Name/GUID records use separate namespaces; changing mode displays that mode's records without merging people. Existing unexpired cooldown timestamps survive configuration changes. Settings are read only in the admin UI.
 

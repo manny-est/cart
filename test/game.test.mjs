@@ -67,6 +67,33 @@ test("configuration requires distinct secrets and validates GUID/cooldown", () =
     () => readConfig({ ADMIN_PASSWORD: "x", API_TOKEN: "x" }),
     /different/,
   );
+  for (const value of ["", " ", "Infinity", "NaN", "1e308"]) {
+    assert.throws(
+      () =>
+        readConfig({
+          ADMIN_PASSWORD: "a",
+          API_TOKEN: "b",
+          USER_COMMAND_COOLDOWN_SECONDS: value,
+        }),
+      /COOLDOWN/,
+    );
+  }
+  assert.equal(
+    readConfig({
+      ADMIN_PASSWORD: "a",
+      API_TOKEN: "b",
+      USER_COMMAND_COOLDOWN_SECONDS: "172800",
+    }).cooldownMs,
+    172800000,
+  );
+  assert.equal(
+    readConfig({
+      ADMIN_PASSWORD: "a",
+      API_TOKEN: "b",
+      USER_COMMAND_COOLDOWN_SECONDS: "0",
+    }).cooldownMs,
+    0,
+  );
   assert.equal(config().cooldownMs, 5000);
   assert.equal(config().useUserGuid, false);
   assert.throws(
