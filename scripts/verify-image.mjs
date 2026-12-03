@@ -1,0 +1,382 @@
+// Portable verification: only uniquely named temporary containers and one owned volume.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const image = process.argv[2];
+if (!image) throw Error("Usage: node scripts/verify-image.mjs IMAGE");
+const name = "cart-release-" + randomBytes(5).toString("hex"),
+  volume = name + "-data",
+  backup = mkdtempSync(join(tmpdir(), name));
+const credentials = {
+  ADMIN_PASSWORD: randomBytes(24).toString("hex"),
+  API_TOKEN: randomBytes(24).toString("hex"),
+};
+const env = { ...process.env, ...credentials };
+let url, cookie, csrf;
+let stage = "image metadata";
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+function docker(args, options = {}) {
+  return execFileSync("docker", args, {
+    encoding: "utf8",
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    ...options,
+  });
+}
+async function request(path, body, headers = {}) {
+  return fetch(url + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Connection: "close",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+async function state() {
+  return request("/api/v1/state").then((r) => r.json());
+}
+async function login() {
+  const response = await request("/api/v1/admin/login", {
+    password: credentials.ADMIN_PASSWORD,
+  });
+  assert.equal(response.status, 200);
+  cookie = response.headers.get("set-cookie").split(";")[0];
+  const data = await request("/api/v1/admin/state", null, { cookie }).then(
+    (r) => r.json(),
+  );
+  csrf = data.csrfToken;
+  return data;
+}
+async function action(action, extra = {}) {
+  const response = await request(
+    "/api/v1/admin/actions",
+    { action, ...extra },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  assert.equal(response.status, 200);
+  return response.json();
+}
+async function command(
+  command,
+  user = randomUUID(),
+  params = {},
+  requestId = randomUUID(),
+) {
+  const body = { requestId, payload: { command, user, ...params } };
+  const response = await request("/api/v1/commands", body, {
+    Authorization: `Bearer ${credentials.API_TOKEN}`,
+  });
+  return { status: response.status, data: await response.json(), body };
+}
+async function until(check) {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return;
+    await delay(30);
+  }
+  throw Error("Verification timed out");
+}
+async function settle(id) {
+  let result;
+  await until(async () => {
+    result = await request("/api/v1/commands/" + id).then((r) => r.json());
+    return result.status !== "accepted";
+  });
+  return result;
+}
+function locate() {
+  const ports = JSON.parse(
+    docker(["inspect", name, "--format", "{{json .NetworkSettings.Ports}}"]),
+  );
+  url = "http://127.0.0.1:" + ports["3000/tcp"][0].HostPort;
+}
+async function start(settings = {}) {
+  try {
+    docker(["rm", "-f", name]);
+  } catch {}
+  docker([
+    "run",
+    "-d",
+    "--name",
+    name,
+    "--network",
+    "bridge",
+    "-p",
+    "127.0.0.1::3000",
+    "--mount",
+    `type=volume,source=${volume},target=/data`,
+    "--read-only",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges:true",
+    "-e",
+    "ADMIN_PASSWORD",
+    "-e",
+    "API_TOKEN",
+    "-e",
+    `USE_USER_GUID=${settings.guid ?? false}`,
+    "-e",
+    `USER_COMMAND_COOLDOWN_SECONDS=${settings.cooldown ?? 60}`,
+    image,
+  ]);
+  locate();
+  await until(async () => {
+    try {
+      return (await request("/readyz")).ok;
+    } catch {
+      return false;
+    }
+  });
+}
+try {
+  const labels = JSON.parse(
+    docker(["image", "inspect", image, "--format", "{{json .Config.Labels}}"]),
+  );
+  assert.equal(labels["org.opencontainers.image.licenses"], "MIT");
+  assert.equal(
+    labels["org.opencontainers.image.source"],
+    "https://github.com/manny-est/cart",
+  );
+  assert.ok(labels["org.opencontainers.image.version"]);
+  assert.ok(labels["org.opencontainers.image.revision"]);
+  if (process.env.GITHUB_SHA)
+    assert.equal(
+      labels["org.opencontainers.image.revision"],
+      process.env.GITHUB_SHA,
+    );
+  const scan = `import fs from 'node:fs';import assert from 'node:assert/strict';
+ assert.ok(!fs.existsSync('/app/.env'));assert.deepEqual(fs.readdirSync('/data'),[]);
+ function scan(dir){for(const item of fs.readdirSync(dir,{withFileTypes:true})){const p=dir+'/'+item.name;if(item.isDirectory())scan(p);else{assert.ok(!/\\.sqlite|\\.env$/.test(p));const text=fs.readFileSync(p,'utf8');assert.ok(!text.includes('/mnt/cart'));assert.ok(!text.includes('192.168.1.55'));assert.ok(!/dckr_pat_[A-Za-z0-9_-]+/.test(text));}}}scan('/app/src');scan('/app/dist');`;
+  docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--entrypoint",
+    "node",
+    image,
+    "--input-type=module",
+    "-e",
+    scan,
+  ]);
+  stage = "initial startup";
+  docker(["volume", "create", volume]);
+  await start();
+  await login();
+  await action("newRun", { seed: "release-verification" });
+  assert.equal((await request("/docs")).status, 200);
+  assert.equal((await request("/admin")).status, 200);
+  assert.equal(
+    (await command("forward", "invalid", { distance: 21 })).status,
+    400,
+  );
+  stage = "movement and falls";
+  const steer = await command("steerRight");
+  assert.equal(steer.status, 202);
+  await settle(steer.data.id);
+  assert.equal((await state()).cart.steering, 10);
+  const move = await command("forward", undefined, { distance: 5 });
+  assert.equal(move.status, 202);
+  assert.ok(Math.abs((await settle(move.data.id)).actualDistance - 5) < 0.001);
+  await action("restart");
+  const fall = await command("reverse", undefined, { distance: 20 });
+  assert.equal(fall.status, 202);
+  await until(async () => {
+    const s = await state();
+    return s.falls === 1 && s.phase === "ACTIVE";
+  });
+  for (let i = 0; i < 3; i++) await action("skip");
+  assert.equal((await state()).course.dark, true);
+  const lights = await command("lights", undefined, { enabled: true });
+  await settle(lights.data.id);
+  const admitted = await command("honk", "Persistence player");
+  assert.equal(admitted.status, 202);
+  const dup = await request("/api/v1/commands", admitted.body, {
+    Authorization: `Bearer ${credentials.API_TOKEN}`,
+  });
+  assert.equal(dup.status, 202);
+  assert.equal((await dup.json()).id, admitted.data.id);
+  const rejected = await command("honk", "Persistence player");
+  assert.equal(rejected.status, 429);
+  assert.ok(rejected.data.retryAfterMs > 0);
+  const pending = await command("forward", undefined, { distance: 20 });
+  const before = await state(),
+    oldCookie = cookie;
+  stage = "replacement persistence";
+  await start();
+  const after = await state();
+  assert.deepEqual(after.course, before.course);
+  assert.equal(after.level, 4);
+  assert.equal(after.falls, 1);
+  assert.equal(after.lights, true);
+  assert.equal(after.cart.x, after.course.spawn.x);
+  assert.equal(after.cart.steering, 0);
+  assert.notEqual(after.attemptId, before.attemptId);
+  assert.equal(after.queueDepth, 0);
+  assert.deepEqual(after.feed, []);
+  assert.equal(
+    (await request("/api/v1/commands/" + pending.data.id)).status,
+    404,
+  );
+  assert.equal(
+    (await request("/api/v1/admin/state", null, { cookie: oldCookie })).status,
+    401,
+  );
+  const restored = await login();
+  assert.equal(
+    restored.players.find((p) => p.name === "Persistence player").acceptedCount,
+    1,
+  );
+  assert.ok(
+    restored.players.find((p) => p.name === "Persistence player").retryAfterMs >
+      0,
+  );
+  assert.equal((await command("honk", "Persistence player")).status, 429);
+  stage = "GUID configuration";
+  await start({ guid: true, cooldown: 0 });
+  let data = await login();
+  assert.equal(data.players.length, 0);
+  assert.equal((await command("honk", "No GUID")).status, 400);
+  const guid = "7f41180a-72a7-46ec-bc47-804c0cc0f142";
+  assert.equal(
+    (await command("honk", "First", { userGuid: guid.toUpperCase() })).status,
+    202,
+  );
+  assert.equal(
+    (await command("lights", "Renamed", { userGuid: guid })).status,
+    202,
+  );
+  data = await login();
+  assert.equal(data.players.length, 1);
+  assert.equal(data.players[0].acceptedCount, 2);
+  const manual = await request(
+    "/api/v1/admin/commands",
+    { payload: { ...data.manualControls.identity, command: "steerCenter" } },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  assert.equal(manual.status, 202);
+  await start({ cooldown: 0 });
+  await login();
+  await action("newRun", { seed: "release-browser" });
+  if (process.env.CART_VERIFY_BROWSER === "1") {
+    execFileSync(process.execPath, ["test/browser.mjs"], {
+      env: { ...env, CART_TEST_URL: url },
+      stdio: "inherit",
+    });
+  }
+  // Stop-copy-reset-restore, following the documented backup procedure.
+  stage = "backup and restore";
+  const saved = await state();
+  docker(["stop", name]);
+  docker(["cp", name + ":/data/.", backup]);
+  docker(["start", name]);
+  locate();
+  await until(async () => {
+    try {
+      return (await request("/readyz")).ok;
+    } catch {
+      return false;
+    }
+  });
+  await login();
+  await action("newRun", { seed: "temporary-restore" });
+  docker(["stop", name]);
+  docker(["cp", backup + "/.", name + ":/data/"]);
+  docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--user",
+    "root",
+    "--cap-drop",
+    "ALL",
+    "--cap-add",
+    "CHOWN",
+    "--mount",
+    `type=volume,source=${volume},target=/data`,
+    "--entrypoint",
+    "chown",
+    image,
+    "-R",
+    "node:node",
+    "/data",
+  ]);
+  docker(["start", name]);
+  locate();
+  await until(async () => {
+    try {
+      return (await request("/readyz")).ok;
+    } catch {
+      return false;
+    }
+  });
+  assert.deepEqual((await state()).course, saved.course);
+  stage = "offline runtime";
+  // Built runtime remains functional with no network interface except loopback.
+  docker(["rm", "-f", name]);
+  docker([
+    "run",
+    "-d",
+    "--name",
+    name,
+    "--network",
+    "none",
+    "--mount",
+    `type=volume,source=${volume},target=/data`,
+    "-e",
+    "ADMIN_PASSWORD",
+    "-e",
+    "API_TOKEN",
+    image,
+  ]);
+  const offline = `import assert from 'node:assert/strict';let ready=false;for(let i=0;i<60;i++){try{ready=(await fetch('http://127.0.0.1:3000/readyz')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,50));}assert.ok(ready);for(const path of ['/','/admin','/docs','/assets/viewer.js','/api/v1/state'])assert.equal((await fetch('http://127.0.0.1:3000'+path)).status,200);let blocked=false;try{await fetch('https://example.com',{signal:AbortSignal.timeout(1200)});}catch{blocked=true;}assert.ok(blocked);`;
+  docker(["exec", name, "node", "--input-type=module", "-e", offline]);
+  const result = {
+    image,
+    passed: true,
+    architecture: docker([
+      "image",
+      "inspect",
+      image,
+      "--format",
+      "{{.Architecture}}",
+    ]).trim(),
+    version: labels["org.opencontainers.image.version"],
+    revision: labels["org.opencontainers.image.revision"],
+    checks: [
+      "image privacy",
+      "non-root startup",
+      "API/steering/movement",
+      "fall/respawn/night/headlights",
+      "retry/cooldown",
+      "replacement persistence/sessions/queue",
+      "GUID and zero cooldown",
+      "admin manual command",
+      "SQLite backup/restore",
+      "offline runtime",
+    ],
+  };
+  if (process.env.CART_VERIFY_REPORT)
+    writeFileSync(
+      process.env.CART_VERIFY_REPORT,
+      JSON.stringify(result, null, 2) + "\n",
+    );
+  console.log(JSON.stringify(result, null, 2));
+} catch (error) {
+  console.error(`[${stage}] ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  try {
+    docker(["rm", "-f", name]);
+  } catch {}
+  try {
+    docker(["volume", "rm", volume]);
+  } catch {}
+  rmSync(backup, { recursive: true, force: true });
+}

@@ -1,9 +1,15 @@
-.git
-node_modules
-dist
-.env
-.env.*
-.local
-test-results
-playwright-report
-*.sqlite*
+# Allowlist: deployment configuration, databases, screenshots and host docs never enter builds.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!src/
+!src/**
+!public/
+!public/**
+!scripts/
+!scripts/build.mjs
+!LICENSE
+!third_party/
+!third_party/**

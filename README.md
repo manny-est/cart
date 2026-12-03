@@ -1,124 +1,172 @@
 # Cart — collective driving club
 
-A small API-controlled golf cart game for coworkers. One shared cart, persistent steering, floating courses, exposed edges, occasional darkness, and two rear golf bags full of wobbling clubs. The server owns every movement; browser viewers share one world.
+[![Docker Hub version](https://img.shields.io/docker/v/mannyest/cart?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/mannyest/cart)
+[![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
-Original code is MIT licensed. One Node.js 24 process serves Fastify, a bundled Three.js scene, WebSockets, a plain HTML admin page and SQLite. One Docker container and one persistent volume; no accounts, external runtime services, paid keys or downloaded models.
+One cart. Everyone drives. Coworkers send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
-## Start and review
+![The actual Cart game, with a raised course and rear golf bags](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/game-daylight.png)
 
-Requirements: Linux with Docker Engine and Compose v2 or later. The first build downloads public npm dependencies and the official Node image. Runtime works without outbound networking or a GPU. Viewers need a WebGL 2 browser.
+- Shared server-owned simulation and synchronized browser viewers.
+- Bounded forward/reverse, persistent steering, centering, stop, horn and headlights.
+- Seeded slalom, winding and longer courses; falls, safe respawn and finish progression.
+- Night levels with real headlight illumination, two rear bags and eight swaying clubs.
+- Named command feed that fades over 30 seconds; independent player cooldowns.
+- Optional stable GUID tracking, retry protection and participation statistics.
+- Password-protected admin UI with browser driving controls.
+- One non-root Node.js container and one SQLite volume. All runtime assets are bundled; no accounts, external database, GPU on the server, paid keys or runtime internet connection.
+
+## Install from Docker Hub
+
+Published image: **[mannyest/cart](https://hub.docker.com/r/mannyest/cart)**. Use a numbered version for reproducible deployments; `latest` follows the newest verified stable version. Docker selects the matching published architecture automatically. See the release workflow/notes for the platforms verified for each version.
+
+Requirements: Docker Engine, Docker Compose v2+, and a WebGL 2 browser for viewing. The server itself needs no display or GPU.
+
+Create a fresh directory and download the release's portable configuration; no source clone or build is required:
 
 ```bash
-cd /mnt/cart/workspace
-cp .env.example .env  # only on a new checkout; preserve an existing .env
+mkdir golf-cart && cd golf-cart
+curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/.env.example -o .env.example
+cp .env.example .env
 chmod 600 .env
-# Edit .env: replace BOTH placeholder secrets with different random values.
-docker compose up -d --build --wait
+# Edit .env: set TWO different, long random secrets.
+docker compose up -d --wait
 ```
 
-On the supplied host, `.env` already contains generated local secrets. The game is available on the LAN at **http://192.168.1.55:3000/**, administration at **http://192.168.1.55:3000/admin**, and the API guide at **http://192.168.1.55:3000/docs**. Local access through http://127.0.0.1:3000 also works.
+Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API guide at `/docs`. For example, a host at `192.168.1.20` serves the game at `http://192.168.1.20:3000/`. No default admin password or API token is supplied. Viewing is open on the network where you publish the port; controller commands and administration require their respective credentials.
 
-Compose supports the standard `HOST_PORT:CONTAINER_PORT` mapping:
+### Docker Compose example
+
+This is the complete portable [compose.public.yaml](https://github.com/manny-est/cart/blob/main/compose.public.yaml). It pulls the published image and lets Docker choose the network; it imposes no custom subnet.
 
 ```yaml
-ports:
-  - "${CART_PORT:-3000}:3000"
+services:
+  cart:
+    image: "${CART_IMAGE:-mannyest/cart:1.0.0}"
+    ports:
+      - "${CART_PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set admin password in .env}"
+      API_TOKEN: "${API_TOKEN:?Set API token in .env}"
+      USE_USER_GUID: "${USE_USER_GUID:-false}"
+      USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
+    volumes:
+      - cart-data:/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  cart-data:
 ```
 
-With `CART_PORT=3000` this is equivalent to `"3000:3000"` and publishes the game on the host's network interfaces. Change `CART_PORT` in `.env` (for example `8085`), or edit the mapping directly to `"8085:3000"`, then apply it with `docker compose up -d --force-recreate --wait`. Keep the container port at `3000`.
+The default port mapping is equivalent to `"3000:3000"`. Use `CART_PORT=8085` for `8085:3000`, or `CART_PORT=127.0.0.1:3000` for loopback-only access. To track stable releases automatically, set `CART_IMAGE=mannyest/cart:latest`.
 
-For loopback-only access instead, set `CART_PORT=127.0.0.1:3000`; an SSH tunnel can then provide remote access:
+### docker run example
+
+Use a plain, unquoted `.env` file with generated hex/URL-safe secret values for this command; Docker's `--env-file` preserves quote characters literally.
 
 ```bash
-ssh -N -L 3000:127.0.0.1:3000 roamance@YOUR_SERVER
+docker run -d --name golf-cart \
+  -p 3000:3000 \
+  --env-file .env \
+  -v cart-data:/data \
+  --restart unless-stopped \
+  mannyest/cart:1.0.0
 ```
 
-The current LAN exposure was requested for testing. No router port forwarding or server firewall changes were made.
+## Environment configuration
 
-```bash
-docker compose ps                         # readiness / health
-docker compose logs --tail=50 golf-cart   # no secrets are logged
-docker compose stop                      # stop; retain container and data
-docker compose start --wait               # start existing container
-docker compose down                      # remove this project's services, retain data
+Example `.env` (replace both placeholders):
+
+```dotenv
+ADMIN_PASSWORD=replace-with-a-long-random-admin-password
+API_TOKEN=replace-with-a-different-long-random-controller-token
+USE_USER_GUID=false
+USER_COMMAND_COOLDOWN_SECONDS=5
+CART_PORT=3000
 ```
 
-The Compose project is named `cart`; only its network, container and volume are managed. Its dedicated bridge uses `10.241.253.0/28` because this host's default subnet pools are exhausted. If that subnet conflicts on another host, set optional `CART_SUBNET` to an unused private subnet. Never prune shared Docker resources. The review stack uses a normal private bridge; offline functionality is separately verified with `--network none`.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | Required | Shared password for `/admin`; no username. Changing it requires container recreation and invalidates sessions. |
+| `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
+| `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
+| `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
+| `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
+| `CART_IMAGE` | `mannyest/cart:1.0.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
+| `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
-## Configure and update
+No separate browser steering settings or controller token are needed in the admin page. Distance and steering increments are chosen in the Test drive panel; cooldown and GUID mode remain deployment settings.
 
-Edit the ignored `.env`, then recreate the container:
+For Compose, single-quote `.env` values containing a literal dollar sign. A literal dollar sign written directly in Compose YAML is escaped as `$$`. Docker `--env-file` has different quoting rules; generated hex/URL-safe values work unchanged with either installation method. Do not commit your real `.env` or share resolved Compose output containing secrets.
+
+After editing configuration:
 
 ```bash
 docker compose up -d --force-recreate --wait
 ```
 
-| Setting | Meaning |
-| --- | --- |
-| `ADMIN_PASSWORD` | Required shared admin password, no default. Set/change here; sessions clear on recreation. |
-| `API_TOKEN` | Required distinct controller Bearer token. Keep it in integration environment configuration. |
-| `USE_USER_GUID` | `false` by default: trimmed NFKC-normalized case-insensitive names identify players. `true`: a stable UUID is required on every command; changing display name does not reset cooldown or activity. |
-| `USER_COMMAND_COOLDOWN_SECONDS` | Nonnegative finite number, default `5`; `0` disables player cooldown. Blank or non-finite values are rejected. |
+## Watch, steer and administer
 
-Names and GUIDs are trusted attribution from your integration, not authentication. People with the same normalized name share a cooldown in name mode. Name/GUID records use separate namespaces; changing mode displays that mode's records without merging people. Existing unexpired cooldown timestamps survive configuration changes. Settings are read only in the admin UI.
+Open `/admin` and sign in using `ADMIN_PASSWORD`; there is no username. Use **Test drive** for directional arrows, steering centering, horn, headlights and stop. Adjust move distance (1–20 units) and steering change (1–10°). **Open live view** opens the game in another tab.
 
-Compose explicitly passes interpolated `.env` values into the container. A literal dollar sign in `.env` is easiest single-quoted: `ADMIN_PASSWORD='contains$a$dollar'`. A literal dollar sign directly in a Compose YAML value must be escaped as `$$`. Do not print `docker compose config` output into shared logs because it resolves secrets.
+![Actual browser driving controls in the admin panel, using isolated demo data](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-controls.png)
 
-To update source while preserving the volume:
+Manual commands use the same API admission, FIFO queue, retry handling and player cooldown as integrations. All admin tabs share the **Admin test driver** identity, including a fixed UUID in GUID mode. The panel shows the countdown, current steering/lights and command outcomes. The controller token stays server-side. **Emergency stop** acts immediately without waiting for a player cooldown.
 
-```bash
-git pull --ff-only
-docker compose up -d --build --wait
-```
+Other admin controls stop, pause/resume, restart the same layout, skip a level, or start a confirmed new game with an optional seed. New game resets level, falls, lights, participation and cooldowns. Restart/skip wait until any fall/success transition finishes. Settings and participation are read only; there are no player accounts or leaderboards. Sessions are HttpOnly/SameSite cookies, and mutations require CSRF protection.
 
-The application container runs as non-root, with a read-only root filesystem and writable `/data` volume. No dependencies install at startup. `/healthz` checks the process; `/readyz` reports game/storage readiness. On a storage write failure, mutation admission stops with 503 and the game displays an error; fix the volume and restart.
+The game view supports orbit, zoom and camera reset. Enable sound before hearing horns; mute and volume are local to your browser. Reduced-motion preferences soften cosmetics. Every fourth level is dark; API or admin headlights illuminate the route.
 
-## Drive through the API
+![Actual night level illuminated by headlights](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/game-headlights.png)
 
-Set `CART_URL` to the running server and `CART_API_TOKEN` to the integration token using your secure environment mechanism. The frontend never receives that token or the admin password.
+## Controller API
+
+Set `CART_URL` and `CART_API_TOKEN` in your integration's environment. Keep each person's name stable; in GUID mode, reuse one UUID per person.
 
 ```bash
 curl -X POST "$CART_URL/api/v1/commands" \
   -H "Authorization: Bearer $CART_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data '{"requestId":"move-001","payload":{
-    "command":"forward","user":"Manny Estrella",
+    "command":"forward","user":"Example player",
     "userGuid":"7f41180a-72a7-46ec-bc47-804c0cc0f142",
     "distance":5
   }}'
 ```
 
-A 202 receipt includes `id`, `acceptedAt`, `nextAllowedAt`, `runId`, `levelInstanceId` and `attemptId`. Read `GET /api/v1/commands/{id}` for `completed`, `blocked`, `cancelled` or `suppressed` outcomes with `actualDistance` and any interruption `reason`. Results expire after ten minutes. `GET /api/v1/state`, `/api/v1/level`, `/api/v1/config` and the read-only `/ws` stream provide shared state. The current contract and examples are bundled at `/docs` and `/api/v1/openapi.json`.
-
-| Command | Optional parameter / behavior |
+| Command | Parameter and effect |
 | --- | --- |
-| `forward`, `reverse` | `distance`: 1–20, default 5. Speed 20 units/s; stop after requested distance or first obstruction. |
-| `steerLeft`, `steerRight` | `angleDeg`: 1–10, default 10. Persistent steering clamped to ±30°. Stationary steering does not turn the chassis. |
-| `steerCenter` | Return steering to zero. |
-| `stop` | After normal cooldown admission, cancel earlier unfinished commands. Harmless during falls/transitions. |
+| `forward`, `reverse` | `distance`: 1–20, default 5. Move at 20 units/s along the current steering arc, then stop. |
+| `steerLeft`, `steerRight` | `angleDeg`: 1–10, default 10. Persistent steering clamped to ±30°; stationary steering does not rotate the chassis. |
+| `steerCenter` | Straighten the front wheels. |
+| `stop` | Cancel earlier unfinished commands after normal player admission. |
 | `honk` | `durationMs`: 100–1000, default 300. Shared one-second horn cooldown; suppression still consumes the player's turn. |
-| `lights` | `enabled`: boolean, or omit to toggle. Shared across viewers and preserved through falls/level changes. |
+| `lights` | `enabled`: boolean, or omit to toggle. Shared headlights survive falls and level changes. |
 
-Movement/steering are FIFO with five pending actions. Horn/lights apply on the next simulation tick. Accepted stop takes priority over earlier unfinished actions; later accepted drive actions retain their order. Queue overflow rejects without charging cooldown. The simulation runs at fixed 60Hz with 20Hz state snapshots, independent of viewers.
+A `202` receipt includes command ID, acceptance time, next allowed time, run/level/attempt identifiers. Read `GET /api/v1/commands/{id}` for completion, blocked/cancelled/suppressed outcomes and actual distance. Read `/api/v1/state`, `/api/v1/level`, `/api/v1/config` or `/ws` for shared state. Full schemas/examples are bundled at `/docs` and `/api/v1/openapi.json`.
 
-Display names are required, trimmed, 1–48 characters, and rendered as text. Unknown fields, invalid UUIDs in GUID mode, non-finite/out-of-range values and wrong command parameters reject with 400. Bodies are at most 8 KiB. Use JSON. Missing/invalid controller credentials return 401; admin CSRF failures return 403; stale context, inactive phase and changed retries return 409; large bodies return 413; non-JSON content returns 415; storage failure returns 503.
-
-Each player's five-second timer begins on acceptance, including steering, stop, honk and lights. Another person can act immediately. Concurrent requests for one identity cannot bypass the timer. A rejection does not change activity or extend the timer:
+There are five pending FIFO drive slots; horn/lights apply on the next simulation tick, and stop takes priority over earlier unfinished work. Every accepted player command consumes that player's turn, including horn, lights and stop. Other players can act immediately. Invalid, busy, stale or cooldown-rejected requests consume no turn and never appear in the feed.
 
 ```http
 HTTP/1.1 429 Too Many Requests
 Retry-After: 4
 
-{"error":"USER_COOLDOWN","message":"Manny can send another command in 4 seconds.","retryAfterMs":3600}
+{"error":"USER_COOLDOWN","message":"Wait before your next command.","retryAfterMs":3600}
 ```
 
-Respect `retryAfterMs`; do not retry in a tight loop. `QUEUE_BUSY` and independent request limits also return 429. The independent burst guard allows 160 HTTP requests/second per source IP and 64 WebSocket viewers, with backpressure disconnection for slow viewers; these safeguards are not player turn timers.
+Respect the returned wait rather than retrying continuously. Bodies must be JSON, at most 8 KiB, with allowlisted parameters and a 1–48-character display name. Errors include 400 invalid input, 401 missing/invalid credentials, 403 admin CSRF failure, 409 stale context/inactive phase/conflicting retry, 413 body too large, 415 non-JSON, 429 cooldown/queue/request limits, and 503 storage failure.
 
-`requestId` is optional and recommended. Reuse it only for identical retries of one intention. An authorized, structurally valid identical retry returns the original receipt before cooldown/phase/context checks, without a new action or activity row. Changed content for that identity/requestId returns 409. The cache lasts ten minutes, is bounded to 10,000 recent commands, and clears on restart; there is no cross-restart exactly-once guarantee. Optional `expectedLevelInstanceId` and `expectedAttemptId` alongside `payload` prevent stale new input. Rejections never appear in the public feed.
+Reuse `requestId` only for an identical retry of one intention. The bounded ten-minute in-memory cache returns the original receipt before cooldown/phase/context checks, without another effect. Changed content conflicts. Optional `expectedLevelInstanceId` and `expectedAttemptId` alongside `payload` guard against stale new input. Restart clears retry/results/feed history; there is no cross-restart exactly-once promise. Names/GUIDs are trusted integration attribution, not player authentication.
 
-### Node-RED
+## Node-RED integration
 
-Put the token in the integration environment. Populate `msg.playerName`, a stable `msg.playerGuid` (required only in GUID mode) and a unique `msg.commandRequestId` upstream. In a Function node:
+Configure an HTTP Request node for POST to the command endpoint. Supply the person's name, stable GUID (when enabled) and one unique intention ID upstream. Preserve the **outer** `payload` object in the HTTP body:
 
 ```js
 msg.headers = {
@@ -137,66 +185,76 @@ msg.payload = {
 return msg;
 ```
 
-Connect an HTTP Request node configured for POST to `$CART_URL/api/v1/commands`. Preserve the **outer** `payload` object in the HTTP JSON body. No Node-RED runtime is required by the game.
+Store the token in the integration environment. Show `retryAfterMs` on 429; a timer is optional, and the server enforces cooldown across concurrent senders. Node-RED is not required to run the game.
 
-## Watch and administer
-
-The browser has a raised orbit/zoom view, reset camera, top-right level/fall counters and an activity feed that fades linearly over 30 seconds from original acceptance. Reduced-motion preferences soften cart cosmetics and keep feed rows readable until expiry. Two rear bags and eight attached clubs sway cosmetically; they have no physics or network bodies.
-
-Every fourth level is dark. API headlights illuminate real surfaces in front of the cart. Enable sound with a button before hearing a horn; mute and volume affect only your browser. The horn is also visible. Refresh/reconnect restores live state without replaying old horn sounds or extending feed expiry. Audio hardware/output remains the viewer's responsibility.
-
-At `/admin`, enter `ADMIN_PASSWORD`. The eight-hour HttpOnly/SameSite session is separate from the controller token. Mutating admin calls require the session's CSRF token; the page handles this. Failed logins are throttled. Logout ends the session. HTTPS deployments use Secure cookies; this review deployment uses HTTP on the LAN.
-
-The **Test drive** panel sends forward/reverse, left/right steering, centering, stop, horn and headlight commands. Adjust move distance (1–20) and steering increments (1–10 degrees). Open the live view in another tab to watch. The panel uses `POST /api/v1/admin/commands` with your existing admin session and CSRF token; the controller token stays on the server. Commands use exactly the same validation, FIFO queue, retry handling, participation and player cooldown as controller commands. All admin viewers share the stable **Admin test driver** identity (with a fixed UUID in GUID mode), so refreshing or opening another tab does not bypass cooldown. A countdown and command outcome show when the next command is available. **Emergency stop** uses the existing immediate operator stop and ignores player cooldown.
-
-Controls: stop, pause/resume, restart the same layout, skip to next level, and confirmed new game with optional seed. Stop/pause do not add falls or consume a player turn. Stop cannot reverse an already-started fall. Restart/skip are unavailable during fall/success transitions; wait for the transition to finish. New game explicitly resets level, falls, headlights, current-run participation and cooldowns. Settings and participation tables are read only. Skips do not count as earned completions.
-
-## Courses and persistence
-
-Three deterministic protected-route templates provide slalom, winding, and longer courses. Seed, generator version, level and settings reproduce layouts; obstacles stay outside the protected corridor. Generation checks support and collision with the same geometry rules as play and has a straight safe fallback. Difficulty caps. Spawn and finish areas stay clear. Movement uses a bicycle model with 0.1-unit collision substeps; this is an arcade vehicle, not a full vehicle physics engine.
-
-A fall begins when the chassis center leaves the platform, counts once, cancels stale commands, and respawns after two seconds on the same layout. A finite directed finish crossing with the whole footprint supported advances once after a three-second transition. Reverse travel can count if it crosses from the approach side. Lights persist; steering centers on respawn.
-
-SQLite at `/data/cart.sqlite` persists course geometry, seed, level, falls, run identifiers, lights, participation and cooldown timestamps transactionally. Container replacement safely respawns on the saved course with a new attempt; it adds no fall and discards pending commands. Queues, recent results, live feed, retry cache and admin sessions are intentionally transient.
-
-### Backup and restore
-
-Stop writes before copying the SQLite database and any journal files. Do not remove the volume with `down -v`.
+## Updates, persistence and backup
 
 ```bash
-mkdir -p /mnt/cart/dev/backups
-docker compose stop golf-cart
-docker compose cp golf-cart:/data/. /mnt/cart/dev/backups/cart-data/
-docker compose start --wait golf-cart
+# Update the selected image; change CART_IMAGE first for a new pinned version.
+docker compose pull
+docker compose up -d --wait
+
+# Stop or remove containers without deleting saved progress.
+docker compose stop
+docker compose down
 ```
 
-Restore the directory contents into the stopped container's mounted volume, retaining the non-root ownership:
+SQLite at `/data/cart.sqlite` retains run/level, exact geometry, falls, lights, participation and unexpired cooldowns. Container replacement safely respawns at the saved level's start with centered steering and a new attempt. Queued movement, sessions, live feed, recent results and retry cache are intentionally transient. Do not use `down -v` unless you intend to delete the game.
+
+Back up the stopped database and its journal files together; these commands use the portable Compose service `cart`:
 
 ```bash
-docker compose stop golf-cart
-docker compose cp /mnt/cart/dev/backups/cart-data/. golf-cart:/data/
-docker compose run --rm --no-deps --user root --cap-add CHOWN golf-cart chown -R node:node /data
-docker compose start --wait golf-cart
+mkdir -p backups/cart-data
+docker compose stop cart
+docker compose cp cart:/data/. ./backups/cart-data/
+docker compose start --wait cart
 ```
 
-Use a fresh backup directory for each backup; preserve all `cart.sqlite*` files together. Backups contain player identifiers and cooldown timestamps, so keep them private. Configuration secrets live separately in `.env`; back that up through your normal secret-handling process.
+Restore a complete backup into the stopped volume, repair non-root ownership, then start:
 
-## Develop and verify
+```bash
+docker compose stop cart
+docker compose cp ./backups/cart-data/. cart:/data/
+docker compose run --rm --no-deps --user root --cap-add CHOWN cart chown -R node:node /data
+docker compose start --wait cart
+```
 
-Use Node.js 24+, npm and a supported Playwright browser environment. Host Node is optional for deployment.
+Use a fresh backup directory per backup and protect player identifiers. Back up `.env` separately through your normal secret-handling process. `/healthz` checks the process; `/readyz` checks game/storage readiness. Storage failure stops mutations until the volume is repaired and the app restarted.
+
+## Build, test and publish
+
+For source development, use Node.js 24+ and npm:
 
 ```bash
 npm ci
 npm run build
 npm test
 npx playwright install --with-deps chromium
+npm run test:admin
 npm run test:browser
+docker build -t cart:dev .
+node scripts/verify-image.mjs cart:dev
 ```
 
-Browser tests launch an isolated in-memory application, exercise real APIs and multiple viewers, and save a small set of screenshots under `/mnt/cart/tmp/browser` (override `CART_TEST_OUTPUT`). The tests include one full API-driven course, a fall/respawn, night headlights, sound enable/mute, admin controls, reconnect and feed aging. If host desktop libraries are unavailable, run the checks in a Playwright container with the installed browser cache mounted; the acceptance report records the tested command. Browser tests require software WebGL or a GPU-capable browser; the application server does not.
+Browser checks use isolated demo data; no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` retains existing host-specific development configuration; use `compose.public.yaml` for portable distribution. Detailed original host operations are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
 
-For the host-specific complete delivery checks, use `node scripts/verify-deployment.mjs` (committed HEAD, separate clean checkout/Compose project on port 3001) and `node scripts/verify-offline.mjs` (built `cart:verified` image with networking disabled). The offline script uses the task-local browser/tool paths recorded in `docs/ACCEPTANCE.md`. These scripts remove only their own temporary containers and test volume. The normal `cart` deployment remains running.
+The [release workflow](https://github.com/manny-est/cart/actions/workflows/release.yml) runs regression/browser checks and native image verification before publishing. Stable `vMAJOR.MINOR.PATCH` tags trigger publication; numbered Docker tags are never overwritten. CI builds/tests each platform, uploads verified images by digest, assembles the numbered manifest, verifies a pulled release image, promotes `latest` only for a newer stable version, and creates the GitHub release. Docker Hub documentation sync is attempted when token permissions allow it.
 
-`AGENTS.md` records operating authority, `docs/SPEC.md` preserves the complete approved project scope, `docs/BUILD_STATUS.md` is the resumable checkpoint, and `docs/ACCEPTANCE.md` records release checks. Dependency/asset inventory is in `docs/THIRD_PARTY_NOTICES.md`; retained licenses are in `third_party/`.
+Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`. To publish a subsequent version:
 
-Practical limits: one instance owns one world; keep clocks sane for timestamp cooldowns. This is a friendly department integration, not a hostile public multiplayer service. There are no player accounts, identity verification, leaderboards, permanent command history or cross-restart replay guarantees. Source builds need internet; the built game does not. The review is exposed on the LAN for testing; production TLS/domain exposure is a separate deployment decision.
+1. Update `package.json`/lockfile version, the portable default image, README download links and `docs/releases/VERSION.md`.
+2. Commit/push to `main` and let the checks pass.
+3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
+
+```bash
+git tag -a v1.0.1 -m "Cart 1.0.1"
+git push origin v1.0.1
+```
+
+Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.
+
+## License and practical limits
+
+Original source and procedural assets are **MIT licensed**; see [LICENSE](https://github.com/manny-est/cart/blob/main/LICENSE). Redistribution notices are in [docs/THIRD_PARTY_NOTICES.md](https://github.com/manny-est/cart/blob/main/docs/THIRD_PARTY_NOTICES.md) and `third_party/`. Three.js, Fastify and dependencies are bundled; no runtime model/font/sound downloads are required.
+
+One instance owns one world. This is a friendly department game, with a 64-viewer safeguard rather than a large-scale multiplayer benchmark. Keep clocks sane for timestamp cooldowns. Public internet hosting, TLS and integration identity policy are separate operator decisions. Headless checks verify audio activation/synthesis; physical speaker output depends on the viewing device.

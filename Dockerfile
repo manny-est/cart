@@ -9,7 +9,14 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
 ARG SOURCE_COMMIT=unknown
-LABEL org.opencontainers.image.source="https://github.com/manny-est/cart" org.opencontainers.image.revision=$SOURCE_COMMIT
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Cart" \
+      org.opencontainers.image.description="One shared golf cart, API controls and collective driving chaos" \
+      org.opencontainers.image.source="https://github.com/manny-est/cart" \
+      org.opencontainers.image.url="https://github.com/manny-est/cart" \
+      org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.revision=$SOURCE_COMMIT
 ENV NODE_ENV=production PORT=3000 DATA_PATH=/data/cart.sqlite
 WORKDIR /app
 COPY --from=build /app/package*.json ./

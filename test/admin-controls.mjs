@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+const output = process.env.CART_ADMIN_TEST_OUTPUT ?? "/mnt/cart/tmp";
+await mkdir(output, { recursive: true });
 import { createApp } from "../src/server.mjs";
 import { Store } from "../src/store.mjs";
 import { readConfig } from "../src/config.mjs";
@@ -111,12 +114,15 @@ try {
   assert.ok(!assets.includes("test-browser-controller"));
   assert.ok(!assets.includes("test-browser-admin"));
   await page.screenshot({
-    path: "/mnt/cart/tmp/admin-controls-desktop.png",
+    path: output + "/admin-controls-desktop.png",
     fullPage: true,
   });
+  await page
+    .locator('[aria-labelledby="manual-title"]')
+    .screenshot({ path: output + "/admin-controls-panel.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
-    path: "/mnt/cart/tmp/admin-controls-mobile.png",
+    path: output + "/admin-controls-mobile.png",
     fullPage: true,
   });
   assert.ok(

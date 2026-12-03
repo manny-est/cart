@@ -10,7 +10,8 @@ let app,
   token = "browser-test-controller",
   password = "browser-test-admin";
 if (external) {
-  process.loadEnvFile(".env");
+  if (!process.env.API_TOKEN || !process.env.ADMIN_PASSWORD)
+    process.loadEnvFile(".env");
   token = process.env.API_TOKEN;
   password = process.env.ADMIN_PASSWORD;
 } else {

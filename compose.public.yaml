@@ -1,0 +1,20 @@
+# Portable installation: no source checkout, build step, or custom subnet.
+services:
+  cart:
+    image: "${CART_IMAGE:-mannyest/cart:1.0.0}"
+    ports:
+      - "${CART_PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set admin password in .env}"
+      API_TOKEN: "${API_TOKEN:?Set API token in .env}"
+      USE_USER_GUID: "${USE_USER_GUID:-false}"
+      USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
+    volumes:
+      - cart-data:/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  cart-data:
