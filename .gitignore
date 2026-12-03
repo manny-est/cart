@@ -7,3 +7,8 @@ dist/
 *.sqlite*
 playwright-report/
 test-results/
+
+# Local/private records must not enter the public repository.
+.private/
+chat-logs/
+transcripts/
