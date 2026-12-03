@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Game,validate } from '../src/game.mjs';
+import { Store } from '../src/store.mjs';
+import { generateCourse,footprintSupported,blocked,crossedFinish } from '../src/course.mjs';
+import { readConfig } from '../src/config.mjs';
+const config=(extra={})=>({...readConfig({ADMIN_PASSWORD:'test-password',API_TOKEN:'test-api-token'}),...extra});
+function fixture(extra={}){let time=100000;const store=new Store(':memory:'),events=[],g=new Game(store,config({cooldownMs:0,...extra}),{now:()=>time,onEvent:e=>events.push(e)});return {g,store,events,advance:(ms)=>{time+=ms;},ticks:(n=60)=>{for(let i=0;i<n;i++){time+=1000/60;g.step();}}};}
+const body=(command='forward',user='Manny',params={},envelope={})=>({...envelope,payload:{command,user,...params}});
+function flat(g){g.world.course={...g.world.course,platforms:[{x:0,z:0,length:1000,width:1000,heading:0}],obstacles:[],finish:{x:400,z:0,width:20,heading:0}};g.world.cart={x:0,z:0,heading:0,steering:0,wheelTravel:0};}
+const err=(fn,status,code)=>assert.throws(fn,e=>e.status===status&&e.error===code);
+
+test('configuration requires distinct secrets and validates GUID/cooldown',()=>{
+ assert.throws(()=>readConfig({}),/ADMIN_PASSWORD/);assert.throws(()=>readConfig({ADMIN_PASSWORD:'x'}),/API_TOKEN/);
+ assert.throws(()=>readConfig({ADMIN_PASSWORD:'x',API_TOKEN:'x'}),/different/);
+ assert.equal(config().cooldownMs,5000);assert.equal(config().useUserGuid,false);
+ assert.throws(()=>readConfig({ADMIN_PASSWORD:'a',API_TOKEN:'b',USE_USER_GUID:'yes'}),/USE_USER_GUID/);
+ assert.throws(()=>readConfig({ADMIN_PASSWORD:'a',API_TOKEN:'b',USER_COMMAND_COOLDOWN_SECONDS:'-1'}),/COOLDOWN/);
+});
+
+test('strict envelope, finite ranges, names and per-command allowlists',()=>{
+ const c=config();for(const b of [null,[],{},body('warp'),body('forward',' '),body('forward','a'.repeat(49)),body('forward','x',{distance:21}),body('forward','x',{distance:NaN}),body('honk','x',{durationMs:99}),body('steerLeft','x',{angleDeg:11}),body('stop','x',{distance:5}),body('lights','x',{enabled:1}),{...body(),extra:1}])err(()=>validate(b,c),400,(!b||Array.isArray(b)||b?.extra)?'INVALID_BODY':b?.payload?.command==='warp'||!b?.payload?'INVALID_COMMAND':b?.extra?'INVALID_BODY':b.payload?.user===' '||b.payload?.user?.length===49?'INVALID_USER':['stop'].includes(b.payload?.command)?'INVALID_BODY':'INVALID_PARAMETER');
+ assert.equal(validate(body('forward',' Manny '),c).key,'name:manny');
+});
+
+test('bounded default motion is five units at 20/s, independent of browser; reverse retraces',()=>{
+ const {g,ticks}=fixture();flat(g);const r=g.admit(body());ticks(6);assert.ok(Math.abs(g.world.cart.x-2)<1e-6);ticks(9);assert.ok(Math.abs(g.world.cart.x-5)<1e-6);assert.equal(g.results.get(r.id).status,'completed');
+ g.admit(body('reverse'));ticks(15);assert.ok(Math.abs(g.world.cart.x)<1e-6);
+});
+test('stationary persistent steering clamps and produces opposite reverse arc',()=>{
+ const {g,ticks}=fixture();flat(g);for(let i=0;i<4;i++){g.admit(body('steerRight'));ticks(1);}assert.equal(g.world.cart.steering,30);assert.equal(g.world.cart.heading,0);
+ g.admit(body('forward'));ticks(15);const end={...g.world.cart};assert.ok(end.z>0&&end.heading>0);
+ g.admit(body('reverse'));ticks(15);assert.ok(Math.hypot(g.world.cart.x,g.world.cart.z)<.001);assert.ok(Math.abs(g.world.cart.heading)<1e-6);
+ g.admit(body('steerCenter'));ticks(1);assert.equal(g.world.cart.steering,0);
+});
+test('FIFO, five pending drive actions, busy without statistics, next-tick effects and priority stop',()=>{
+ const {g,ticks}=fixture();flat(g);
+ const move=g.admit(body('forward','one',{distance:20}));ticks(1);
+ const steer=g.admit(body('steerRight','two'));g.admit(body('forward','three'));
+ const light=g.admit(body('lights','four'));assert.equal(g.world.lights,false);ticks(1);assert.equal(g.world.lights,true);assert.equal(g.world.cart.steering,0);
+ const stop=g.admit(body('stop','five'));const later=g.admit(body('steerLeft','six'));ticks(1);
+ assert.equal(g.results.get(move.id).status,'cancelled');assert.equal(g.results.get(steer.id).status,'cancelled');assert.equal(g.results.get(stop.id).status,'completed');assert.equal(g.results.get(later.id).status,'completed');assert.equal(g.world.cart.steering,-10);assert.equal(g.results.get(light.id).status,'completed');
+ for(let i=0;i<5;i++)g.admit(body('forward',`q${i}`));err(()=>g.admit(body('forward','overflow')),429,'QUEUE_BUSY');assert.ok(!g.players.has('name:overflow'));
+});
+test('swept footprint stops at a thin visible obstacle; no fall or tunneling',()=>{
+ const {g,ticks}=fixture();flat(g);g.world.course.obstacles=[{x:10,z:0,length:.2,width:10,heading:0}];
+ const r=g.admit(body('forward','Manny',{distance:20}));ticks(60);assert.equal(g.results.get(r.id).status,'blocked');assert.ok(g.world.cart.x<=6.41&&g.world.cart.x>6.2);assert.equal(g.world.falls,0);assert.ok(!blocked(g.world.course,g.world.cart));
+ assert.ok(Math.abs(g.results.get(r.id).actualDistance-g.world.cart.x)<1e-6);
+});
+test('fall counts once, cancels attempt work, preserves layout/lights, returns after 2s',()=>{
+ const {g,ticks,advance}=fixture();flat(g);g.world.course.platforms=[{x:0,z:0,length:10,width:20,heading:0}];g.world.lights=true;
+ const layout=JSON.stringify(g.world.course),attempt=g.world.attemptId;g.admit(body('forward','one',{distance:20}));const queued=g.admit(body('forward','two'));ticks(20);assert.equal(g.world.phase,'FALLING');assert.equal(g.world.falls,1);assert.equal(g.results.get(queued.id).status,'cancelled');
+ ticks(20);assert.equal(g.world.falls,1);err(()=>g.admit(body('lights','x')),409,'WORLD_NOT_ACTIVE');g.admit(body('stop','x'));ticks(1);assert.equal(g.world.phase,'FALLING');
+ advance(2100);ticks(1);assert.equal(g.world.phase,'ACTIVE');assert.equal(g.world.falls,1);assert.notEqual(g.world.attemptId,attempt);assert.equal(g.world.lights,true);assert.equal(g.world.cart.steering,0);assert.equal(JSON.stringify(g.world.course),layout);
+});
+test('directed finite supported finish crossing and one advancement after 3s',()=>{
+ const {g,ticks,advance}=fixture();flat(g);g.world.course.finish={x:8,z:0,width:12,heading:0};g.world.lights=true;
+ assert.equal(crossedFinish(g.world.course,{x:9,z:0,heading:0},{x:7,z:0,heading:0}),false);
+ assert.equal(crossedFinish(g.world.course,{x:7,z:20,heading:0},{x:9,z:20,heading:0}),false);
+ assert.equal(crossedFinish(g.world.course,{x:7,z:0,heading:Math.PI},{x:9,z:0,heading:Math.PI}),true);
+ g.admit(body('forward','one',{distance:20}));const q=g.admit(body('forward','two'));ticks(30);assert.equal(g.world.phase,'SUCCESS');assert.equal(g.results.get(q.id).status,'cancelled');
+ advance(3100);ticks(1);assert.equal(g.world.level,2);assert.equal(g.world.completions,1);assert.equal(g.world.lights,true);ticks(120);assert.equal(g.world.level,2);
+});
+test('name identities normalize Unicode/case, GUID ignored, independent cooldowns and no rejection mutation',()=>{
+ const {g,advance}=fixture({cooldownMs:5000});const one=g.admit(body('honk',' Manny ',{userGuid:'ignored'}));
+ err(()=>g.admit(body('lights','MANNY',{userGuid:'different'})),429,'USER_COOLDOWN');assert.equal(g.playerList()[0].acceptedCount,1);assert.equal(g.playerList()[0].nextAllowedAt,one.nextAllowedAt);
+ const two=g.admit(body('lights','Alex'));assert.equal(two.acceptedAt,one.acceptedAt);assert.equal(g.playerList().length,2);
+ advance(1400);try{g.admit(body('stop','manny'));assert.fail();}catch(e){assert.equal(e.extra.retryAfterMs,3600);}
+ advance(3600);g.admit(body('stop','manny'));assert.equal(g.players.get('name:manny').acceptedCount,2);
+});
+test('GUID mode requires UUID, normalizes case, renames without bypass, namespaces never merge',()=>{
+ const {g,advance}=fixture({useUserGuid:true,cooldownMs:5000});const guid='7F41180A-72A7-46EC-BC47-804C0CC0F142';
+ err(()=>g.admit(body()),400,'INVALID_GUID');err(()=>g.admit(body('stop','a',{userGuid:'bad'})),400,'INVALID_GUID');
+ g.admit(body('honk','Manny',{userGuid:guid}));err(()=>g.admit(body('stop','New name',{userGuid:guid.toLowerCase()})),429,'USER_COOLDOWN');advance(5000);g.admit(body('stop','New name',{userGuid:guid.toLowerCase()}));assert.equal(g.playerList().length,1);assert.equal(g.playerList()[0].name,'New name');assert.equal(g.playerList()[0].acceptedCount,2);
+ g.config.useUserGuid=false;assert.equal(g.playerList().length,0);g.admit(body('stop','New name'));assert.equal(g.players.size,2);
+});
+test('identical retry precedes cooldown, phase and stale context; conflict, TTL and bounded feed',()=>{
+ const {g,ticks,advance}=fixture({cooldownMs:5000});const b=body('honk','Manny',{}, {requestId:'retry',expectedAttemptId:g.world.attemptId});const r=g.admit(b);ticks(1);g.admin('restart');g.admin('pause');assert.deepEqual(g.admit(b),r);assert.equal(g.playerList()[0].acceptedCount,1);assert.equal(g.feed.length,1);
+ err(()=>g.admit({...b,payload:{command:'lights',user:'Manny'}}),409,'REQUEST_ID_CONFLICT');
+ advance(30001);assert.equal(g.state().feed.length,0);assert.ok(g.results.has(r.id));advance(600001);g.cleanup();assert.equal(g.results.size,0);assert.equal(g.retries.size,0);
+});
+test('shared horn suppression still consumes command and preserves participation',()=>{
+ const {g,ticks,events}=fixture();const a=g.admit(body('honk','a')),b=g.admit(body('honk','b'));ticks(1);assert.equal(g.results.get(a.id).status,'completed');assert.equal(g.results.get(b.id).status,'suppressed');assert.equal(events.filter(e=>e.type==='honk').length,1);assert.equal(g.playerList().length,2);
+});
+test('admin pause/stop/restart/skip/new run preserve/reset exact intended fields',()=>{
+ const {g,ticks}=fixture({cooldownMs:5000});g.world.falls=7;g.world.lights=true;g.admit(body('forward'));ticks(2);g.admin('pause');const x=g.world.cart.x;ticks(10);assert.equal(g.world.cart.x,x);assert.equal(g.queue.length,0);g.admin('resume');const geometry=JSON.stringify(g.world.course);g.admin('restart');assert.equal(JSON.stringify(g.world.course),geometry);assert.equal(g.world.falls,7);g.admin('skip');assert.equal(g.world.level,2);assert.equal(g.world.completions,0);g.admin('newRun','fresh-seed');assert.equal(g.world.level,1);assert.equal(g.world.falls,0);assert.equal(g.world.lights,false);assert.equal(g.players.size,0);assert.equal(g.world.seed,'fresh-seed');
+});
+test('SQLite restart preserves geometry, statistics and cooldown, safely respawns without queue/retry/feed',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cart-test-')),path=join(dir,'cart.sqlite');let time=100000;
+ const a=new Game(new Store(path),config(),{now:()=>time});a.admin('skip');a.world.falls=3;a.world.lights=true;a.admit(body('forward','Manny',{}, {requestId:'prior'}));a.step();const layout=JSON.stringify(a.world.course),attempt=a.world.attemptId;a.store.close();time+=1000;
+ const b=new Game(new Store(path),config(),{now:()=>time});assert.equal(b.world.level,2);assert.equal(b.world.falls,3);assert.equal(b.world.lights,true);assert.equal(JSON.stringify(b.world.course),layout);assert.notEqual(b.world.attemptId,attempt);assert.equal(b.world.cart.steering,0);assert.equal(b.world.cart.x,b.world.course.spawn.x);assert.equal(b.results.size,0);assert.equal(b.queue.length,0);assert.equal(b.feed.length,0);assert.equal(b.playerList()[0].acceptedCount,1);err(()=>b.admit(body('stop')),429,'USER_COOLDOWN');b.store.close();rmSync(dir,{recursive:true});
+});
+test('storage failure stops all mutation admissions and exposes readiness failure',()=>{
+ const {g}=fixture();g.store.save=()=>{throw Error('disk full')};err(()=>g.admit(body()),503,'STORAGE_UNAVAILABLE');assert.equal(g.ready,false);assert.equal(g.players.size,0);err(()=>g.admit(body('stop','other')),503,'STORAGE_UNAVAILABLE');
+});
+test('all templates reproduce seeded geometry, protect supported route and include dark variants',()=>{
+ for(const seed of ['department','alpha','night-shift','8080'])for(let level=1;level<=12;level++){
+ const c=generateCourse(seed,level);assert.deepEqual(c,generateCourse(seed,level));assert.equal(c.dark,level%4===0);assert.ok(footprintSupported(c,c.spawn));assert.ok(!blocked(c,c.spawn));
+ // Follow the route with a bicycle-model controller (bounded steering, no teleports).
+ let p={...c.spawn},lastSteering=0,finished=false;
+ for(let i=0;i<2000&&p.x<c.finish.x+.5;i++){
+  const target=c.route.find(q=>q.x>p.x+7)??{x:c.length,z:0};const desired=Math.atan2(target.z-p.z,target.x-p.x),error=Math.atan2(Math.sin(desired-p.heading),Math.cos(desired-p.heading));
+  const steer=Math.max(-Math.PI/6,Math.min(Math.PI/6,Math.atan2(2*4.5*Math.sin(error),7)));
+  assert.ok(Math.abs(steer)<=Math.PI/6+1e-8);lastSteering=steer;
+  const h=.2/4.5*Math.tan(steer),q={x:p.x+.2*Math.cos(p.heading+h/2),z:p.z+.2*Math.sin(p.heading+h/2),heading:p.heading+h};
+  assert.ok(footprintSupported(c,q),`${seed}/${level} support at ${q.x}`);assert.ok(!blocked(c,q),`${seed}/${level} obstacle`);if(crossedFinish(c,p,q))finished=true;p=q;
+ }
+ assert.ok(finished,`drivable finish ${seed}/${level}`);
+ }
+});

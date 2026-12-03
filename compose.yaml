@@ -1,0 +1,33 @@
+name: cart
+services:
+  golf-cart:
+    build: .
+    image: cart:local
+    ports:
+      - "127.0.0.1:${CART_PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
+      API_TOKEN: "${API_TOKEN:?Set API_TOKEN in .env}"
+      USE_USER_GUID: "${USE_USER_GUID:-false}"
+      USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
+    volumes:
+      - golf-cart-data:/data
+    networks:
+      - game
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+networks:
+  game:
+    internal: true
+volumes:
+  golf-cart-data:
