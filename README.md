@@ -76,6 +76,8 @@ Use a plain, unquoted `.env` file with generated hex/URL-safe secret values for 
 docker run -d --name golf-cart \
   -p 3000:3000 \
   --env-file .env \
+  --init --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
   mannyest/cart:1.0.1

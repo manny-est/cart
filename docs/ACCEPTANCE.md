@@ -33,6 +33,14 @@ The original product release passed all 24 scope criteria, native Linux amd64/ar
 
 Implemented: portable public documentation and verification scripts; independent temporary test credentials; placeholder rejection; POST-only login fallback; explicit proxy IP/CIDR trust with untrusted-header rejection; HTTPS origin, WSS and Secure-cookie verification; SECURITY.md; pinned actions, dependency update checks, history secret scanning and candidate image vulnerability scanning. Existing runtime hardening, limits, health and storage remain intact.
 
-Current affected regression suite: 34 tests pass, including an actual TLS reverse proxy, secure login cookie, CSRF and WSS, wildcard trust rejection and spoofed forwarding-header rejection. Browser tests additionally exercise native POST submission with JavaScript disabled. Full release scans, native CI checks, fresh pulls and final digests are recorded after release verification completes.
+Security release completed: [publishing run](https://github.com/manny-est/cart/actions/runs/47145146730) passed all jobs. [GitHub release v1.0.1](https://github.com/manny-est/cart/releases/tag/v1.0.1) identifies source `3c66e5e419f8b3a31bbb804a1e8784463f84a5b9704ce1d1a49ee22f320b8eb8`.
+
+- All 34 regression tests, both browser walkthroughs, actual browser HTTPS login/Secure cookies/WSS, native JavaScript-disabled POST fallback, explicit proxy trust and untrusted-header spoof rejection pass.
+- Linux amd64 and arm64 were built and verified natively, including Trivy vulnerability gates. Published 1.0.1 and latest share index digest `sha256:0c15da452fcc820342304b6fcdc8655236447e066d85c02983f1a3fd3d69f903`.
+- An independent fresh Docker Hub pull passed isolated image acceptance, persistence/backup/offline checks and a whole-image/frontend comparison scan against the actual deployment credentials. No credential values were printed; no matches were found.
+- Gitleaks across all available refs/history and the public tree found no secrets. A separate private-value comparison over historical patches also found no deployment credentials. No credential rotation is indicated by these findings.
+- The fresh image has zero fixable high/critical Trivy findings under the documented release gate. Runtime OS fixes and removal of unused npm/yarn resolved the findings in the earlier image.
+- The old numbered release remains unchanged. The existing running game/container and player data were never reset, restarted or removed. Actual operating records were preserved privately outside the public repository.
+
 
 History is preserved. Sanitizing the current public tree does not remove old operational documentation from historical commits; no history rewrite or force-push is authorized. Any actual secret finding is reported by location only and requires rotation before release.
