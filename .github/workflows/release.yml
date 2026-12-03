@@ -44,9 +44,9 @@ jobs:
           echo "epoch=$(git show -s --format=%ct HEAD)" >> "$GITHUB_OUTPUT"
       - name: Scan all available Git refs and working tree (redacted)
         run: |
-          bash scripts/install-security-tools.sh gitleaks
-          gitleaks git --log-opts="--all --full-history" --redact=100 --no-banner .
-          gitleaks dir --redact=100 --no-banner --max-target-megabytes=2 .
+          scanner=$(bash scripts/install-security-tools.sh gitleaks)
+          "$scanner" git --log-opts="--all --full-history" --redact=100 --no-banner .
+          "$scanner" dir --redact=100 --no-banner --max-target-megabytes=2 .
       - run: npm ci
       - run: npm run build
       - run: npm test
@@ -110,8 +110,8 @@ jobs:
           echo "config=$(docker image inspect cart:release-candidate --format '{{.Id}}')" >> "$GITHUB_OUTPUT"
       - name: Scan candidate image vulnerabilities
         run: |
-          bash scripts/install-security-tools.sh trivy
-          trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 cart:release-candidate
+          scanner=$(bash scripts/install-security-tools.sh trivy)
+          "$scanner" image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 cart:release-candidate
       - name: Authenticate to Docker Hub
         if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'manny-est/cart'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
