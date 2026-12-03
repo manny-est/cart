@@ -1,1 +1,97 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart administration</title><link rel="stylesheet" href="/style.css"><script type="module" src="/assets/admin.js"></script></head><body><main class="document-page"><nav><a href="/">Watch the cart</a><a href="/docs">API documentation</a></nav><h1>Keep the game moving.</h1><p>Shared cart administration</p><section id="login" class="card"><h2>Administrator sign in</h2><form id="login-form"><label for="password">Deployment password</label><div class="form-row"><input id="password" name="password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></div></form><p id="login-error" role="alert"></p><p class="hint">The password is configured in the server’s environment.</p></section><section id="dashboard" hidden><p id="status" class="summary"></p><div id="admin-feedback" role="status"></div><section class="card"><h2>Game controls</h2><div id="actions" class="form-row"><button data-action="stop">Stop cart</button><button data-action="pause">Pause</button><button data-action="resume">Resume</button><button data-action="restart">Restart level</button><button data-action="skip">Next level</button></div><hr><p>New game resets level to 1, falls, headlights, player activity and all player cooldowns.</p><div class="form-row"><label>Optional seed <input id="seed" type="text" maxlength="128" placeholder="A new shared adventure"></label><button id="new-game" class="danger">New game…</button></div></section><section class="card"><h2>Players this run</h2><p class="hint">Participation, not a leaderboard. Only the active identity mode is shown.</p><div class="scroll-table"><table><thead><tr><th>Name / identifier</th><th>Accepted</th><th>Last command</th><th>Last seen</th><th>Cooldown</th></tr></thead><tbody id="players"></tbody></table></div></section><section class="card"><h2>Effective settings</h2><p class="hint">Read only. Change .env and recreate the container to update these values.</p><div id="settings"></div></section><button id="logout">Log out</button></section></main></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cart administration</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/assets/admin.js"></script>
+  </head>
+  <body>
+    <main class="document-page">
+      <nav>
+        <a href="/">Watch the cart</a><a href="/docs">API documentation</a>
+      </nav>
+      <h1>Keep the game moving.</h1>
+      <p>Shared cart administration</p>
+      <section id="login" class="card">
+        <h2>Administrator sign in</h2>
+        <form id="login-form">
+          <label for="password">Deployment password</label>
+          <div class="form-row">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            /><button class="primary" type="submit">Sign in</button>
+          </div>
+        </form>
+        <p id="login-error" role="alert"></p>
+        <p class="hint">
+          The password is configured in the server’s environment.
+        </p>
+      </section>
+      <section id="dashboard" hidden>
+        <p id="status" class="summary"></p>
+        <div id="admin-feedback" role="status"></div>
+        <section class="card">
+          <h2>Game controls</h2>
+          <div id="actions" class="form-row">
+            <button data-action="stop">Stop cart</button
+            ><button data-action="pause">Pause</button
+            ><button data-action="resume">Resume</button
+            ><button data-action="restart">Restart level</button
+            ><button data-action="skip">Next level</button>
+          </div>
+          <hr />
+          <p>
+            New game resets level to 1, falls, headlights, player activity and
+            all player cooldowns.
+          </p>
+          <div class="form-row">
+            <label
+              >Optional seed
+              <input
+                id="seed"
+                type="text"
+                maxlength="128"
+                placeholder="A new shared adventure" /></label
+            ><button id="new-game" class="danger">New game…</button>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Players this run</h2>
+          <p class="hint">
+            Participation, not a leaderboard. Only the active identity mode is
+            shown.
+          </p>
+          <div class="scroll-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name / identifier</th>
+                  <th>Accepted</th>
+                  <th>Last command</th>
+                  <th>Last seen</th>
+                  <th>Cooldown</th>
+                </tr>
+              </thead>
+              <tbody id="players"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Effective settings</h2>
+          <p class="hint">
+            Read only. Change .env and recreate the container to update these
+            values.
+          </p>
+          <div id="settings"></div>
+        </section>
+        <button id="logout">Log out</button>
+      </section>
+    </main>
+  </body>
+</html>

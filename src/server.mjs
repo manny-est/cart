@@ -1,76 +1,303 @@
-import Fastify from 'fastify';
-import websocket from '@fastify/websocket';
-import staticFiles from '@fastify/static';
-import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { readConfig } from './config.mjs';
-import { Store } from './store.mjs';
-import { Game, ApiError } from './game.mjs';
-import { openapi } from './api-schema.mjs';
-const equal=(a,b)=>typeof a==='string'&&timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
-export async function createApp(config,{store=new Store(config.dataPath),clock,loop=true}={}) {
- const app=Fastify({logger:false,bodyLimit:8192,trustProxy:false,requestTimeout:10000});
- const viewers=new Set(),sessions=new Map(),limits=new Map(),loginLimits=new Map();
- const game=new Game(store,config,{now:clock,onEvent:event=>broadcast(event)});
- function broadcast(event){const json=JSON.stringify(event);for(const ws of viewers)if(ws.readyState===1){if(ws.bufferedAmount>256000)ws.close(1013,'Slow viewer');else ws.send(json);}}
- function origin(req){if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'CROSS_SITE','Cross-site submission rejected.');if(req.headers.origin&&req.headers.origin!==`${req.protocol}://${req.headers.host}`)throw new ApiError(403,'CROSS_SITE','Same-origin requests required.');}
- function session(req,csrf=false){const sid=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('cart_session='))?.slice(13),s=sessions.get(sid);if(!s||s.expiresAt<Date.now()){sessions.delete(sid);throw new ApiError(401,'ADMIN_REQUIRED','Sign in at /admin.');}if(csrf){origin(req);if(!equal(req.headers['x-csrf-token'],s.csrf))throw new ApiError(403,'CSRF_REQUIRED','Refresh the admin page and retry.');}return {sid,...s};}
- app.addHook('onRequest',async(req,reply)=>{
-  reply.header('X-Content-Type-Options','nosniff').header('Referrer-Policy','same-origin').header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-  const now=Date.now(),key=req.ip,old=limits.get(key);if(!old||now-old.at>=1000)limits.set(key,{at:now,n:1});else if(++old.n>160)throw new ApiError(429,'GLOBAL_LIMIT','Request burst exceeded.',{retryAfterMs:1000});
-  if(limits.size>10000)for(const[k,v]of limits)if(now-v.at>60000)limits.delete(k);
-  if(req.url.startsWith('/api/'))reply.header('Cache-Control','no-store');
- });
- app.setErrorHandler((err,req,reply)=>{
-  const status=err instanceof ApiError?err.status:(err.statusCode&&err.statusCode<500?err.statusCode:500);
-  if(status===429)reply.header('Retry-After',Math.max(1,Math.ceil((err.extra?.retryAfterMs??1000)/1000)));
-  reply.code(status).send({error:err.error??({400:'INVALID_JSON',413:'BODY_TOO_LARGE',415:'JSON_REQUIRED'}[status]??'REQUEST_FAILED'),message:err instanceof ApiError?err.message:status<500?'Invalid request.':'An internal error occurred.',...err.extra});
- });
- await app.register(websocket,{options:{maxPayload:1024}});
- app.get('/ws',{websocket:true},(ws,req)=>{
-  try{origin(req);}catch{ws.close(1008,'Same origin required');return;}
-  if(viewers.size>=64){ws.close(1013,'Viewer capacity reached');return;}
-  viewers.add(ws);ws.send(JSON.stringify({type:'state',state:game.state()}));
-  ws.on('close',()=>viewers.delete(ws));ws.on('error',()=>viewers.delete(ws));ws.on('message',()=>ws.close(1008,'View-only channel'));
- });
- app.get('/healthz',()=>({ok:true}));
- app.get('/readyz',(req,reply)=>reply.code(game.ready?200:503).send({ready:game.ready,...(!game.ready?{message:'Check writable SQLite volume; restart after recovery.'}:{})}));
- app.get('/api/v1/state',()=>game.state());
- app.get('/api/v1/level',()=>game.world.course);
- app.get('/api/v1/config',()=>game.settings());
- app.get('/api/v1/openapi.json',()=>openapi);
- app.post('/api/v1/commands',async(req,reply)=>{
-  if(!equal(req.headers.authorization,`Bearer ${config.apiToken}`))throw new ApiError(401,'CONTROLLER_REQUIRED','A valid Bearer token is required.');
-  return reply.code(202).send(game.admit(req.body));
- });
- app.get('/api/v1/commands/:id',(req,reply)=>{game.cleanup();const r=game.results.get(req.params.id);if(!r)return reply.code(404).send({error:'RESULT_NOT_FOUND',message:'Unknown or expired command; results are not durable.'});return r;});
- app.post('/api/v1/admin/login',(req,reply)=>{
-  origin(req);const now=Date.now(),key=req.ip;let l=loginLimits.get(key);
-  if(l&&l.until>now)throw new ApiError(429,'LOGIN_THROTTLED','Wait before trying again.',{retryAfterMs:l.until-now});
-  if(!req.body||Object.keys(req.body).some(k=>k!=='password')||typeof req.body.password!=='string')throw new ApiError(400,'INVALID_LOGIN','Supply a password.');
-  if(!equal(req.body.password,config.adminPassword)){
-    if(!l||now-l.started>60000)l={n:0,started:now,until:0};l.n++;if(l.n>=5)l.until=now+60000;loginLimits.set(key,l);
-    throw new ApiError(401,'INVALID_PASSWORD','Incorrect password.');
+import Fastify from "fastify";
+import websocket from "@fastify/websocket";
+import staticFiles from "@fastify/static";
+import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { readConfig } from "./config.mjs";
+import { Store } from "./store.mjs";
+import { Game, ApiError } from "./game.mjs";
+import { openapi } from "./api-schema.mjs";
+const equal = (a, b) =>
+  typeof a === "string" &&
+  timingSafeEqual(
+    createHash("sha256").update(a).digest(),
+    createHash("sha256").update(b).digest(),
+  );
+export async function createApp(
+  config,
+  { store = new Store(config.dataPath), clock, loop = true } = {},
+) {
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 8192,
+    trustProxy: false,
+    requestTimeout: 10000,
+  });
+  const viewers = new Set(),
+    sessions = new Map(),
+    limits = new Map(),
+    loginLimits = new Map();
+  const game = new Game(store, config, {
+    now: clock,
+    onEvent: (event) => broadcast(event),
+  });
+  function broadcast(event) {
+    const json = JSON.stringify(event);
+    for (const ws of viewers)
+      if (ws.readyState === 1) {
+        if (ws.bufferedAmount > 256000) ws.close(1013, "Slow viewer");
+        else ws.send(json);
+      }
   }
-  loginLimits.delete(key);for(const[k,s]of sessions)if(s.expiresAt<now)sessions.delete(k);
-  if(sessions.size>=64)sessions.delete(sessions.keys().next().value);
-  const sid=randomBytes(32).toString('hex');sessions.set(sid,{csrf:randomBytes(24).toString('hex'),expiresAt:now+8*3600000});
-  reply.header('Set-Cookie',`cart_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${req.protocol==='https'?'; Secure':''}`);return {ok:true};
- });
- app.get('/api/v1/admin/state',req=>{const s=session(req);return {state:game.state(),players:game.playerList(),settings:game.settings(),connectedViewers:viewers.size,csrfToken:s.csrf};});
- app.post('/api/v1/admin/logout',(req,reply)=>{const s=session(req,true);sessions.delete(s.sid);reply.header('Set-Cookie','cart_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');return {ok:true};});
- app.post('/api/v1/admin/actions',req=>{
-  session(req,true);if(!req.body||Object.keys(req.body).some(k=>!['action','seed'].includes(k)))throw new ApiError(400,'INVALID_ACTION','Supply action and optional seed.');return game.admin(req.body.action,req.body.seed);
- });
- await app.register(staticFiles,{root:fileURLToPath(new URL('../dist/',import.meta.url)),index:'index.html'});
- app.get('/admin',(req,reply)=>reply.sendFile('admin.html'));
- app.get('/docs',(req,reply)=>reply.sendFile('docs.html'));
- let tick,snapshot;
- if(loop){let last=performance.now(),accumulator=0;tick=setInterval(()=>{const now=performance.now();accumulator+=Math.min(.25,(now-last)/1000);last=now;try{while(accumulator>=1/60){game.step(1/60);accumulator-=1/60;}}catch{accumulator=0;game.ready=false;game.world.phase='ERROR';broadcast({type:'storageError',message:'Storage unavailable; check /readyz.'});}},8);snapshot=setInterval(()=>broadcast({type:'state',state:game.state()}),50);}
- app.addHook('onClose',async()=>{clearInterval(tick);clearInterval(snapshot);for(const ws of viewers)ws.close();store.close();});
- app.game=game;return app;
+  function origin(req) {
+    if (req.headers["sec-fetch-site"] === "cross-site")
+      throw new ApiError(403, "CROSS_SITE", "Cross-site submission rejected.");
+    if (
+      req.headers.origin &&
+      req.headers.origin !== `${req.protocol}://${req.headers.host}`
+    )
+      throw new ApiError(403, "CROSS_SITE", "Same-origin requests required.");
+  }
+  function session(req, csrf = false) {
+    const sid = req.headers.cookie
+        ?.split(";")
+        .map((x) => x.trim())
+        .find((x) => x.startsWith("cart_session="))
+        ?.slice(13),
+      s = sessions.get(sid);
+    if (!s || s.expiresAt < Date.now()) {
+      sessions.delete(sid);
+      throw new ApiError(401, "ADMIN_REQUIRED", "Sign in at /admin.");
+    }
+    if (csrf) {
+      origin(req);
+      if (!equal(req.headers["x-csrf-token"], s.csrf))
+        throw new ApiError(
+          403,
+          "CSRF_REQUIRED",
+          "Refresh the admin page and retry.",
+        );
+    }
+    return { sid, ...s };
+  }
+  app.addHook("onRequest", async (req, reply) => {
+    reply
+      .header("X-Content-Type-Options", "nosniff")
+      .header("Referrer-Policy", "same-origin")
+      .header(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      );
+    const now = Date.now(),
+      key = req.ip,
+      old = limits.get(key);
+    if (!old || now - old.at >= 1000) limits.set(key, { at: now, n: 1 });
+    else if (++old.n > 160)
+      throw new ApiError(429, "GLOBAL_LIMIT", "Request burst exceeded.", {
+        retryAfterMs: 1000,
+      });
+    if (limits.size > 10000)
+      for (const [k, v] of limits) if (now - v.at > 60000) limits.delete(k);
+    if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
+  });
+  app.setErrorHandler((err, req, reply) => {
+    const status =
+      err instanceof ApiError
+        ? err.status
+        : err.statusCode && err.statusCode < 500
+          ? err.statusCode
+          : 500;
+    if (status === 429)
+      reply.header(
+        "Retry-After",
+        Math.max(1, Math.ceil((err.extra?.retryAfterMs ?? 1000) / 1000)),
+      );
+    reply
+      .code(status)
+      .send({
+        error:
+          err.error ??
+          { 400: "INVALID_JSON", 413: "BODY_TOO_LARGE", 415: "JSON_REQUIRED" }[
+            status
+          ] ??
+          "REQUEST_FAILED",
+        message:
+          err instanceof ApiError
+            ? err.message
+            : status < 500
+              ? "Invalid request."
+              : "An internal error occurred.",
+        ...err.extra,
+      });
+  });
+  await app.register(websocket, { options: { maxPayload: 1024 } });
+  app.get("/ws", { websocket: true }, (ws, req) => {
+    try {
+      origin(req);
+    } catch {
+      ws.close(1008, "Same origin required");
+      return;
+    }
+    if (viewers.size >= 64) {
+      ws.close(1013, "Viewer capacity reached");
+      return;
+    }
+    viewers.add(ws);
+    ws.send(JSON.stringify({ type: "state", state: game.state() }));
+    ws.on("close", () => viewers.delete(ws));
+    ws.on("error", () => viewers.delete(ws));
+    ws.on("message", () => ws.close(1008, "View-only channel"));
+  });
+  app.get("/healthz", () => ({ ok: true }));
+  app.get("/readyz", (req, reply) =>
+    reply
+      .code(game.ready ? 200 : 503)
+      .send({
+        ready: game.ready,
+        ...(!game.ready
+          ? { message: "Check writable SQLite volume; restart after recovery." }
+          : {}),
+      }),
+  );
+  app.get("/api/v1/state", () => game.state());
+  app.get("/api/v1/level", () => game.world.course);
+  app.get("/api/v1/config", () => game.settings());
+  app.get("/api/v1/openapi.json", () => openapi);
+  app.post("/api/v1/commands", async (req, reply) => {
+    if (!equal(req.headers.authorization, `Bearer ${config.apiToken}`))
+      throw new ApiError(
+        401,
+        "CONTROLLER_REQUIRED",
+        "A valid Bearer token is required.",
+      );
+    return reply.code(202).send(game.admit(req.body));
+  });
+  app.get("/api/v1/commands/:id", (req, reply) => {
+    game.cleanup();
+    const r = game.results.get(req.params.id);
+    if (!r)
+      return reply
+        .code(404)
+        .send({
+          error: "RESULT_NOT_FOUND",
+          message: "Unknown or expired command; results are not durable.",
+        });
+    return r;
+  });
+  app.post("/api/v1/admin/login", (req, reply) => {
+    origin(req);
+    const now = Date.now(),
+      key = req.ip;
+    let l = loginLimits.get(key);
+    if (l && l.until > now)
+      throw new ApiError(429, "LOGIN_THROTTLED", "Wait before trying again.", {
+        retryAfterMs: l.until - now,
+      });
+    if (
+      !req.body ||
+      Object.keys(req.body).some((k) => k !== "password") ||
+      typeof req.body.password !== "string"
+    )
+      throw new ApiError(400, "INVALID_LOGIN", "Supply a password.");
+    if (!equal(req.body.password, config.adminPassword)) {
+      if (!l || now - l.started > 60000) l = { n: 0, started: now, until: 0 };
+      l.n++;
+      if (l.n >= 5) l.until = now + 60000;
+      loginLimits.set(key, l);
+      throw new ApiError(401, "INVALID_PASSWORD", "Incorrect password.");
+    }
+    loginLimits.delete(key);
+    for (const [k, s] of sessions) if (s.expiresAt < now) sessions.delete(k);
+    if (sessions.size >= 64) sessions.delete(sessions.keys().next().value);
+    const sid = randomBytes(32).toString("hex");
+    sessions.set(sid, {
+      csrf: randomBytes(24).toString("hex"),
+      expiresAt: now + 8 * 3600000,
+    });
+    reply.header(
+      "Set-Cookie",
+      `cart_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${req.protocol === "https" ? "; Secure" : ""}`,
+    );
+    return { ok: true };
+  });
+  app.get("/api/v1/admin/state", (req) => {
+    const s = session(req);
+    return {
+      state: game.state(),
+      players: game.playerList(),
+      settings: game.settings(),
+      connectedViewers: viewers.size,
+      csrfToken: s.csrf,
+    };
+  });
+  app.post("/api/v1/admin/logout", (req, reply) => {
+    const s = session(req, true);
+    sessions.delete(s.sid);
+    reply.header(
+      "Set-Cookie",
+      "cart_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+    );
+    return { ok: true };
+  });
+  app.post("/api/v1/admin/actions", (req) => {
+    session(req, true);
+    if (
+      !req.body ||
+      Object.keys(req.body).some((k) => !["action", "seed"].includes(k))
+    )
+      throw new ApiError(
+        400,
+        "INVALID_ACTION",
+        "Supply action and optional seed.",
+      );
+    return game.admin(req.body.action, req.body.seed);
+  });
+  await app.register(staticFiles, {
+    root: fileURLToPath(new URL("../dist/", import.meta.url)),
+    index: "index.html",
+  });
+  app.get("/admin", (req, reply) => reply.sendFile("admin.html"));
+  app.get("/docs", (req, reply) => reply.sendFile("docs.html"));
+  let tick, snapshot;
+  if (loop) {
+    let last = performance.now(),
+      accumulator = 0;
+    tick = setInterval(() => {
+      const now = performance.now();
+      accumulator += Math.min(0.25, (now - last) / 1000);
+      last = now;
+      try {
+        while (accumulator >= 1 / 60) {
+          game.step(1 / 60);
+          accumulator -= 1 / 60;
+        }
+      } catch {
+        accumulator = 0;
+        game.ready = false;
+        game.world.phase = "ERROR";
+        broadcast({
+          type: "storageError",
+          message: "Storage unavailable; check /readyz.",
+        });
+      }
+    }, 8);
+    snapshot = setInterval(
+      () => broadcast({ type: "state", state: game.state() }),
+      50,
+    );
+  }
+  app.addHook("onClose", async () => {
+    clearInterval(tick);
+    clearInterval(snapshot);
+    for (const ws of viewers) ws.close();
+    store.close();
+  });
+  app.game = game;
+  return app;
 }
-if(process.argv[1]===fileURLToPath(import.meta.url)){
- try{const config=readConfig(),app=await createApp(config);await app.listen({port:config.port,host:'0.0.0.0'});console.log(`Cart listening on port ${config.port}`);for(const signal of ['SIGTERM','SIGINT'])process.on(signal,async()=>{await app.close();process.exit(0);});}
- catch(e){console.error(e.message);process.exit(1);}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const config = readConfig(),
+      app = await createApp(config);
+    await app.listen({ port: config.port, host: "0.0.0.0" });
+    console.log(`Cart listening on port ${config.port}`);
+    for (const signal of ["SIGTERM", "SIGINT"])
+      process.on(signal, async () => {
+        await app.close();
+        process.exit(0);
+      });
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
 }

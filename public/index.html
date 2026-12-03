@@ -1,1 +1,60 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart — collective driving club</title><link rel="stylesheet" href="/style.css"><script type="module" src="/assets/viewer.js"></script></head><body class="game-page"><main id="scene" aria-label="Live shared golf cart course"></main><header class="brand"><div class="wordmark">cart<span>↗</span></div><p>COLLECTIVE DRIVING CLUB</p><div id="connection" role="status">Connecting…</div></header><aside class="hud"><div class="counters"><div><span>LEVEL</span><strong id="level">01</strong></div><div><span>FALLS</span><strong id="falls">0</strong></div></div><div class="feed-heading"><span>SHARED CONTROLS</span><span id="phase">ACTIVE</span></div><div id="feed" role="log" aria-label="Accepted commands"></div><p id="feed-empty">The next move is yours.<br>Send a command through the API.</p></aside><div id="announcement" role="status"></div><div id="horn" aria-live="polite" hidden>HONK!</div><footer class="game-footer"><div class="course-label"><span id="course-label">THE SHARED FAIRWAY</span><p>One cart. Everyone drives.</p><a href="/docs">API & instructions</a><a href="/admin">Admin</a></div><div class="view-controls"><button id="reset-view">Reset view</button><button id="sound">Enable sound</button><label class="volume">Volume <input id="volume" aria-label="Local horn volume" type="range" min="0" max="1" step="0.05" value="0.25"></label><small>Drag to orbit · scroll to zoom</small></div></footer><div id="graphics-error" role="alert" hidden>WebGL 2 is unavailable. Enable hardware acceleration or try a current browser. The shared game still runs; its state is available through <a href="/api/v1/state">the API</a>.</div></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cart — collective driving club</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/assets/viewer.js"></script>
+  </head>
+  <body class="game-page">
+    <main id="scene" aria-label="Live shared golf cart course"></main>
+    <header class="brand">
+      <div class="wordmark">cart<span>↗</span></div>
+      <p>COLLECTIVE DRIVING CLUB</p>
+      <div id="connection" role="status">Connecting…</div>
+    </header>
+    <aside class="hud">
+      <div class="counters">
+        <div><span>LEVEL</span><strong id="level">01</strong></div>
+        <div><span>FALLS</span><strong id="falls">0</strong></div>
+      </div>
+      <div class="feed-heading">
+        <span>SHARED CONTROLS</span><span id="phase">ACTIVE</span>
+      </div>
+      <div id="feed" role="log" aria-label="Accepted commands"></div>
+      <p id="feed-empty">
+        The next move is yours.<br />Send a command through the API.
+      </p>
+    </aside>
+    <div id="announcement" role="status"></div>
+    <div id="horn" aria-live="polite" hidden>HONK!</div>
+    <footer class="game-footer">
+      <div class="course-label">
+        <span id="course-label">THE SHARED FAIRWAY</span>
+        <p>One cart. Everyone drives.</p>
+        <a href="/docs">API & instructions</a><a href="/admin">Admin</a>
+      </div>
+      <div class="view-controls">
+        <button id="reset-view">Reset view</button
+        ><button id="sound">Enable sound</button
+        ><label class="volume"
+          >Volume
+          <input
+            id="volume"
+            aria-label="Local horn volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value="0.25" /></label
+        ><small>Drag to orbit · scroll to zoom</small>
+      </div>
+    </footer>
+    <div id="graphics-error" role="alert" hidden>
+      WebGL 2 is unavailable. Enable hardware acceleration or try a current
+      browser. The shared game still runs; its state is available through
+      <a href="/api/v1/state">the API</a>.
+    </div>
+  </body>
+</html>

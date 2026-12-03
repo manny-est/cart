@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -7,7 +7,9 @@ COPY public ./public
 COPY scripts ./scripts
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+ARG SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.source="https://github.com/manny-est/cart" org.opencontainers.image.revision=$SOURCE_COMMIT
 ENV NODE_ENV=production PORT=3000 DATA_PATH=/data/cart.sqlite
 WORKDIR /app
 COPY --from=build /app/package*.json ./
@@ -15,6 +17,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src ./src
 COPY LICENSE ./LICENSE
+COPY third_party ./third_party
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000

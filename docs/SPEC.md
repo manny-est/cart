@@ -33,10 +33,6 @@ The default cooldown is per player, not a global turn timer. Manny can submit a 
 | Storage | One SQLite file in /data for current game progress, geometry, player activity, and cooldown times. |
 | Deployment | One Docker container, one exposed port, and one persistent volume. No external database or cloud service. |
 
-
-
-
-
 TypeScript is recommended for shared command/state definitions. Node.js runs the world; each browser renders it. API control must work with no browser open, and low browser frame rate must not change movement or counters. The host needs no GPU passthrough or display server. Only one application instance owns a world.
 
 Three.js is MIT licensed; use its browser renderer for the 3D scene. Three.js license
@@ -81,10 +77,6 @@ Distances use fixed game units, equivalent to logical design-space pixels. Brows
 | stop | Stop active motion and cancel earlier unfinished commands; player cooldown still applies to admission. |
 | honk | Emit a short audible/visual horn event. Optional durationMs defaults to 300 and is bounded to 100–1,000. |
 | lights | Set headlights using optional enabled: true/false, or toggle when enabled is omitted. |
-
-
-
-
 
 Stationary steering moves the front wheels without rotating the chassis. Forward and reverse follow vehicle-like curves. A small kinematic movement model is enough; full suspension and tire physics are outside scope. Movement checks the cart footprint along its path so a long request cannot jump through a thin obstacle.
 
@@ -135,10 +127,6 @@ requestId is optional but recommended for retries. Optional expectedLevelInstanc
 | USE_USER_GUID= falseDefault | payload.user is required. Track/cool down by its trimmed, normalized, case-insensitive value. A supplied userGuid is ignored for player identity. Two people with the same normalized name share one slot. |
 | USE_USER_GUID= true | Require a valid UUID in payload.userGuid and a display name in payload.user. Normalize GUID case and use the GUID for tracking/cooldown. Missing or invalid GUID returns 400. Changing the display name does not create a new slot. |
 
-
-
-
-
 A GUID is optional at the deployment level: turn its use off for name-only play, or turn it on for consistent player tracking. In GUID mode it is required on each command so omitting it cannot bypass the timer. The sending integration must reuse one GUID per person rather than generating one per request. Name and GUID keys use separate namespaces; switching modes must never silently merge different people’s records.
 
 Display names remain visible in the public activity feed. GUIDs need not appear there; the admin page may expose one in a detail or copy action. These values are identifiers supplied by the integration, not authentication. For this friendly department game, trust the integration to send each person’s real stable ID. No player-account or identity-verification system is required.
@@ -156,8 +144,6 @@ When a player is too early, return HTTP 429 with a Retry-After header rounded up
 HTTP/1.1 429 Too Many Requests
 
 Retry-After: 4
-
-
 
 {
 
@@ -207,10 +193,6 @@ The password is set only through deployment configuration. Changing it means cha
 | Settings | Show current GUID mode and cooldown as read-only values, plus a short note to change them through Compose/.env. |
 | Logout | End the current admin session. |
 
-
-
-
-
 Use straightforward buttons and a small table. Reuse the existing game API/service logic so admin actions do not bypass state consistency. Show clear feedback when an action is unavailable in the current lifecycle phase. No chart dashboard, bulk user management, moderation suite, or custom settings engine is needed.
 
 Player statistics are participation statistics, not competitive scores or definitive blame for shared-cart falls. Keep them for the current run and preserve them across ordinary container restarts. In GUID mode, a changed display name updates the label without splitting statistics or resetting the cooldown. On identity-mode changes, show the active mode’s records rather than trying to infer matches between names and GUIDs.
@@ -238,10 +220,6 @@ Use deterministic placement/retry limits and a known-good fallback if a candidat
 | GET /healthz and /readyz | Basic process and game/storage readiness. |
 | GET /docs and /api/v1/openapi.json | Locally bundled API examples and schema. |
 
-
-
-
-
 A new valid command returns 202 Accepted, not a claim that the full movement already happened. Send the eventual completed, blocked, cancelled, expired, suppressed, or failed result through the live channel and recent-result endpoint. Include actual distance and interruption reason when movement is shortened. Return useful 400/401/403/409/413/429/503 errors without stack traces or secrets. Accept only JSON with a small body limit, finite bounded values, allowlisted fields, and a trimmed display name of 1–48 characters.
 
 Protect driver commands with one shared API_TOKEN supplied by deployment configuration. This is an integration secret, not a per-player account. Read-only viewing may remain open on the department network. The GUID controls attribution/cooldown only. Admin routes require the password session, not that controller token. Keep the frontend and API on the same origin by default.
@@ -260,10 +238,6 @@ Keep the main configuration surface to four settings. GUID mode and cooldown com
 | API_TOKEN | Required; shared token for the driving integration. Keep separate from the admin password. |
 | USE_USER_GUID | false. Set true to require GUIDs and track/cool down by stable player identity. |
 | USER_COMMAND_COOLDOWN_SECONDS | 5. Use a non-negative number; zero disables the player cooldown. |
-
-
-
-
 
 Illustrative compose.yaml for the future repository:
 
@@ -292,8 +266,6 @@ services:
       - golf-cart-data:/data
 
     restart: unless-stopped
-
-
 
 volumes:
 
@@ -328,10 +300,6 @@ Ship a multi-stage production Dockerfile, Compose file, lockfile, .dockerignore,
 | 3 — Full game loop | Falls/respawn, finish/next level, seeded template variety, dark levels, headlights, and horn. |
 | 4 — Docker handoff | Persistent game/player state, configuration examples, source/licenses, clean deployment, and acceptance walkthrough. |
 
-
-
-
-
 All four milestones are required for completion. Keep tests focused on driving geometry, collisions, one-count falls/finishes, concurrent cooldown admission, GUID mode, login protection, and restart behavior. Exercise representative seeds from every template and lighting mode; use the same gameplay collision rules for course checks. A small browser walkthrough covers visuals, fading, audio enablement, and reconnection. Run the full acceptance walkthrough before release, not after each cosmetic edit.
 
 Aim for smooth desktop viewing with a small department audience. Verify one driver integration and several simultaneous viewers, plus a brief burst to confirm queue/cooldown rejection. Record any practical limits. Dedicated benchmark infrastructure, a 1,000-seed release campaign, multi-architecture certification, enterprise monitoring, and extensive replay guarantees are not mandatory for this initial lightweight game.
@@ -358,10 +326,6 @@ The owner wants a few initial setup steps, followed by continuous agent-led impl
 | 2 — Execution | Select the actual agent environment. Verify repository access and a usable path to Node.js builds, browser checks, and Docker build/run verification, locally or through agreed CI. Use the runner’s supported long-running mode. |
 | 3 — Authority | Record permitted GitHub actions and required handoff deliverables together. Obtain only missing permissions; do not ask again for actions already authorized. Separate publishing source from deploying a live service to a department host. |
 
-
-
-
-
 Batch any genuinely missing setup questions. Use ordinary defaults for file structure, branch names, and tooling details. Generate development-only secrets in ignored local configuration when needed for verification; document how to set production ADMIN_PASSWORD and API_TOKEN. Do not commit secrets or make choosing them an unnecessary prerequisite to implementation.
 
 13.2 Continue without routine approval gates
@@ -379,10 +343,6 @@ Push completed work and perform permitted merges/releases when the agreed checks
 | AGENTS.md | Durable operating instructions, already-granted authority, working conventions, and the requirement to continue through completion. |
 | docs/SPEC.md | The full approved scope and accepted clarifications, converted into repository-readable text without dropping required features. |
 | docs/BUILD_STATUS.md | One current checkpoint: branch/commit, completed requirements, current task, remaining work, meaningful check results, blockers, and the exact next action. |
-
-
-
-
 
 Update the checkpoint at milestones and before interruptions, not after every small edit. Include reproduction commands for unresolved failures. A resumed agent reads these files, inspects the current checkout, preserves existing work, and continues the next unfinished step. Keep one active writer per checkout; separate parallel work into isolated branches or worktrees.
 
@@ -493,8 +453,17 @@ Appendix B. Release acceptance criteria
 | AC-23 | Docker and offline operation | The documented Compose setup starts one Node.js application container with its SQLite volume and plain HTML admin page; after the image is built, browser viewing and all game features work with outbound networking blocked and without a server GPU. |
 | AC-24 | Open-source handoff | A fresh checkout includes licensed source and redistributable assets, deployment files, configuration examples, API documentation, and focused game, cooldown, identity, and admin checks sufficient to build, run, modify, and verify the application. |
 
-
-
-
-
 Record the tested source/image version and any intentional deviation. This checklist defines the game’s required behavior without requiring a separate reporting or certification system.
+
+Source-document references (retained from DOCX hyperlinks):
+
+- https://threejs.org/license/
+- https://threejs.org/docs/pages/WebGLRenderer
+- https://github.com/fastify/fastify/blob/main/LICENSE
+- https://www.sqlite.org/copyright.html
+- https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay
+- https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/
+- https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/
+- https://opensource.org/license/mit
+- https://learn.chatgpt.com/docs/long-running-work
+- https://cookbook.nodered.org/http/set-request-header

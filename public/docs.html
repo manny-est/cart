@@ -1,14 +1,115 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cart API guide</title><link rel="stylesheet" href="/style.css"></head><body><main class="document-page"><nav><a href="/">Watch the cart</a><a href="/admin">Administration</a><a href="/api/v1/openapi.json">OpenAPI schema</a></nav><h1>One cart. Your next move.</h1><p>Everyone shares one golf cart. Send a short API command, then watch the result. Your steering stays where you leave it. Each player waits five seconds between accepted commands by default; other players can act immediately.</p><h2>Send a command</h2><p>Use the integration token from your operator. Never put it in a public page. Keep each person’s name stable; in GUID mode, also send their stable UUID.</p><pre>curl -X POST "$CART_URL/api/v1/commands" \
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cart API guide</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="document-page">
+      <nav>
+        <a href="/">Watch the cart</a><a href="/admin">Administration</a
+        ><a href="/api/v1/openapi.json">OpenAPI schema</a>
+      </nav>
+      <h1>One cart. Your next move.</h1>
+      <p>
+        Everyone shares one golf cart. Send a short API command, then watch the
+        result. Your steering stays where you leave it. Each player waits five
+        seconds between accepted commands by default; other players can act
+        immediately.
+      </p>
+      <h2>Send a command</h2>
+      <p>
+        Use the integration token from your operator. Never put it in a public
+        page. Keep each person’s name stable; in GUID mode, also send their
+        stable UUID.
+      </p>
+      <pre>
+curl -X POST "$CART_URL/api/v1/commands" \
   -H "Authorization: Bearer $CART_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data '{"requestId":"move-001","payload":{
     "command":"forward","user":"Manny Estrella",
     "userGuid":"7f41180a-72a7-46ec-bc47-804c0cc0f142",
     "distance":5
-  }}'</pre><p>A <code>202</code> response is a receipt, not a completed movement. Read <code>GET /api/v1/commands/{id}</code> for the outcome or watch <code>/ws</code>. Results and request-ID protection last ten minutes in memory and clear on restart. Use a new requestId for a new intention. Identical retries return the old receipt; changed content returns 409. Optional <code>expectedLevelInstanceId</code> and <code>expectedAttemptId</code> alongside payload prevent stale input.</p><h2>Controls</h2><table><thead><tr><th>Command</th><th>Parameter</th><th>Effect</th></tr></thead><tbody><tr><td>forward / reverse</td><td>distance: 1–20, default 5</td><td>Bounded motion at 20 units/s along current steering.</td></tr><tr><td>steerLeft / steerRight</td><td>angleDeg: 1–10, default 10</td><td>Change persistent steering, clamped at ±30°.</td></tr><tr><td>steerCenter</td><td>None</td><td>Straighten front wheels.</td></tr><tr><td>stop</td><td>None</td><td>Cancel earlier unfinished commands.</td></tr><tr><td>honk</td><td>durationMs: 100–1000, default 300</td><td>Visible horn and optional local audio. Shared horn cooldown: 1s.</td></tr><tr><td>lights</td><td>enabled: true/false, or omit to toggle</td><td>Shared headlights, especially useful every fourth level.</td></tr></tbody></table><h2>Cooldown and errors</h2><pre>HTTP/1.1 429 Too Many Requests
+  }}'</pre>
+      <p>
+        A <code>202</code> response is a receipt, not a completed movement. Read
+        <code>GET /api/v1/commands/{id}</code> for the outcome or watch
+        <code>/ws</code>. Results and request-ID protection last ten minutes in
+        memory and clear on restart. Use a new requestId for a new intention.
+        Identical retries return the old receipt; changed content returns 409.
+        Optional <code>expectedLevelInstanceId</code> and
+        <code>expectedAttemptId</code> alongside payload prevent stale input.
+      </p>
+      <h2>Controls</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>Parameter</th>
+            <th>Effect</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>forward / reverse</td>
+            <td>distance: 1–20, default 5</td>
+            <td>Bounded motion at 20 units/s along current steering.</td>
+          </tr>
+          <tr>
+            <td>steerLeft / steerRight</td>
+            <td>angleDeg: 1–10, default 10</td>
+            <td>Change persistent steering, clamped at ±30°.</td>
+          </tr>
+          <tr>
+            <td>steerCenter</td>
+            <td>None</td>
+            <td>Straighten front wheels.</td>
+          </tr>
+          <tr>
+            <td>stop</td>
+            <td>None</td>
+            <td>Cancel earlier unfinished commands.</td>
+          </tr>
+          <tr>
+            <td>honk</td>
+            <td>durationMs: 100–1000, default 300</td>
+            <td>
+              Visible horn and optional local audio. Shared horn cooldown: 1s.
+            </td>
+          </tr>
+          <tr>
+            <td>lights</td>
+            <td>enabled: true/false, or omit to toggle</td>
+            <td>Shared headlights, especially useful every fourth level.</td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>Cooldown and errors</h2>
+      <pre>
+HTTP/1.1 429 Too Many Requests
 Retry-After: 4
 
-{"error":"USER_COOLDOWN","message":"Wait before your next command.","retryAfterMs":3600}</pre><p>Show the remaining wait; avoid tight retry loops. Rejected commands do not consume a turn. All accepted commands, including honk, lights and stop, consume one turn. Queue overflow returns QUEUE_BUSY. Invalid input returns 400, missing controller credentials 401, stale contexts/inactive phases/conflicting retries 409, oversized bodies 413, non-JSON 415, and storage failure 503. Bodies are limited to 8 KiB. Names are 1–48 characters. Unknown fields are rejected.</p><h2>Node-RED function</h2><p>Configure an HTTP Request node to POST to the command endpoint. Supply the player fields and a distinct intention ID upstream; reuse that ID only for retries.</p><pre>msg.headers = {
+{"error":"USER_COOLDOWN","message":"Wait before your next command.","retryAfterMs":3600}</pre>
+      <p>
+        Show the remaining wait; avoid tight retry loops. Rejected commands do
+        not consume a turn. All accepted commands, including honk, lights and
+        stop, consume one turn. Queue overflow returns QUEUE_BUSY. Invalid input
+        returns 400, missing controller credentials 401, stale contexts/inactive
+        phases/conflicting retries 409, oversized bodies 413, non-JSON 415, and
+        storage failure 503. Bodies are limited to 8 KiB. Names are 1–48
+        characters. Unknown fields are rejected.
+      </p>
+      <h2>Node-RED function</h2>
+      <p>
+        Configure an HTTP Request node to POST to the command endpoint. Supply
+        the player fields and a distinct intention ID upstream; reuse that ID
+        only for retries.
+      </p>
+      <pre>
+msg.headers = {
   "Content-Type": "application/json",
   "Authorization": "Bearer " + env.get("CART_API_TOKEN")
 };
@@ -21,4 +122,27 @@ msg.payload = {
     distance: 5
   }
 };
-return msg;</pre><h2>Watching and recovery</h2><p>Viewing and state reads do not need a token. WebSocket snapshots are authoritative. Reconnect receives the current course and still-live feed without replaying old honks. A fall cancels unfinished input, counts once, and respawns after two seconds. A directed finish crossing advances after three seconds. Restarting the server safely respawns on the saved layout, retaining falls, lights, player activity and unexpired cooldowns.</p><h2>Operator configuration</h2><p>Set separate ADMIN_PASSWORD and API_TOKEN values in the ignored .env file. USE_USER_GUID defaults to false; true requires a UUID on every player command. USER_COMMAND_COOLDOWN_SECONDS defaults to 5; zero disables the player cooldown. Change values through environment configuration and recreate the container. Administrator login uses an eight-hour cookie session and CSRF protection. Full deployment and backup instructions are in the repository README.</p></main></body></html>
+return msg;</pre>
+      <h2>Watching and recovery</h2>
+      <p>
+        Viewing and state reads do not need a token. WebSocket snapshots are
+        authoritative. Reconnect receives the current course and still-live feed
+        without replaying old honks. A fall cancels unfinished input, counts
+        once, and respawns after two seconds. A directed finish crossing
+        advances after three seconds. Restarting the server safely respawns on
+        the saved layout, retaining falls, lights, player activity and unexpired
+        cooldowns.
+      </p>
+      <h2>Operator configuration</h2>
+      <p>
+        Set separate ADMIN_PASSWORD and API_TOKEN values in the ignored .env
+        file. USE_USER_GUID defaults to false; true requires a UUID on every
+        player command. USER_COMMAND_COOLDOWN_SECONDS defaults to 5; zero
+        disables the player cooldown. Change values through environment
+        configuration and recreate the container. Administrator login uses an
+        eight-hour cookie session and CSRF protection. Full deployment and
+        backup instructions are in the repository README.
+      </p>
+    </main>
+  </body>
+</html>

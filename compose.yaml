@@ -2,7 +2,7 @@ name: cart
 services:
   golf-cart:
     build: .
-    image: cart:local
+    image: "${CART_IMAGE:-cart:local}"
     ports:
       - "127.0.0.1:${CART_PORT:-3000}:3000"
     environment:
@@ -28,6 +28,8 @@ services:
         max-file: "2"
 networks:
   game:
-    internal: true
+    ipam:
+      config:
+        - subnet: "${CART_SUBNET:-10.241.253.0/28}"
 volumes:
   golf-cart-data:
