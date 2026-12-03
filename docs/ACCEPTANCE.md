@@ -67,3 +67,8 @@ No product scope was intentionally dropped. Practical limits: one server-owned w
 Resolved verification issues: browser checks now wait for visible rendered state instead of assuming SwiftShader paints within a fixed 200–300ms; replacement requests close their HTTP connections so the harness does not reuse a pre-replacement socket; restore temporarily grants CHOWN only to the ownership-repair command because the normal app drops all capabilities. All affected checks were rerun and passed. No failures remain. Final configuration audit also verifies multi-day non-negative cooldown values and rejects blank/non-finite values without silently disabling the gate.
 
 The README contains tested curl and Node-RED function examples, startup/shutdown/update/configuration instructions and the corrected backup/restore commands. The integration recipe is plain JSON/HTTP; Node-RED itself is not installed as another runtime service. Dependency audit: zero vulnerabilities. Tracked-source scan found neither generated deployment secret. No unrelated server services, Docker networks or volumes were removed.
+
+
+## LAN testing follow-up
+
+The owner subsequently authorized LAN exposure. Compose now uses `${CART_PORT:-3000}:3000`, equivalent to `3000:3000` by default. The current game and admin are available at http://192.168.1.55:3000/ and /admin. The service is healthy; game/admin HTTP 200, readiness and a WebSocket using the LAN browser origin were verified from the server. A second LAN device was not available for an independent client check. Alternate host-port and explicit loopback mappings validate. The isolated acceptance harness still binds to loopback. No game code, router forwarding or unrelated firewall configuration changed.

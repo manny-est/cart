@@ -26,14 +26,14 @@ const envPath = temp + "/acceptance.env";
 writeFileSync(
   envPath,
   readFileSync(root + "/.env", "utf8") +
-    "\nUSE_USER_GUID=false\nUSER_COMMAND_COOLDOWN_SECONDS=60\nCART_PORT=3001\nCART_SUBNET=10.241.253.16/28\nCART_IMAGE=cart:verified\n",
+    "\nUSE_USER_GUID=false\nUSER_COMMAND_COOLDOWN_SECONDS=60\nCART_PORT=127.0.0.1:3001\nCART_SUBNET=10.241.253.16/28\nCART_IMAGE=cart:verified\n",
   { mode: 0o600 },
 );
 const baseEnv = {
   ...process.env,
   USE_USER_GUID: "false",
   USER_COMMAND_COOLDOWN_SECONDS: "60",
-  CART_PORT: "3001",
+  CART_PORT: "127.0.0.1:3001",
   CART_SUBNET: "10.241.253.16/28",
   CART_IMAGE: "cart:verified",
 };

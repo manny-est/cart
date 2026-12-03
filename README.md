@@ -16,13 +16,24 @@ chmod 600 .env
 docker compose up -d --build --wait
 ```
 
-On the supplied host, `.env` already contains generated local secrets. Open **http://127.0.0.1:3000/**; administration is **http://127.0.0.1:3000/admin** and the API guide is **http://127.0.0.1:3000/docs**. These URLs refer to this server. The port binds to loopback, so no public service is created. From another machine, use an SSH tunnel:
+On the supplied host, `.env` already contains generated local secrets. The game is available on the LAN at **http://192.168.1.55:3000/**, administration at **http://192.168.1.55:3000/admin**, and the API guide at **http://192.168.1.55:3000/docs**. Local access through http://127.0.0.1:3000 also works.
+
+Compose supports the standard `HOST_PORT:CONTAINER_PORT` mapping:
+
+```yaml
+ports:
+  - "${CART_PORT:-3000}:3000"
+```
+
+With `CART_PORT=3000` this is equivalent to `"3000:3000"` and publishes the game on the host's network interfaces. Change `CART_PORT` in `.env` (for example `8085`), or edit the mapping directly to `"8085:3000"`, then apply it with `docker compose up -d --force-recreate --wait`. Keep the container port at `3000`.
+
+For loopback-only access instead, set `CART_PORT=127.0.0.1:3000`; an SSH tunnel can then provide remote access:
 
 ```bash
 ssh -N -L 3000:127.0.0.1:3000 roamance@YOUR_SERVER
 ```
 
-Then open http://localhost:3000 on that machine. `CART_PORT` selects another available loopback port. Do not publish the service to a public interface without deciding authentication/network policy separately.
+The current LAN exposure was requested for testing. No router port forwarding or server firewall changes were made.
 
 ```bash
 docker compose ps                         # readiness / health
@@ -134,7 +145,7 @@ The browser has a raised orbit/zoom view, reset camera, top-right level/fall cou
 
 Every fourth level is dark. API headlights illuminate real surfaces in front of the cart. Enable sound with a button before hearing a horn; mute and volume affect only your browser. The horn is also visible. Refresh/reconnect restores live state without replaying old horn sounds or extending feed expiry. Audio hardware/output remains the viewer's responsibility.
 
-At `/admin`, enter `ADMIN_PASSWORD`. The eight-hour HttpOnly/SameSite session is separate from the controller token. Mutating admin calls require the session's CSRF token; the page handles this. Failed logins are throttled. Logout ends the session. HTTPS deployments use Secure cookies; this review deployment uses HTTP over loopback/SSH.
+At `/admin`, enter `ADMIN_PASSWORD`. The eight-hour HttpOnly/SameSite session is separate from the controller token. Mutating admin calls require the session's CSRF token; the page handles this. Failed logins are throttled. Logout ends the session. HTTPS deployments use Secure cookies; this review deployment uses HTTP on the LAN.
 
 Controls: stop, pause/resume, restart the same layout, skip to next level, and confirmed new game with optional seed. Stop/pause do not add falls or consume a player turn. Stop cannot reverse an already-started fall. Restart/skip are unavailable during fall/success transitions; wait for the transition to finish. New game explicitly resets level, falls, headlights, current-run participation and cooldowns. Settings and participation tables are read only. Skips do not count as earned completions.
 
@@ -186,4 +197,4 @@ For the host-specific complete delivery checks, use `node scripts/verify-deploym
 
 `AGENTS.md` records operating authority, `docs/SPEC.md` preserves the complete approved project scope, `docs/BUILD_STATUS.md` is the resumable checkpoint, and `docs/ACCEPTANCE.md` records release checks. Dependency/asset inventory is in `docs/THIRD_PARTY_NOTICES.md`; retained licenses are in `third_party/`.
 
-Practical limits: one instance owns one world; keep clocks sane for timestamp cooldowns. This is a friendly department integration, not a hostile public multiplayer service. There are no player accounts, identity verification, leaderboards, permanent command history or cross-restart replay guarantees. Source builds need internet; the built game does not. The initial review is local-only; production TLS/domain exposure is a separate deployment decision.
+Practical limits: one instance owns one world; keep clocks sane for timestamp cooldowns. This is a friendly department integration, not a hostile public multiplayer service. There are no player accounts, identity verification, leaderboards, permanent command history or cross-restart replay guarantees. Source builds need internet; the built game does not. The review is exposed on the LAN for testing; production TLS/domain exposure is a separate deployment decision.

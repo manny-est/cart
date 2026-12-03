@@ -4,7 +4,7 @@ services:
     build: .
     image: "${CART_IMAGE:-cart:local}"
     ports:
-      - "127.0.0.1:${CART_PORT:-3000}:3000"
+      - "${CART_PORT:-3000}:3000"
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
       API_TOKEN: "${API_TOKEN:?Set API_TOKEN in .env}"
