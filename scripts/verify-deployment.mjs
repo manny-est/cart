@@ -65,6 +65,7 @@ async function request(path, body, headers = {}) {
   return fetch(url + path, {
     method: body ? "POST" : "GET",
     headers: {
+      Connection: "close",
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...headers,
     },
@@ -117,18 +118,32 @@ async function settle(id) {
   throw Error("Timed out waiting for motion");
 }
 try {
-  docker(
-    [
-      "build",
-      "--no-cache",
-      "--build-arg",
-      `SOURCE_COMMIT=${sha}`,
-      "-t",
-      "cart:verified",
-      checkout,
-    ],
-    { stdio: "inherit" },
-  );
+  if (process.env.CART_REUSE_IMAGE === "1") {
+    assert.equal(
+      docker([
+        "image",
+        "inspect",
+        "cart:verified",
+        "--format",
+        '{{index .Config.Labels "org.opencontainers.image.revision"}}',
+      ]).trim(),
+      sha,
+      "Reusable image must match committed source",
+    );
+  } else {
+    docker(
+      [
+        "build",
+        "--no-cache",
+        "--build-arg",
+        `SOURCE_COMMIT=${sha}`,
+        "-t",
+        "cart:verified",
+        checkout,
+      ],
+      { stdio: "inherit" },
+    );
+  }
   compose(["up", "-d", "--wait"]);
   await login();
   await action("newRun", { seed: "docker-acceptance" });
@@ -231,6 +246,8 @@ try {
     "--no-deps",
     "--user",
     "root",
+    "--cap-add",
+    "CHOWN",
     "golf-cart",
     "chown",
     "-R",

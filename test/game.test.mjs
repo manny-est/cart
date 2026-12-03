@@ -465,3 +465,42 @@ test("all templates reproduce seeded geometry, protect supported route and inclu
       assert.ok(finished, `drivable finish ${seed}/${level}`);
     }
 });
+
+test("unobstructed maximum/minimum distances stop exactly, and stop cancels earlier next-tick effects", () => {
+  const { g, ticks, events } = fixture();
+  flat(g);
+  const long = g.admit(body("forward", "long", { distance: 20 }));
+  ticks(60);
+  assert.ok(Math.abs(g.world.cart.x - 20) < 1e-6);
+  assert.equal(g.results.get(long.id).status, "completed");
+  ticks(20);
+  assert.ok(Math.abs(g.world.cart.x - 20) < 1e-6);
+  const short = g.admit(body("reverse", "short", { distance: 1 }));
+  ticks(3);
+  assert.ok(Math.abs(g.world.cart.x - 19) < 1e-6);
+  assert.equal(g.results.get(short.id).status, "completed");
+  const light = g.admit(body("lights", "light")),
+    horn = g.admit(body("honk", "horn"));
+  g.admit(body("stop", "stop"));
+  ticks(1);
+  assert.equal(g.world.lights, false);
+  assert.equal(g.results.get(light.id).status, "cancelled");
+  assert.equal(g.results.get(horn.id).status, "cancelled");
+  assert.equal(events.filter((e) => e.type === "honk").length, 0);
+});
+test("finish rejects a crossing whose center is supported but footprint overhangs an edge", () => {
+  const { g } = fixture();
+  flat(g);
+  g.world.course.platforms = [
+    { x: 0, z: 0, length: 12, width: 20, heading: 0 },
+  ];
+  g.world.course.finish = { x: 4, z: 0, width: 10, heading: 0 };
+  assert.equal(
+    crossedFinish(
+      g.world.course,
+      { x: 3.9, z: 0, heading: 0 },
+      { x: 4.1, z: 0, heading: 0 },
+    ),
+    false,
+  );
+});

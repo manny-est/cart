@@ -95,7 +95,11 @@ try {
     { distance: 20 },
     "<b>Plain name</b>",
   );
-  await delay(300);
+  await a.waitForFunction(
+    () => window.cartView().clubSway.some((n) => Math.abs(n) > 0.01),
+    null,
+    { timeout: 10000 },
+  );
   v = await a.evaluate(() => window.cartView());
   assert.ok(v.clubSway.some((n) => Math.abs(n) > 0.01));
   await a.screenshot({ path: output + "/moving.png" });

@@ -162,7 +162,7 @@ Restore the directory contents into the stopped container's mounted volume, reta
 ```bash
 docker compose stop golf-cart
 docker compose cp /mnt/cart/dev/backups/cart-data/. golf-cart:/data/
-docker compose run --rm --no-deps --user root golf-cart chown -R node:node /data
+docker compose run --rm --no-deps --user root --cap-add CHOWN golf-cart chown -R node:node /data
 docker compose start --wait golf-cart
 ```
 
@@ -181,6 +181,8 @@ npm run test:browser
 ```
 
 Browser tests launch an isolated in-memory application, exercise real APIs and multiple viewers, and save a small set of screenshots under `/mnt/cart/tmp/browser` (override `CART_TEST_OUTPUT`). The tests include one full API-driven course, a fall/respawn, night headlights, sound enable/mute, admin controls, reconnect and feed aging. If host desktop libraries are unavailable, run the checks in a Playwright container with the installed browser cache mounted; the acceptance report records the tested command. Browser tests require software WebGL or a GPU-capable browser; the application server does not.
+
+For the host-specific complete delivery checks, use `node scripts/verify-deployment.mjs` (committed HEAD, separate clean checkout/Compose project on port 3001) and `node scripts/verify-offline.mjs` (built `cart:verified` image with networking disabled). The offline script uses the task-local browser/tool paths recorded in `docs/ACCEPTANCE.md`. These scripts remove only their own temporary containers and test volume. The normal `cart` deployment remains running.
 
 `AGENTS.md` records operating authority, `docs/SPEC.md` preserves the complete approved project scope, `docs/BUILD_STATUS.md` is the resumable checkpoint, and `docs/ACCEPTANCE.md` records release checks. Dependency/asset inventory is in `docs/THIRD_PARTY_NOTICES.md`; retained licenses are in `third_party/`.
 
