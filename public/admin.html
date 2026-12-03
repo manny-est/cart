@@ -36,6 +36,107 @@
       <section id="dashboard" hidden>
         <p id="status" class="summary"></p>
         <div id="admin-feedback" role="status"></div>
+        <section class="card" aria-labelledby="manual-title">
+          <div class="manual-heading">
+            <h2 id="manual-title">Test drive</h2>
+            <a href="/" target="_blank" rel="noopener">Open live view</a>
+          </div>
+          <p class="hint">
+            Send real API commands as Admin test driver. Steering stays where
+            you leave it. The configured player cooldown applies.
+          </p>
+          <div class="manual-layout">
+            <div
+              class="drive-pad"
+              id="drive-pad"
+              aria-label="Directional controls"
+            >
+              <button
+                type="button"
+                data-command="forward"
+                class="drive-forward"
+                aria-label="Forward"
+              >
+                <span aria-hidden="true">↑</span>Forward
+              </button>
+              <button
+                type="button"
+                data-command="steerLeft"
+                class="drive-left"
+                aria-label="Steer left"
+              >
+                <span aria-hidden="true">←</span>Steer left
+              </button>
+              <button
+                type="button"
+                data-command="steerCenter"
+                class="drive-center"
+                aria-label="Center steering"
+              >
+                Center<br />wheels
+              </button>
+              <button
+                type="button"
+                data-command="steerRight"
+                class="drive-right"
+                aria-label="Steer right"
+              >
+                <span aria-hidden="true">→</span>Steer right
+              </button>
+              <button
+                type="button"
+                data-command="reverse"
+                class="drive-reverse"
+                aria-label="Reverse"
+              >
+                <span aria-hidden="true">↓</span>Reverse
+              </button>
+            </div>
+            <div class="manual-options">
+              <label for="move-distance"
+                >Move distance (units)<input
+                  id="move-distance"
+                  type="number"
+                  value="5"
+                  min="1"
+                  max="20"
+                  step="any"
+                  required
+              /></label>
+              <label for="steer-angle"
+                >Steering change (degrees)<input
+                  id="steer-angle"
+                  type="number"
+                  value="10"
+                  min="1"
+                  max="10"
+                  step="any"
+                  required
+              /></label>
+              <div class="manual-effects">
+                <button type="button" data-command="honk">Honk</button>
+                <button
+                  type="button"
+                  data-command="lights"
+                  id="manual-lights"
+                  aria-label="Toggle headlights"
+                  aria-pressed="false"
+                >
+                  Headlights: off
+                </button>
+                <button type="button" data-command="stop">Stop command</button>
+              </div>
+            </div>
+          </div>
+          <p id="manual-status" class="hint">Loading controls…</p>
+          <p id="manual-feedback" role="status" aria-live="polite"></p>
+          <button type="button" id="manual-emergency-stop" class="danger">
+            Emergency stop
+          </button>
+          <span class="hint"
+            >Immediate operator stop; ignores the player cooldown.</span
+          >
+        </section>
         <section class="card">
           <h2>Game controls</h2>
           <div id="actions" class="form-row">

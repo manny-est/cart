@@ -72,3 +72,10 @@ The README contains tested curl and Node-RED function examples, startup/shutdown
 ## LAN testing follow-up
 
 The owner subsequently authorized LAN exposure. Compose now uses `${CART_PORT:-3000}:3000`, equivalent to `3000:3000` by default. The current game and admin are available at http://192.168.1.55:3000/ and /admin. The service is healthy; game/admin HTTP 200, readiness and a WebSocket using the LAN browser origin were verified from the server. A second LAN device was not available for an independent client check. Alternate host-port and explicit loopback mappings validate. The isolated acceptance harness still binds to loopback. No game code, router forwarding or unrelated firewall configuration changed.
+
+
+## Admin manual-control follow-up
+
+Owner requested manual controls for easier API testing. The admin Test drive panel now provides forward/reverse arrows, left/right steering, centering, stop, horn and headlights, adjustable distances/angles, shared player cooldown countdown, outcome feedback and an Open live view link. A separate Emergency stop uses the immediate operator control. Manual commands use the same game admission via a session/CSRF-protected admin command endpoint, with no controller token exposed in browser assets. The stable Admin test driver identity works in both name and GUID modes.
+
+Verification: all 27 engine/API checks pass. `npm run test:admin` exercises every button and parameter through real browser HTTP requests, two sessions sharing the five-second cooldown, operator stop during cooldown, GUID mode, frontend credential exclusion, request IDs on HTTP origins, and responsive desktop/mobile layout. Both screenshots were inspected (`/mnt/cart/tmp/admin-controls-desktop.png`, `admin-controls-mobile.png`). Existing gameplay and persistence logic is unchanged.

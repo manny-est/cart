@@ -51,7 +51,7 @@ export const openapi = {
     title: "API Golf Cart",
     version: "1.0.0",
     description:
-      "One shared cart. Viewing is open. All POST commands require the integration token. Admin mutations require a session cookie and X-CSRF-Token from admin/state.",
+      "One shared cart. Viewing is open. Controller commands require the integration token; admin test commands use the password session. Admin mutations require a session cookie and X-CSRF-Token from admin/state.",
   },
   components: {
     securitySchemes: {
@@ -198,3 +198,16 @@ for (const path of ["/api/v1/admin/actions", "/api/v1/admin/logout"])
       description: "Read from the authenticated admin/state response.",
     },
   ];
+openapi.paths["/api/v1/admin/commands"] = {
+  post: {
+    ...openapi.paths["/api/v1/commands"].post,
+    summary:
+      "Submit a normal player command from the authenticated admin test controls",
+    security: [{ adminSession: [] }],
+    parameters: openapi.paths["/api/v1/admin/actions"].post.parameters,
+    responses: {
+      ...openapi.paths["/api/v1/commands"].post.responses,
+      403: response("Same-origin session CSRF token required"),
+    },
+  },
+};

@@ -298,3 +298,104 @@ test("state/config/schema/docs/static routes contain no deployment secrets; read
   assert.equal((await post(app, cmd())).statusCode, 503);
   assert.equal((await app.inject({ url: "/readyz" })).statusCode, 503);
 });
+
+test("admin manual commands require session/CSRF and share public API cooldown, retries, validation and queue", async (t) => {
+  const { app, advance } = await appFor(t);
+  const url = "/api/v1/admin/commands";
+  const submit = (payload, headers) =>
+    app.inject({ method: "POST", url, headers, payload });
+  assert.equal((await submit(cmd(), auth)).statusCode, 401);
+  const session = await login(app);
+  assert.equal(
+    (await submit(cmd(), { cookie: session.cookie })).statusCode,
+    403,
+  );
+  assert.equal(
+    (await submit(cmd(), { ...session, origin: "https://evil.example" }))
+      .statusCode,
+    403,
+  );
+  const metadata = (
+    await app.inject({ url: "/api/v1/admin/state", headers: session })
+  ).json().manualControls;
+  assert.equal(metadata.identity.user, "Admin test driver");
+  assert.equal(metadata.nextAllowedAt, 0);
+  const body = {
+    requestId: "manual-intent",
+    payload: { ...metadata.identity, command: "forward", distance: 5 },
+  };
+  assert.equal(
+    (
+      await submit(
+        { ...body, payload: { ...body.payload, distance: 21 } },
+        session,
+      )
+    ).statusCode,
+    400,
+  );
+  assert.equal(app.game.players.size, 0);
+  const accepted = await submit(body, session);
+  assert.equal(accepted.statusCode, 202);
+  assert.equal(app.game.queue.length, 1);
+  const publicRetry = await post(app, body);
+  assert.equal(publicRetry.statusCode, 202);
+  assert.deepEqual(publicRetry.json(), accepted.json());
+  assert.equal(app.game.playerList()[0].acceptedCount, 1);
+  assert.equal(
+    (await post(app, { ...body, requestId: "another-intent" })).statusCode,
+    429,
+  );
+  const second = await login(app);
+  const wait = await submit({ ...body, requestId: "second-tab" }, second);
+  assert.equal(wait.statusCode, 429);
+  assert.equal(wait.headers["retry-after"], "5");
+  assert.equal(
+    (await app.inject({ url: "/api/v1/admin/state", headers: second })).json()
+      .manualControls.nextAllowedAt,
+    accepted.json().nextAllowedAt,
+  );
+  advance(5000);
+  assert.equal(
+    (
+      await submit(
+        { payload: { ...metadata.identity, command: "honk" } },
+        second,
+      )
+    ).statusCode,
+    202,
+  );
+  app.game.step();
+  assert.equal(app.game.playerList()[0].acceptedCount, 2);
+  const denied = await post(app, body, { cookie: session.cookie });
+  assert.equal(
+    denied.statusCode,
+    401,
+    "Session does not replace controller auth on the public endpoint",
+  );
+});
+test("manual identity works in GUID mode and operator stop remains independent of its cooldown", async (t) => {
+  const { app } = await appFor(t, { useUserGuid: true });
+  const session = await login(app);
+  const identity = (
+    await app.inject({ url: "/api/v1/admin/state", headers: session })
+  ).json().manualControls.identity;
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/v1/admin/commands",
+    headers: session,
+    payload: { payload: { ...identity, command: "forward", distance: 20 } },
+  });
+  assert.equal(response.statusCode, 202);
+  app.game.step();
+  assert.ok(app.game.active);
+  const stop = await app.inject({
+    method: "POST",
+    url: "/api/v1/admin/actions",
+    headers: session,
+    payload: { action: "stop" },
+  });
+  assert.equal(stop.statusCode, 200);
+  assert.equal(app.game.active, null);
+  assert.equal(app.game.playerList()[0].acceptedCount, 1);
+  assert.equal(app.game.playerList()[0].guid, identity.userGuid);
+});

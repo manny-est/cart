@@ -1,6 +1,78 @@
 const $ = (id) => document.getElementById(id);
 let csrf = "",
   busy = false;
+let manual = null,
+  manualPending = false,
+  manualReceipt = null,
+  serverOffset = 0;
+const commandLabels = {
+  forward: "Forward",
+  reverse: "Reverse",
+  steerLeft: "Steer left",
+  steerRight: "Steer right",
+  steerCenter: "Center wheels",
+  stop: "Stop",
+  honk: "Honk",
+  lights: "Headlights",
+};
+function renderManual() {
+  if (!manual) return;
+  const wait = Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
+  const phase = manual.state.phase;
+  for (const button of document.querySelectorAll("[data-command]")) {
+    button.disabled =
+      manualPending ||
+      wait > 0 ||
+      (phase !== "ACTIVE" && button.dataset.command !== "stop");
+  }
+  $("manual-status").textContent =
+    `${wait > 0 ? `Next command in ${(wait / 1000).toFixed(1)}s` : phase === "ACTIVE" ? "Ready" : `Game is ${phase.toLowerCase()}`} · steering ${manual.state.cart.steering}° · Admin test driver`;
+  $("manual-lights").textContent =
+    `Headlights: ${manual.state.lights ? "on" : "off"}`;
+  $("manual-lights").setAttribute("aria-pressed", String(manual.state.lights));
+}
+async function drive(command) {
+  if (manualPending || !manual) return;
+  const parameters = {};
+  const field = ["forward", "reverse"].includes(command)
+    ? $("move-distance")
+    : ["steerLeft", "steerRight"].includes(command)
+      ? $("steer-angle")
+      : null;
+  if (field) {
+    if (!field.reportValidity()) return;
+    parameters[field.id === "move-distance" ? "distance" : "angleDeg"] = Number(
+      field.value,
+    );
+  }
+  manualPending = true;
+  renderManual();
+  // randomUUID is unavailable on ordinary HTTP LAN origins; getRandomValues works there.
+  const requestId = `admin-${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-")}`;
+  try {
+    const receipt = await api("commands", {
+      requestId,
+      expectedLevelInstanceId: manual.state.levelInstanceId,
+      expectedAttemptId: manual.state.attemptId,
+      payload: { ...manual.identity, command, ...parameters },
+    });
+    manualReceipt = { id: receipt.id, command };
+    manual.nextAllowedAt = receipt.nextAllowedAt;
+    $("manual-feedback").textContent = `${commandLabels[command]} accepted.`;
+    await refresh();
+  } catch (error) {
+    $("manual-feedback").textContent = error.message;
+    if (error.retryAfterMs)
+      manual.nextAllowedAt = Date.now() + serverOffset + error.retryAfterMs;
+  } finally {
+    manualPending = false;
+    renderManual();
+  }
+}
+for (const button of document.querySelectorAll("[data-command]"))
+  button.onclick = () => drive(button.dataset.command);
+$("manual-emergency-stop").onclick = () => action("stop");
+setInterval(renderManual, 100);
 async function api(path, body) {
   const res = await fetch("/api/v1/admin/" + path, {
     method: body ? "POST" : "GET",
@@ -15,7 +87,9 @@ async function api(path, body) {
       $("login").hidden = false;
       $("dashboard").hidden = true;
     }
-    throw new Error(data.message ?? "Request failed");
+    const error = new Error(data.message ?? "Request failed");
+    error.retryAfterMs = data.retryAfterMs;
+    throw error;
   }
   return data;
 }
@@ -23,6 +97,20 @@ async function refresh() {
   try {
     const d = await api("state");
     csrf = d.csrfToken;
+    serverOffset = d.state.serverTime - Date.now();
+    if (manual && manual.state.runId !== d.state.runId) {
+      manualReceipt = null;
+      $("manual-feedback").textContent = "";
+    }
+    manual = { ...d.manualControls, state: d.state };
+    renderManual();
+    if (manualReceipt) {
+      const result = d.state.feed.find((row) => row.id === manualReceipt.id);
+      if (result) {
+        $("manual-feedback").textContent =
+          `${commandLabels[manualReceipt.command]}: ${result.status}${["forward", "reverse"].includes(result.command) ? ` · ${Number(result.actualDistance.toFixed(2))} units` : ""}${result.reason ? ` (${result.reason.replaceAll("_", " ")})` : ""}.`;
+      }
+    }
     $("login").hidden = true;
     $("dashboard").hidden = false;
     $("status").textContent =

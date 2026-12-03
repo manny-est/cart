@@ -7,6 +7,10 @@ import { readConfig } from "./config.mjs";
 import { Store } from "./store.mjs";
 import { Game, ApiError } from "./game.mjs";
 import { openapi } from "./api-schema.mjs";
+const manualDriver = Object.freeze({
+  user: "Admin test driver",
+  userGuid: "90bf9f39-9e0f-4ce4-99fb-445e710a714e",
+});
 const equal = (a, b) =>
   typeof a === "string" &&
   timingSafeEqual(
@@ -102,23 +106,21 @@ export async function createApp(
         "Retry-After",
         Math.max(1, Math.ceil((err.extra?.retryAfterMs ?? 1000) / 1000)),
       );
-    reply
-      .code(status)
-      .send({
-        error:
-          err.error ??
-          { 400: "INVALID_JSON", 413: "BODY_TOO_LARGE", 415: "JSON_REQUIRED" }[
-            status
-          ] ??
-          "REQUEST_FAILED",
-        message:
-          err instanceof ApiError
-            ? err.message
-            : status < 500
-              ? "Invalid request."
-              : "An internal error occurred.",
-        ...err.extra,
-      });
+    reply.code(status).send({
+      error:
+        err.error ??
+        { 400: "INVALID_JSON", 413: "BODY_TOO_LARGE", 415: "JSON_REQUIRED" }[
+          status
+        ] ??
+        "REQUEST_FAILED",
+      message:
+        err instanceof ApiError
+          ? err.message
+          : status < 500
+            ? "Invalid request."
+            : "An internal error occurred.",
+      ...err.extra,
+    });
   });
   await app.register(websocket, { options: { maxPayload: 1024 } });
   app.get("/ws", { websocket: true }, (ws, req) => {
@@ -140,14 +142,12 @@ export async function createApp(
   });
   app.get("/healthz", () => ({ ok: true }));
   app.get("/readyz", (req, reply) =>
-    reply
-      .code(game.ready ? 200 : 503)
-      .send({
-        ready: game.ready,
-        ...(!game.ready
-          ? { message: "Check writable SQLite volume; restart after recovery." }
-          : {}),
-      }),
+    reply.code(game.ready ? 200 : 503).send({
+      ready: game.ready,
+      ...(!game.ready
+        ? { message: "Check writable SQLite volume; restart after recovery." }
+        : {}),
+    }),
   );
   app.get("/api/v1/state", () => game.state());
   app.get("/api/v1/level", () => game.world.course);
@@ -166,12 +166,10 @@ export async function createApp(
     game.cleanup();
     const r = game.results.get(req.params.id);
     if (!r)
-      return reply
-        .code(404)
-        .send({
-          error: "RESULT_NOT_FOUND",
-          message: "Unknown or expired command; results are not durable.",
-        });
+      return reply.code(404).send({
+        error: "RESULT_NOT_FOUND",
+        message: "Unknown or expired command; results are not durable.",
+      });
     return r;
   });
   app.post("/api/v1/admin/login", (req, reply) => {
@@ -218,6 +216,15 @@ export async function createApp(
       settings: game.settings(),
       connectedViewers: viewers.size,
       csrfToken: s.csrf,
+      manualControls: {
+        identity: manualDriver,
+        nextAllowedAt:
+          game.players.get(
+            config.useUserGuid
+              ? `guid:${manualDriver.userGuid}`
+              : `name:${manualDriver.user.toLowerCase()}`,
+          )?.nextAllowedAt ?? 0,
+      },
     };
   });
   app.post("/api/v1/admin/logout", (req, reply) => {
@@ -228,6 +235,12 @@ export async function createApp(
       "cart_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
     );
     return { ok: true };
+  });
+  // The browser authenticates with its admin session; the shared API token stays server-side.
+  // Both entry points use the exact same admission, ordering and simulation code.
+  app.post("/api/v1/admin/commands", (req, reply) => {
+    session(req, true);
+    return reply.code(202).send(game.admit(req.body));
   });
   app.post("/api/v1/admin/actions", (req) => {
     session(req, true);

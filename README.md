@@ -147,6 +147,8 @@ Every fourth level is dark. API headlights illuminate real surfaces in front of 
 
 At `/admin`, enter `ADMIN_PASSWORD`. The eight-hour HttpOnly/SameSite session is separate from the controller token. Mutating admin calls require the session's CSRF token; the page handles this. Failed logins are throttled. Logout ends the session. HTTPS deployments use Secure cookies; this review deployment uses HTTP on the LAN.
 
+The **Test drive** panel sends forward/reverse, left/right steering, centering, stop, horn and headlight commands. Adjust move distance (1–20) and steering increments (1–10 degrees). Open the live view in another tab to watch. The panel uses `POST /api/v1/admin/commands` with your existing admin session and CSRF token; the controller token stays on the server. Commands use exactly the same validation, FIFO queue, retry handling, participation and player cooldown as controller commands. All admin viewers share the stable **Admin test driver** identity (with a fixed UUID in GUID mode), so refreshing or opening another tab does not bypass cooldown. A countdown and command outcome show when the next command is available. **Emergency stop** uses the existing immediate operator stop and ignores player cooldown.
+
 Controls: stop, pause/resume, restart the same layout, skip to next level, and confirmed new game with optional seed. Stop/pause do not add falls or consume a player turn. Stop cannot reverse an already-started fall. Restart/skip are unavailable during fall/success transitions; wait for the transition to finish. New game explicitly resets level, falls, headlights, current-run participation and cooldowns. Settings and participation tables are read only. Skips do not count as earned completions.
 
 ## Courses and persistence

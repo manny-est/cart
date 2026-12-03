@@ -453,3 +453,104 @@ label {
     scroll-behavior: auto !important;
   }
 }
+
+.manual-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.manual-heading h2 {
+  margin: 0;
+}
+.manual-heading a {
+  font-size: 0.875rem;
+}
+.manual-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2rem;
+  margin: 1.2rem 0;
+}
+.drive-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(76px, 100px));
+  grid-template-rows: repeat(3, 80px);
+  gap: 0.5rem;
+}
+.drive-pad button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  padding: 0.4rem;
+}
+.drive-pad button span {
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.drive-forward {
+  grid-area: 1 / 2;
+}
+.drive-left {
+  grid-area: 2 / 1;
+}
+.drive-center {
+  grid-area: 2 / 2;
+}
+.drive-right {
+  grid-area: 2 / 3;
+}
+.drive-reverse {
+  grid-area: 3 / 2;
+}
+.manual-options {
+  display: grid;
+  gap: 1rem;
+  flex: 1;
+  min-width: 220px;
+}
+.manual-options label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  max-width: 360px;
+}
+.manual-options input {
+  width: 85px;
+  min-width: 0;
+  padding: 0.6rem;
+  border: 1px solid #b9c9bc;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+}
+.manual-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#manual-feedback {
+  min-height: 1.5rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+@media (max-width: 450px) {
+  .manual-layout {
+    gap: 1rem;
+  }
+  .manual-options {
+    min-width: 0;
+    width: 100%;
+  }
+  .drive-pad {
+    grid-template-columns: repeat(3, minmax(64px, 1fr));
+    width: 100%;
+  }
+}
