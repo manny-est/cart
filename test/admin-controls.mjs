@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+const fixturePassword = randomBytes(24).toString("hex"),
+  fixtureToken = randomBytes(24).toString("hex");
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,8 +23,8 @@ async function fixture(cooldownMs = 0, useUserGuid = false) {
   const app = await createApp(
     {
       ...readConfig({
-        ADMIN_PASSWORD: "test-browser-admin",
-        API_TOKEN: "test-browser-controller",
+        ADMIN_PASSWORD: fixturePassword,
+        API_TOKEN: fixtureToken,
       }),
       cooldownMs,
       useUserGuid,
@@ -41,7 +44,7 @@ async function fixture(cooldownMs = 0, useUserGuid = false) {
       }),
     );
     await page.goto(url + "/admin");
-    await page.locator("#password").fill("test-browser-admin");
+    await page.locator("#password").fill(fixturePassword);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.locator("#dashboard").waitFor({ state: "visible" });
     return page;
@@ -114,8 +117,8 @@ try {
     assert.ok(r.postDataJSON().requestId);
   }
   const assets = await fetch(url + "/assets/admin.js").then((r) => r.text());
-  assert.ok(!assets.includes("test-browser-controller"));
-  assert.ok(!assets.includes("test-browser-admin"));
+  assert.ok(!assets.includes(fixtureToken));
+  assert.ok(!assets.includes(fixturePassword));
   await page.screenshot({
     path: output + "/admin-controls-desktop.png",
     fullPage: true,

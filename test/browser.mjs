@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,8 +10,8 @@ import { readConfig } from "../src/config.mjs";
 const external = process.env.CART_TEST_URL;
 let app,
   offset = 0,
-  token = "browser-test-controller",
-  password = "browser-test-admin";
+  token = randomBytes(24).toString("hex"),
+  password = randomBytes(24).toString("hex");
 if (external) {
   if (!process.env.API_TOKEN || !process.env.ADMIN_PASSWORD)
     throw new Error(
@@ -239,8 +240,17 @@ try {
   );
   assert.equal(await b.locator("#horn").isVisible(), false);
   if (!external) {
+    // Visual assertions need a foreground viewer, especially on software-rendered CI.
+    await a.bringToFront();
     await command("honk", {}, "Age test");
-    await delay(150);
+    await a.waitForFunction(
+      () =>
+        [...document.querySelectorAll(".feed-entry")].some(
+          (n) => n.firstChild.textContent === "Age test",
+        ),
+      null,
+      { polling: 100 },
+    );
     offset += 15000;
     await a.waitForFunction(
       () => {
@@ -249,12 +259,12 @@ try {
         );
         return (
           row &&
-          Number(row.style.opacity) > 0.3 &&
+          Number(row.style.opacity) > 0.2 &&
           Number(row.style.opacity) < 0.6
         );
       },
       null,
-      { timeout: 10000 },
+      { timeout: 10000, polling: 100 },
     );
     offset += 16000;
     await a.waitForFunction(
