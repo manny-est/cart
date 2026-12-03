@@ -39,7 +39,7 @@ Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API gui
 
 ### Docker Compose example
 
-This is the complete portable [compose.public.yaml](https://github.com/manny-est/cart/blob/main/compose.public.yaml). It pulls the published image and lets Docker choose the network; it imposes no custom subnet.
+This portable example matches release 1.0.1. The current source [compose.public.yaml](https://github.com/manny-est/cart/blob/main/compose.public.yaml) additionally passes PUBLIC_ORIGIN for rebuilt images. Both pull the selected image and let Docker choose the network; neither imposes a custom subnet.
 
 ```yaml
 services:

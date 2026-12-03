@@ -2,6 +2,8 @@
 
 The proxy-origin fix described here is in source after release 1.0.1; rebuild the application to use it. The existing 1.0.1 image does not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
 
+From a source checkout containing the fix, build a local candidate with `docker build -t cart:proxy-fix .`. When using the current source's portable Compose file, select it with `CART_IMAGE=cart:proxy-fix` in `.env`, alongside PUBLIC_ORIGIN and the existing configuration. Apply deployment changes only through your normal operator procedure. For multi-node Swarm, distribute a rebuilt image through your registry and select that image in the stack; a stack deployment does not build source on each node. For public versioned publication, follow the existing tested release workflow in README.md.
+
 ## Nginx Proxy Manager: recommended setup
 
 Use one canonical browser origin, for example `https://cart.example.test`:
