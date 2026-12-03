@@ -23,7 +23,7 @@ try {
         Authorization: `JWT ${token}`,
       },
       body: JSON.stringify({
-        short_description:
+        description:
           "One shared golf cart. API controls, 3D courses, wobbling clubs and collective driving chaos.",
         full_description: await readFile("README.md", "utf8"),
       }),
