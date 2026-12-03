@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import https from "node:https";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -12,8 +19,8 @@ import { readConfig } from "../src/config.mjs";
 import { createApp } from "../src/server.mjs";
 import { Store } from "../src/store.mjs";
 const credentials = {
-  ADMIN_PASSWORD: "proxy-test-admin",
-  API_TOKEN: "proxy-test-controller",
+  ADMIN_PASSWORD: randomBytes(24).toString("hex"),
+  API_TOKEN: randomBytes(24).toString("hex"),
 };
 test("placeholder credentials and wildcard proxy trust reject at startup", () => {
   for (const value of [
@@ -86,7 +93,7 @@ test("untrusted forwarded headers cannot spoof HTTPS, host or origin", async (t)
   assert.equal(trusted.statusCode, 200);
   assert.ok(trusted.headers["set-cookie"].includes("; Secure"));
 });
-test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSRF and WSS", async () => {
+async function proxyFixture(t, { canonical = false, trust = true } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "cart-proxy-"));
   execFileSync(
     "openssl",
@@ -109,11 +116,7 @@ test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSR
     ],
     { stdio: "ignore" },
   );
-  const app = await createApp(
-    readConfig({ ...credentials, TRUSTED_PROXY_CIDRS: "127.0.0.1" }),
-    { store: new Store(":memory:"), loop: false },
-  );
-  await app.listen({ host: "127.0.0.1", port: 0 });
+  let app;
   const options = (req) => ({
     host: "127.0.0.1",
     port: app.server.address().port,
@@ -121,6 +124,8 @@ test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSR
     method: req.method,
     headers: {
       ...req.headers,
+      // Model proxies which rewrite Host to an upstream address (including NPM).
+      host: "backend.example.test:3000",
       "x-forwarded-host": req.headers.host,
       "x-forwarded-proto": "https",
       "x-forwarded-for": req.socket.remoteAddress,
@@ -159,11 +164,122 @@ test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSR
       client.on("close", () => server.destroy());
       server.on("error", () => client.destroy());
     });
+    upstream.on("response", (response) => {
+      client.write(
+        `HTTP/1.1 ${response.statusCode} Rejected\r\nConnection: close\r\n\r\n`,
+      );
+      response.pipe(client);
+    });
     upstream.on("error", () => client.destroy());
     upstream.end();
   });
   await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
   const base = "https://127.0.0.1:" + proxy.address().port;
+  app = await createApp(
+    readConfig({
+      ...credentials,
+      TRUSTED_PROXY_CIDRS: trust ? "127.0.0.1" : "",
+      ...(canonical ? { PUBLIC_ORIGIN: base } : {}),
+    }),
+    { store: new Store(":memory:") },
+  );
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  let nginxName;
+  let nodeProxyOpen = true;
+  t.after(async () => {
+    if (nginxName)
+      execFileSync("docker", ["rm", "-f", nginxName], { stdio: "ignore" });
+    for (const socket of sockets) socket.destroy();
+    if (nodeProxyOpen) await new Promise((r) => proxy.close(r));
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  if (process.env.CART_VERIFY_NGINX === "1") {
+    const port = proxy.address().port;
+    await new Promise((r) => proxy.close(r));
+    nodeProxyOpen = false;
+    nginxName = "cart-proxy-test-" + randomBytes(6).toString("hex");
+    writeFileSync(
+      join(directory, "nginx.conf"),
+      `
+      pid /tmp/nginx.pid;
+      error_log /dev/stderr warn;
+      events {}
+      http {
+        access_log off;
+        client_body_temp_path /tmp/client;
+        proxy_temp_path /tmp/proxy;
+        fastcgi_temp_path /tmp/fastcgi;
+        uwsgi_temp_path /tmp/uwsgi;
+        scgi_temp_path /tmp/scgi;
+        server {
+          listen 127.0.0.1:${port} ssl;
+          ssl_certificate /fixture/cert.pem;
+          ssl_certificate_key /fixture/key.pem;
+          location / {
+            proxy_pass http://127.0.0.1:${app.server.address().port};
+            proxy_http_version 1.1;
+            proxy_set_header Host backend.example.test:3000;
+            ${canonical ? "" : "proxy_set_header X-Forwarded-Host $http_host;"}
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+          }
+        }
+      }
+    `,
+    );
+    execFileSync(
+      "docker",
+      [
+        "run",
+        "-d",
+        "--name",
+        nginxName,
+        "--network",
+        "host",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--tmpfs",
+        "/tmp",
+        "--user",
+        `${process.getuid()}:${process.getgid()}`,
+        "-v",
+        `${directory}:/fixture:ro`,
+        "--entrypoint",
+        "nginx",
+        "nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+        "-c",
+        "/fixture/nginx.conf",
+        "-g",
+        "daemon off;",
+      ],
+      { stdio: "pipe" },
+    );
+    let ready = false;
+    for (let i = 0; i < 100; i++) {
+      try {
+        ready = (await request("/readyz")).status === 200;
+      } catch {}
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(
+      ready,
+      "disposable Nginx proxy started: " +
+        (!ready
+          ? execFileSync(
+              "docker",
+              ["inspect", "--format", "{{json .State}}", nginxName],
+              { encoding: "utf8" },
+            )
+          : ""),
+    );
+  }
   function request(path, body, headers = {}) {
     return new Promise((resolve, reject) => {
       const req = https.request(
@@ -194,89 +310,382 @@ test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSR
       req.end();
     });
   }
+  return {
+    app,
+    base,
+    request,
+    disconnect() {
+      if (nginxName)
+        execFileSync("docker", ["restart", nginxName], { stdio: "pipe" });
+      else for (const socket of sockets) socket.destroy();
+    },
+  };
+}
+
+for (const canonical of [false, true])
+  test(
+    canonical
+      ? "canonical origin supports HTTPS proxy, rewritten Host and untrusted forwarding peer"
+      : "trusted TLS proxy supports origin-checked login, Secure cookies, CSRF and WSS",
+    { timeout: 60000 },
+    async (t) => {
+      const { app, base, request, disconnect } = await proxyFixture(t, {
+        canonical,
+        trust: !canonical,
+      });
+      const login = await request(
+        "/api/v1/admin/login",
+        { password: credentials.ADMIN_PASSWORD },
+        { origin: base },
+      );
+      assert.equal(login.status, 200);
+      assert.ok(login.headers["set-cookie"][0].includes("; Secure"));
+      const cookie = login.headers["set-cookie"][0].split(";")[0];
+      const state = await request("/api/v1/admin/state", null, { cookie });
+      assert.equal(state.status, 200);
+      assert.equal(
+        (
+          await request(
+            "/api/v1/admin/actions",
+            { action: "pause" },
+            { cookie, origin: base, "X-CSRF-Token": state.body.csrfToken },
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await request(
+            "/api/v1/admin/actions",
+            { action: "resume" },
+            {
+              cookie,
+              origin: "https://other.example.test",
+              "X-CSRF-Token": state.body.csrfToken,
+            },
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (
+          await request(
+            "/api/v1/admin/actions",
+            { action: "resume" },
+            {
+              cookie,
+              origin: base,
+              "X-CSRF-Token": state.body.csrfToken,
+            },
+          )
+        ).status,
+        200,
+      );
+      const ws = new WebSocket(base.replace("https:", "wss:") + "/ws", {
+        rejectUnauthorized: false,
+        origin: base,
+      });
+      await verifyStream(t, ws, app, async () => {
+        assert.equal(
+          (
+            await request("/api/v1/commands", {
+              payload: {
+                command: "lights",
+                user: "Proxy regression",
+                enabled: true,
+              },
+            })
+          ).status,
+          401,
+        );
+        assert.equal(
+          (
+            await request(
+              "/api/v1/commands",
+              {
+                payload: {
+                  command: "lights",
+                  user: "Proxy regression",
+                  enabled: true,
+                },
+              },
+              { authorization: `Bearer ${credentials.API_TOKEN}` },
+            )
+          ).status,
+          202,
+        );
+      });
+      // A normal close must release the viewer slot and permit a fresh initial state.
+      await verifyStream(
+        t,
+        new WebSocket(base.replace("https:", "wss:") + "/ws", {
+          rejectUnauthorized: false,
+          origin: base,
+        }),
+        app,
+      );
+      assert.equal(
+        (
+          await request(
+            "/api/v1/admin/login",
+            {
+              password: credentials.ADMIN_PASSWORD,
+            },
+            { origin: "https://attacker.example.test" },
+          )
+        ).status,
+        403,
+      );
+      await rejectedSocket(t, base.replace("https:", "wss:") + "/ws", {
+        rejectUnauthorized: false,
+        origin: "https://attacker.example.test",
+        headers: {
+          "X-Forwarded-Host": "attacker.example.test",
+          "X-Forwarded-Proto": "https",
+        },
+      });
+      if (process.env.CART_VERIFY_HTTPS_BROWSER === "1") {
+        const { chromium } = await import("playwright");
+        const browser = await chromium.launch({
+          headless: true,
+          args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+        });
+        try {
+          const context = await browser.newContext({ ignoreHTTPSErrors: true });
+          const page = await context.newPage();
+          await page.goto(base + "/admin");
+          await page.locator("#password").fill(credentials.ADMIN_PASSWORD);
+          await page
+            .getByRole("button", { name: "Sign in", exact: true })
+            .click();
+          await page.locator("#dashboard").waitFor({ state: "visible" });
+          assert.ok(
+            (await context.cookies()).find(
+              (cookie) => cookie.name === "cart_session",
+            )?.secure,
+          );
+          await page
+            .getByRole("button", { name: "Pause", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Resume", exact: true })
+            .click();
+          assert.equal(app.game.world.phase, "ACTIVE");
+          const viewer = await context.newPage();
+          await viewer.goto(base + "/");
+          await viewer.waitForFunction(
+            () =>
+              window.cartView?.().connected &&
+              window.cartView().renderer &&
+              window.cartView().state?.course?.platforms?.length > 0,
+          );
+          const frame = await viewer.evaluate(
+            () => window.cartView().state.serverTime,
+          );
+          await viewer.waitForFunction(
+            (before) => window.cartView().state.serverTime > before,
+            frame,
+          );
+          // Simulate a real network interruption, then verify automatic WSS recovery.
+          const fresh = viewer.waitForEvent("websocket");
+          disconnect();
+          await viewer.waitForFunction(() => !window.cartView().connected);
+          await fresh;
+          await viewer.waitForFunction(() => window.cartView().connected);
+          assert.equal(
+            await viewer.locator("#connection").textContent(),
+            "Live shared world",
+          );
+          if (process.env.CART_PROXY_TEST_OUTPUT) {
+            mkdirSync(process.env.CART_PROXY_TEST_OUTPUT, { recursive: true });
+            await viewer.bringToFront();
+            await viewer.screenshot({
+              path: join(
+                process.env.CART_PROXY_TEST_OUTPUT,
+                canonical ? "proxy-canonical.png" : "proxy-trusted.png",
+              ),
+            });
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    },
+  );
+
+async function verifyStream(t, ws, app, command) {
+  t.after(() => ws.terminate());
+  const frames = [];
+  ws.on("message", (data) => {
+    const frame = JSON.parse(data);
+    if (frame.type === "state") frames.push(frame.state);
+  });
+  const timeout = setTimeout(() => ws.terminate(), 5000);
   try {
-    const login = await request(
-      "/api/v1/admin/login",
-      { password: credentials.ADMIN_PASSWORD },
-      { origin: base },
+    await once(ws, "open");
+    if (command) await command();
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(
+      ws.readyState,
+      WebSocket.OPEN,
+      "connection survives its handshake",
     );
-    assert.equal(login.status, 200);
-    assert.ok(login.headers["set-cookie"][0].includes("; Secure"));
-    const cookie = login.headers["set-cookie"][0].split(";")[0];
-    const state = await request("/api/v1/admin/state", null, { cookie });
-    assert.equal(state.status, 200);
+    assert.ok(
+      frames.length >= 4,
+      "initial state and periodic updates delivered",
+    );
+    assert.ok(frames[0].course.platforms.length > 0);
+    assert.ok(frames.at(-1).serverTime > frames[0].serverTime);
+    if (command) assert.equal(frames.at(-1).lights, true);
+    const closed = once(ws, "close");
+    ws.close(1000, "Normal test closure");
+    assert.equal((await closed)[0], 1000);
+    assert.equal(app.game.ready, true);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function rejectedSocket(t, url, options) {
+  const ws = new WebSocket(url, options);
+  t.after(() => ws.terminate());
+  const timeout = setTimeout(() => ws.terminate(), 5000);
+  try {
+    const [req, response] = await once(ws, "unexpected-response");
+    assert.equal(
+      response.statusCode,
+      403,
+      "origin rejects before a misleading 101",
+    );
+    response.resume();
+    req.destroy();
+  } finally {
+    // Destroying a rejected handshake emits an expected client error.
+    ws.on("error", () => {});
+    clearTimeout(timeout);
+  }
+}
+
+test("canonical origin configuration is explicit and narrowly validated", () => {
+  for (const value of [
+    "*",
+    "null",
+    "true",
+    "ftp://cart.example.test",
+    "https://*.example.test",
+    "https://user:pass@cart.example.test",
+    "https://cart.example.test/game",
+    "https://cart.example.test?x=1",
+    "https://cart.example.test#fragment",
+    "https://cart.example.test,https://other.example.test",
+  ])
+    assert.throws(
+      () => readConfig({ ...credentials, PUBLIC_ORIGIN: value }),
+      /PUBLIC_ORIGIN/,
+    );
+  assert.equal(
+    readConfig({
+      ...credentials,
+      PUBLIC_ORIGIN: " https://CART.example.test:443/ ",
+    }).publicOrigin,
+    "https://cart.example.test",
+  );
+});
+
+test("canonical origin cannot be overridden by spoofed forwarding, Host or browser metadata", async (t) => {
+  const base = "https://cart.example.test:8443";
+  const app = await createApp(
+    readConfig({ ...credentials, PUBLIC_ORIGIN: base }),
+    {
+      store: new Store(":memory:"),
+      loop: false,
+    },
+  );
+  t.after(() => app.close());
+  const headers = {
+    host: "backend.example.test",
+    "x-forwarded-proto": "http",
+    "x-forwarded-host": "attacker.example.test",
+  };
+  for (const origin of [
+    "http://cart.example.test:8443",
+    "https://cart.example.test",
+    "https://attacker.example.test",
+    "null",
+  ])
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/admin/login",
+          headers: { ...headers, origin },
+          payload: { password: credentials.ADMIN_PASSWORD },
+        })
+      ).statusCode,
+      403,
+    );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/admin/login",
+        headers: { ...headers, origin: base, "sec-fetch-site": "cross-site" },
+        payload: { password: credentials.ADMIN_PASSWORD },
+      })
+    ).statusCode,
+    403,
+  );
+  const login = await app.inject({
+    method: "POST",
+    url: "/api/v1/admin/login",
+    headers: { ...headers, origin: base },
+    payload: { password: credentials.ADMIN_PASSWORD },
+  });
+  assert.equal(login.statusCode, 200);
+  assert.ok(login.headers["set-cookie"].includes("; Secure"));
+});
+
+test(
+  "direct HTTP streams and reconnects; untrusted forwarding cannot authorize a foreign origin",
+  { timeout: 10000 },
+  async (t) => {
+    const app = await createApp(readConfig(credentials), {
+      store: new Store(":memory:"),
+    });
+    t.after(() => app.close());
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    const base = `http://127.0.0.1:${app.server.address().port}`;
+    const url = base.replace("http:", "ws:") + "/ws";
+    for (let i = 0; i < 2; i++)
+      await verifyStream(t, new WebSocket(url, { origin: base }), app);
+    await rejectedSocket(t, url, {
+      origin: "https://attacker.example.test",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "attacker.example.test",
+      },
+    });
+  },
+);
+
+test(
+  "TLS termination without either origin configuration reproduces the mismatch",
+  { timeout: 10000 },
+  async (t) => {
+    const { base, request } = await proxyFixture(t, { trust: false });
     assert.equal(
       (
         await request(
-          "/api/v1/admin/actions",
-          { action: "pause" },
-          { cookie, origin: base, "X-CSRF-Token": state.body.csrfToken },
-        )
-      ).status,
-      200,
-    );
-    assert.equal(
-      (
-        await request(
-          "/api/v1/admin/actions",
-          { action: "resume" },
-          {
-            cookie,
-            origin: "https://other.example.test",
-            "X-CSRF-Token": state.body.csrfToken,
-          },
+          "/api/v1/admin/login",
+          { password: credentials.ADMIN_PASSWORD },
+          { origin: base },
         )
       ).status,
       403,
     );
-    const ws = new WebSocket(base.replace("https:", "wss:") + "/ws", {
-      rejectUnauthorized: false,
+    await rejectedSocket(t, base.replace("https:", "wss:") + "/ws", {
       origin: base,
+      rejectUnauthorized: false,
     });
-    const timeout = setTimeout(() => ws.terminate(), 5000);
-    const [message] = await once(ws, "message");
-    assert.equal(JSON.parse(message).type, "state");
-    ws.close();
-    await once(ws, "close");
-    clearTimeout(timeout);
-    if (process.env.CART_VERIFY_HTTPS_BROWSER === "1") {
-      const { chromium } = await import("playwright");
-      const browser = await chromium.launch({
-        headless: true,
-        args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
-      });
-      try {
-        const context = await browser.newContext({ ignoreHTTPSErrors: true });
-        const page = await context.newPage();
-        await page.goto(base + "/admin");
-        await page.locator("#password").fill(credentials.ADMIN_PASSWORD);
-        await page
-          .getByRole("button", { name: "Sign in", exact: true })
-          .click();
-        await page.locator("#dashboard").waitFor({ state: "visible" });
-        assert.ok(
-          (await context.cookies()).find(
-            (cookie) => cookie.name === "cart_session",
-          )?.secure,
-        );
-        await page.getByRole("button", { name: "Resume", exact: true }).click();
-        assert.equal(app.game.world.phase, "ACTIVE");
-        const viewer = await context.newPage();
-        await viewer.goto(base + "/");
-        await viewer.waitForFunction(
-          () =>
-            window.cartView?.().connected &&
-            window.cartView().renderer &&
-            window.cartView().state,
-        );
-      } finally {
-        await browser.close();
-      }
-    }
-  } finally {
-    for (const socket of sockets) socket.destroy();
-    await new Promise((r) => proxy.close(r));
-    await app.close();
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+  },
+);

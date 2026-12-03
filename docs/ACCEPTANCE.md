@@ -44,3 +44,13 @@ Security release completed: [publishing run](https://github.com/manny-est/cart/a
 
 
 History is preserved. Sanitizing the current public tree does not remove old operational documentation from historical commits; no history rewrite or force-push is authorized. Any actual secret finding is reported by location only and requires rotation before release.
+
+## Reverse-proxy compatibility fix after 1.0.1
+
+Baseline: the unmodified handler reproducibly upgraded with HTTP 101, then closed with code 1008 / Same origin required and no initial state when HTTPS browser Origin met an HTTP backend with untrusted forwarding headers. NPM may also rewrite Host. The reported private deployment was unreachable, so this is a locally confirmed mechanism rather than a claim of production verification.
+
+Implemented: validated optional PUBLIC_ORIGIN independent of proxy peer/forwarded headers; Secure sessions for canonical HTTPS; origin rejection before WebSocket upgrade; viewer connected status after initial state; both Compose files/env template and NPM/Swarm documentation. Existing trusted-CIDR mode and API/session/CSRF controls are retained.
+
+Verification: 39 regression tests, production dependency audit, bundle build, full game/admin browser walkthroughs, TLS proxy browser rendering and automatic reconnect, direct HTTP streaming/reconnect, real Nginx with rewritten upstream Host, initial and sustained state messages/command effects, cross-origin/forwarding-spoof rejection and Secure cookies. Isolated Docker candidate passes movement, falls/night, API admission, GUID/cooldown, manual controls, restart persistence, backup/restore and offline checks. Whole-image/frontend comparisons found no actual deployment credentials. Production game and volume were not modified.
+
+See [proxy deployment/reproduction instructions](REVERSE_PROXY.md). This source change needs a rebuilt image; 1.0.1 and latest are intentionally unchanged until a subsequent versioned publication. Physical multi-node Swarm/NPM verification remains an operator check.

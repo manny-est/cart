@@ -101,6 +101,7 @@ CART_PORT=3000
 | `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
 | `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
 | `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
+| `PUBLIC_ORIGIN` | Empty | Source after 1.0.1: canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. Requires a rebuilt image; see proxy guide. |
 | `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
 | `CART_IMAGE` | `mannyest/cart:1.0.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
@@ -130,6 +131,12 @@ Other admin controls stop, pause/resume, restart the same layout, skip a level, 
 The game view supports orbit, zoom and camera reset. Enable sound before hearing horns; mute and volume are local to your browser. Reduced-motion preferences soften cosmetics. Every fourth level is dark; API or admin headlights illuminate the route.
 
 ![Actual night level illuminated by headlights](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/game-headlights.png)
+
+## HTTPS, Nginx Proxy Manager and Swarm
+
+The source proxy fix after 1.0.1 adds `PUBLIC_ORIGIN=https://cart.example.test`. Pass it into the rebuilt CART container, keep `TRUSTED_PROXY_CIDRS` empty, and configure NPM for HTTPS frontend → HTTP backend with **Websockets Support** and **Force SSL** enabled. No overlay IP discovery or special Swarm networking is required. Use the public HTTPS URL for the viewer and admin; non-browser Bearer API callers can still use the protected backend.
+
+See [the proxy deployment and troubleshooting guide](docs/REVERSE_PROXY.md) for Compose/Swarm instructions, security details, forwarded-header alternatives, and diagnosing `101` followed by immediate disconnect. Existing 1.0.1 images need rebuilding; adding the variable to that image alone cannot apply the fix.
 
 ## Controller API
 

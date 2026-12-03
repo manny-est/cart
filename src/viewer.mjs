@@ -378,13 +378,16 @@ function connect() {
     `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`,
   );
   ws.onopen = () => {
-    connected = true;
-    $("connection").textContent = "Live shared world";
-    $("connection").className = "";
+    $("connection").textContent = "Waiting for shared world…";
   };
   ws.onmessage = (event) => {
     const e = JSON.parse(event.data);
-    if (e.type === "state") receive(e.state);
+    if (e.type === "state") {
+      receive(e.state);
+      connected = true;
+      $("connection").textContent = "Live shared world";
+      $("connection").className = "";
+    }
     if (e.type === "honk") honk(e);
   };
   ws.onclose = () => {

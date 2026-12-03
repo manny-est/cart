@@ -10,7 +10,11 @@ Names and GUIDs are supplied by the integration and are not authentication. A ca
 
 ## HTTPS reverse proxy
 
-Terminate TLS at a trusted proxy and prevent direct untrusted access to the backend (loopback publishing or a private proxy network). The default TRUSTED_PROXY_CIDRS is empty: forwarded headers are ignored. Set it only to the exact TCP peer IPs or narrowly scoped CIDRs belonging to your proxy. Wildcard trust, true and /0 networks are rejected. Do not trust a whole shared network merely for convenience.
+Terminate TLS at a trusted proxy and prevent direct untrusted access to the backend (loopback publishing, a private network or a restricted published Swarm port).
+
+Source after 1.0.1 supports the recommended `PUBLIC_ORIGIN=https://cart.example.test`: an exact administrator-configured browser origin, independent of upstream Host/scheme/peer IP. It takes precedence over forwarded host/protocol for Origin validation and ensures Secure admin cookies for HTTPS. This keeps origin checks strict without trusting arbitrary forwarded headers or discovering changing Swarm container addresses. With it set, use that canonical URL for browser access. See [NPM/Swarm deployment and regression details](docs/REVERSE_PROXY.md). The 1.0.1 image requires rebuilding to use this fix.
+
+The default TRUSTED_PROXY_CIDRS is empty: forwarded headers are ignored. If PUBLIC_ORIGIN is unset, the existing alternative is to set TRUSTED_PROXY_CIDRS only to exact TCP peer IPs or narrowly scoped CIDRs belonging to your proxy, and ensure it supplies the public host/protocol. Wildcard trust, true and /0 networks are rejected. Do not trust a whole shared network merely for convenience. Proxy trust is still needed separately if you require forwarded client IPs for rate limits; PUBLIC_ORIGIN does not enable that trust.
 
 The proxy must overwrite client-supplied forwarding headers, retain the public authority including any non-default port, and forward WebSocket upgrades. For Nginx, within a TLS server with your certificate configured:
 
@@ -27,7 +31,7 @@ location / {
 }
 ```
 
-Use the same public HTTPS origin for the viewer, admin UI, API and WSS endpoint. For an explicitly trusted peer, the app validates Origin against the forwarded public host/protocol, uses WSS in the viewer and sets Secure admin cookies. Untrusted peers cannot change this behavior through forwarded headers. Do not log request bodies or credential-bearing query strings at the proxy. The login form uses POST even when JavaScript is unavailable; the interactive admin application requires JavaScript.
+Use the same public HTTPS origin for the viewer, admin UI, API and WSS endpoint. The app validates Origin against PUBLIC_ORIGIN when configured, otherwise against the request origin (using forwarded public host/protocol only for explicitly trusted peers). Rejected WebSocket origins fail with HTTP 403 before upgrade. The viewer uses WSS and HTTPS sessions use Secure cookies. Untrusted peers cannot change this behavior through forwarded headers. Do not log request bodies or credential-bearing query strings at the proxy. The login form uses POST even when JavaScript is unavailable; the interactive admin application requires JavaScript.
 
 ## Reporting and verification
 

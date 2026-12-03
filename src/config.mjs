@@ -1,5 +1,26 @@
 import { isIP } from "node:net";
 export function readConfig(env = process.env) {
+  let publicOrigin;
+  if (env.PUBLIC_ORIGIN?.trim()) {
+    try {
+      const url = new URL(env.PUBLIC_ORIGIN.trim());
+      if (
+        !["http:", "https:"].includes(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.pathname !== "/" ||
+        url.search ||
+        url.hash ||
+        url.hostname.includes("*")
+      )
+        throw new Error();
+      publicOrigin = url.origin;
+    } catch {
+      throw new Error(
+        "PUBLIC_ORIGIN must be one absolute HTTP(S) origin without credentials, path, query or fragment",
+      );
+    }
+  }
   for (const key of ["ADMIN_PASSWORD", "API_TOKEN"])
     if (!env[key]?.trim())
       throw new Error(`${key} must be configured and non-empty`);
@@ -49,6 +70,7 @@ export function readConfig(env = process.env) {
       "USER_COMMAND_COOLDOWN_SECONDS must be a non-negative finite number",
     );
   return {
+    publicOrigin,
     trustedProxyCidrs,
     adminPassword: env.ADMIN_PASSWORD,
     apiToken: env.API_TOKEN,

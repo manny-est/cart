@@ -52,8 +52,8 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
-      - name: Verify HTTPS browser login and WSS through a trusted proxy
-        run: CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs
+      - name: Verify HTTPS browser login and WSS through canonical and trusted Nginx proxies
+        run: CART_VERIFY_NGINX=1 CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs
       - name: Browser steering and LAN-compatible controls
         run: npm run test:admin
         env:

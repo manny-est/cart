@@ -50,7 +50,8 @@ export async function createApp(
       throw new ApiError(403, "CROSS_SITE", "Cross-site submission rejected.");
     if (
       req.headers.origin &&
-      req.headers.origin !== `${req.protocol}://${req.host}`
+      req.headers.origin !==
+        (config.publicOrigin ?? `${req.protocol}://${req.host}`)
     )
       throw new ApiError(403, "CROSS_SITE", "Same-origin requests required.");
   }
@@ -125,23 +126,22 @@ export async function createApp(
     });
   });
   await app.register(websocket, { options: { maxPayload: 1024 } });
-  app.get("/ws", { websocket: true }, (ws, req) => {
-    try {
-      origin(req);
-    } catch {
-      ws.close(1008, "Same origin required");
-      return;
-    }
-    if (viewers.size >= 64) {
-      ws.close(1013, "Viewer capacity reached");
-      return;
-    }
-    viewers.add(ws);
-    ws.send(JSON.stringify({ type: "state", state: game.state() }));
-    ws.on("close", () => viewers.delete(ws));
-    ws.on("error", () => viewers.delete(ws));
-    ws.on("message", () => ws.close(1008, "View-only channel"));
-  });
+  // Check before upgrade: a 101 must mean an admitted viewer, not an origin rejection.
+  app.get(
+    "/ws",
+    { websocket: true, preValidation: async (req) => origin(req) },
+    (ws) => {
+      if (viewers.size >= 64) {
+        ws.close(1013, "Viewer capacity reached");
+        return;
+      }
+      viewers.add(ws);
+      ws.send(JSON.stringify({ type: "state", state: game.state() }));
+      ws.on("close", () => viewers.delete(ws));
+      ws.on("error", () => viewers.delete(ws));
+      ws.on("message", () => ws.close(1008, "View-only channel"));
+    },
+  );
   app.get("/healthz", () => ({ ok: true }));
   app.get("/readyz", (req, reply) =>
     reply.code(game.ready ? 200 : 503).send({
@@ -206,7 +206,7 @@ export async function createApp(
     });
     reply.header(
       "Set-Cookie",
-      `cart_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${req.protocol === "https" ? "; Secure" : ""}`,
+      `cart_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${(config.publicOrigin ? config.publicOrigin.startsWith("https:") : req.protocol === "https") ? "; Secure" : ""}`,
     );
     return { ok: true };
   });
