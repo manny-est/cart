@@ -239,6 +239,40 @@ test("actual TLS reverse proxy supports origin-checked login, Secure cookie, CSR
     ws.close();
     await once(ws, "close");
     clearTimeout(timeout);
+    if (process.env.CART_VERIFY_HTTPS_BROWSER === "1") {
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch({
+        headless: true,
+        args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+      });
+      try {
+        const context = await browser.newContext({ ignoreHTTPSErrors: true });
+        const page = await context.newPage();
+        await page.goto(base + "/admin");
+        await page.locator("#password").fill(credentials.ADMIN_PASSWORD);
+        await page
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await page.locator("#dashboard").waitFor({ state: "visible" });
+        assert.ok(
+          (await context.cookies()).find(
+            (cookie) => cookie.name === "cart_session",
+          )?.secure,
+        );
+        await page.getByRole("button", { name: "Resume", exact: true }).click();
+        assert.equal(app.game.world.phase, "ACTIVE");
+        const viewer = await context.newPage();
+        await viewer.goto(base + "/");
+        await viewer.waitForFunction(
+          () =>
+            window.cartView?.().connected &&
+            window.cartView().renderer &&
+            window.cartView().state,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((r) => proxy.close(r));
