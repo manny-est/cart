@@ -28,7 +28,7 @@ Create a fresh directory and download the release's portable configuration; no s
 ```bash
 mkdir golf-cart && cd golf-cart
 curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/.env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.0.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.

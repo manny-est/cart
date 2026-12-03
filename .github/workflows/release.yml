@@ -213,9 +213,10 @@ jobs:
           printf '\n## Verified image\n\n```json\n' >> "$notes"
           cat "$RUNNER_TEMP/release-image.json" >> "$notes"
           printf '\n```\n' >> "$notes"
+          cp .env.example "$RUNNER_TEMP/env.example"
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Cart $VERSION" --notes-file "$notes" \
-            compose.public.yaml .env.example
+            compose.public.yaml "$RUNNER_TEMP/env.example"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
       - name: Synchronize Docker Hub description when permitted
         continue-on-error: true

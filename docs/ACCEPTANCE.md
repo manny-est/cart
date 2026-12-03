@@ -79,3 +79,17 @@ The owner subsequently authorized LAN exposure. Compose now uses `${CART_PORT:-3
 Owner requested manual controls for easier API testing. The admin Test drive panel now provides forward/reverse arrows, left/right steering, centering, stop, horn and headlights, adjustable distances/angles, shared player cooldown countdown, outcome feedback and an Open live view link. A separate Emergency stop uses the immediate operator control. Manual commands use the same game admission via a session/CSRF-protected admin command endpoint, with no controller token exposed in browser assets. The stable Admin test driver identity works in both name and GUID modes.
 
 Verification: all 27 engine/API checks pass. `npm run test:admin` exercises every button and parameter through real browser HTTP requests, two sessions sharing the five-second cooldown, operator stop during cooldown, GUID mode, frontend credential exclusion, request IDs on HTTP origins, and responsive desktop/mobile layout. Both screenshots were inspected (`/mnt/cart/tmp/admin-controls-desktop.png`, `admin-controls-mobile.png`). Existing gameplay and persistence logic is unchanged.
+
+## Public Docker Hub release 1.0.0
+
+Published through GitHub Actions: https://github.com/manny-est/cart/actions/runs/47134077932 (all jobs passed). GitHub release: https://github.com/manny-est/cart/releases/tag/v1.0.0. Released source: `ca68d110e2333e9f15d8b7c578ce2a4d72a4123e8417846b372960cffcb140d5`.
+
+- Tags `mannyest/cart:1.0.0` and `mannyest/cart:latest` resolve to the same multi-platform digest: `sha256:cbe5ab486d7f4fafe1994495f11b7637e7ff0545508c9dfe3440801c39d2a067`.
+- Linux amd64 manifest: `sha256:93cec976081e081976e1664167872debf3948f81122beb3bc7fae35560e213b2`.
+- Linux arm64 manifest: `sha256:297bc74cf02e7efa6492ce348322fdfdfd49539db8b324850d42f567d9bf088d`.
+- 31 regression/API/release-policy tests, full game browser walkthrough and browser admin controls pass. Both platforms were built and verified natively, then pulled and reverified by digest before numbered publication. The assembled release image passed actual browser, API/persistence/offline and portable Compose checks in CI.
+- An independent Docker Hub pull on the original server passed isolated image acceptance, including SQLite replacement/cooldown/session behavior, GUID mode, manual admin commands, backup/restore, privacy checks and offline operation. The image runs as `node`; OCI source/version/license/revision agree with the release tag.
+- Public Compose and environment release downloads were checked byte-for-byte against tagged source. A real `docker run --env-file` installation from those downloads passed readiness, password login and controller API commands. GitHub renames leading-dot attachment names, so the public environment attachment is deliberately `env.example`; README and future release workflow use that non-dot name.
+- Docker Hub short description and full README synchronized successfully. The build context is allowlisted; runtime assets contain no local configuration, player database, registry token or server paths. Existing live LAN container ID remained unchanged; no existing game was interrupted or reset.
+
+Only isolated temporary containers/volumes were removed. Temporary registry login configuration was removed after delivery; the repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN` remain configured for future stable tag releases. Numbered Docker releases are guarded against overwrite; `latest` cannot regress to an older stable version.
