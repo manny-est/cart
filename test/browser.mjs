@@ -227,7 +227,11 @@ try {
       await settled((await command("forward", { distance: 4 })).id);
     }
     assert.equal((await state()).phase, "SUCCESS");
-    await a.waitForFunction(() => window.cartView().state.phase === "SUCCESS");
+    await a.waitForFunction(
+      () => window.cartView().state.phase === "SUCCESS",
+      null,
+      { polling: 100 },
+    );
     assert.equal((await state()).course.dark, true);
     const contrast = await a.locator("#announcement").evaluate((node) => {
       const style = getComputedStyle(node);
@@ -248,17 +252,43 @@ try {
     assert.ok(contrast >= 7, "dark-level completion text has strong contrast");
     await a.screenshot({ path: output + "/success.png" });
     visualNow = null;
-    await a.waitForFunction(() => window.cartView().state.level === 5, null, {
-      timeout: 8000,
-    });
+    offset += 3100;
+    let advanced;
+    for (let i = 0; i < 100; i++) {
+      advanced = await state();
+      if (advanced.level === 5) break;
+      await delay(50);
+    }
+    assert.equal(advanced.level, 5, `server advancement: ${advanced.phase}`);
+    try {
+      await a.waitForFunction(() => window.cartView().state.level === 5, null, {
+        polling: 100,
+        timeout: 10000,
+      });
+    } catch (error) {
+      const viewer = await a.evaluate(() => ({
+        connected: window.cartView().connected,
+        level: window.cartView().state.level,
+        phase: window.cartView().state.phase,
+        hidden: document.hidden,
+      }));
+      throw new Error(
+        `Viewer advancement: ${JSON.stringify(viewer)}; server level ${advanced.level}`,
+        { cause: error },
+      );
+    }
     assert.equal((await state()).lights, false);
-    await a.waitForFunction(() =>
-      window.cartView().headlightIntensity.every((n) => n === 0),
+    await a.waitForFunction(
+      () => window.cartView().headlightIntensity.every((n) => n === 0),
+      null,
+      { polling: 100 },
     );
     await action("newRun");
   }
   while ((await state()).level < 4) await action("skip");
-  await a.waitForFunction(() => window.cartView().state.level === 4);
+  await a.waitForFunction(() => window.cartView().state.level === 4, null, {
+    polling: 100,
+  });
   await delay(400);
   await command("lights", { enabled: false });
   await a.waitForFunction(() => !window.cartView().state.lights);
