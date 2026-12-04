@@ -1,3 +1,4 @@
+import pkg from "../package.json" with { type: "json" };
 import { COMMANDS } from "./game.mjs";
 const parameters = {
   forward: {
@@ -49,7 +50,7 @@ export const openapi = {
   openapi: "3.1.0",
   info: {
     title: "API Golf Cart",
-    version: "1.0.0",
+    version: pkg.version,
     description:
       "One shared cart. Viewing is open. Controller commands require the integration token; admin test commands use the password session. Admin mutations require a session cookie and X-CSRF-Token from admin/state.",
   },
@@ -211,3 +212,64 @@ openapi.paths["/api/v1/admin/commands"] = {
     },
   },
 };
+
+openapi.paths["/api/v1/admin/banner"] = {
+  post: {
+    summary: "Persist the public message banner independently of game progress",
+    security: [{ adminSession: [] }],
+    parameters: openapi.paths["/api/v1/admin/actions"].post.parameters,
+    requestBody: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["enabled", "text"],
+            properties: {
+              enabled: { type: "boolean" },
+              text: { type: "string", maxLength: 500 },
+            },
+          },
+        },
+      },
+    },
+    responses: {
+      200: response("Saved banner"),
+      400: response("Invalid banner"),
+      401: response("Sign in"),
+      403: response("Origin/CSRF rejected"),
+    },
+  },
+};
+openapi.paths["/api/v1/admin/api-inspector"] = {
+  post: {
+    summary:
+      "Admin-only recent redacted API activity and instance-specific examples",
+    security: [{ adminSession: [] }],
+    parameters: openapi.paths["/api/v1/admin/actions"].post.parameters,
+    requestBody: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["revealToken"],
+            properties: { revealToken: { type: "boolean" } },
+          },
+        },
+      },
+    },
+    responses: {
+      200: response(
+        "Activity and instance API guide; explicit reveal may include the controller token",
+      ),
+      401: response("Sign in"),
+      403: response("Origin/CSRF rejected"),
+    },
+  },
+};
+
+openapi.paths["/api/v1/state"].get.description =
+  "Includes battery remainingMs/capacityMs, started/running and remainingSeconds at current headlight draw; presentation contains the public banner and roof logo URL. RECHARGING lasts two seconds before same-level respawn without a fall.";

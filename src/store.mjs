@@ -6,7 +6,7 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(
-      "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS players (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+      "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS players (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
     );
   }
   load() {
@@ -39,6 +39,19 @@ export class Store {
       this.db.exec("ROLLBACK");
       throw e;
     }
+  }
+  banner() {
+    const row = this.db
+      .prepare("SELECT value FROM settings WHERE key='banner'")
+      .get();
+    return row ? JSON.parse(row.value) : { enabled: false, text: "" };
+  }
+  saveBanner(banner) {
+    this.db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES('banner',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(JSON.stringify(banner));
   }
   close() {
     this.db.close();

@@ -1,7 +1,7 @@
 # Portable installation: no source checkout, build step, or custom subnet.
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.0.1}"
+    image: "${CART_IMAGE:-mannyest/cart:1.1.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -9,6 +9,8 @@ services:
       API_TOKEN: "${API_TOKEN:?Set API token in .env}"
       TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      LOGO_ENABLED: "${LOGO_ENABLED:-false}"
+      LOGO_FILE: "${LOGO_FILE:-}"
       USE_USER_GUID: "${USE_USER_GUID:-false}"
       USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
     volumes:

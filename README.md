@@ -27,8 +27,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.0.1/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.0.1/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.1.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.1.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -39,18 +39,21 @@ Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API gui
 
 ### Docker Compose example
 
-This portable example matches release 1.0.1. The current source [compose.public.yaml](https://github.com/manny-est/cart/blob/main/compose.public.yaml) additionally passes PUBLIC_ORIGIN for rebuilt images. Both pull the selected image and let Docker choose the network; neither imposes a custom subnet.
+This is the complete portable [compose.public.yaml](https://github.com/manny-est/cart/blob/main/compose.public.yaml). It pulls the selected image and lets Docker choose the network; it imposes no custom subnet.
 
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.0.1}"
+    image: "${CART_IMAGE:-mannyest/cart:1.1.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set admin password in .env}"
       API_TOKEN: "${API_TOKEN:?Set API token in .env}"
       TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      LOGO_ENABLED: "${LOGO_ENABLED:-false}"
+      LOGO_FILE: "${LOGO_FILE:-}"
       USE_USER_GUID: "${USE_USER_GUID:-false}"
       USER_COMMAND_COOLDOWN_SECONDS: "${USER_COMMAND_COOLDOWN_SECONDS:-5}"
     volumes:
@@ -80,7 +83,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.0.1
+  mannyest/cart:1.1.0
 ```
 
 ## Environment configuration
@@ -101,14 +104,16 @@ CART_PORT=3000
 | `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
 | `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
 | `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
-| `PUBLIC_ORIGIN` | Empty | Source after 1.0.1: canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. Requires a rebuilt image; see proxy guide. |
+| `PUBLIC_ORIGIN` | Empty | Canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. See the proxy guide. |
+| `LOGO_ENABLED` | `false` | Show the bundled original MIT golf-ball roof graphic. |
+| `LOGO_FILE` | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled. |
 | `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.0.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `CART_IMAGE` | `mannyest/cart:1.1.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
-No separate browser steering settings or controller token are needed in the admin page. Distance and steering increments are chosen in the Test drive panel; cooldown and GUID mode remain deployment settings.
+No separate browser steering settings or controller token are needed for the admin Test drive controls. Distance and steering increments are chosen in the Test drive panel; cooldown and GUID mode remain deployment settings.
 
 For Compose, single-quote `.env` values containing a literal dollar sign. A literal dollar sign written directly in Compose YAML is escaped as `$$`. Docker `--env-file` has different quoting rules; generated hex/URL-safe values work unchanged with either installation method. Do not commit your real `.env` or share resolved Compose output containing secrets.
 
@@ -124,7 +129,7 @@ Open `/admin` and sign in using `ADMIN_PASSWORD`; there is no username. Use **Te
 
 ![Actual browser driving controls in the admin panel, using isolated demo data](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-controls.png)
 
-Manual commands use the same API admission, FIFO queue, retry handling and player cooldown as integrations. All admin tabs share the **Admin test driver** identity, including a fixed UUID in GUID mode. The panel shows the countdown, current steering/lights and command outcomes. The controller token stays server-side. **Emergency stop** acts immediately without waiting for a player cooldown.
+Manual commands use the same API admission, FIFO queue, retry handling and player cooldown as integrations. All admin tabs share the **Admin test driver** identity, including a fixed UUID in GUID mode. The panel shows the countdown, current steering/lights and command outcomes. Test drive uses the admin session rather than exposing the controller token. The separate API pane can explicitly reveal it to an authenticated administrator. **Emergency stop** acts immediately without waiting for a player cooldown.
 
 Other admin controls stop, pause/resume, restart the same layout, skip a level, or start a confirmed new game with an optional seed. New game resets level, falls, lights, participation and cooldowns. Restart/skip wait until any fall/success transition finishes. Settings and participation are read only; there are no player accounts or leaderboards. Sessions are HttpOnly/SameSite cookies, and mutations require CSRF protection.
 
@@ -134,9 +139,45 @@ The game view supports orbit, zoom and camera reset. Enable sound before hearing
 
 ## HTTPS, Nginx Proxy Manager and Swarm
 
-The source proxy fix after 1.0.1 adds `PUBLIC_ORIGIN=https://cart.example.test`. Pass it into the rebuilt CART container, keep `TRUSTED_PROXY_CIDRS` empty, and configure NPM for HTTPS frontend → HTTP backend with **Websockets Support** and **Force SSL** enabled. No overlay IP discovery or special Swarm networking is required. Use the public HTTPS URL for the viewer and admin; non-browser Bearer API callers can still use the protected backend.
+Version 1.1.0 supports `PUBLIC_ORIGIN=https://cart.example.test`. Pass it into the CART container, keep `TRUSTED_PROXY_CIDRS` empty, and configure NPM for HTTPS frontend → HTTP backend with **Websockets Support** and **Force SSL** enabled. No overlay IP discovery or special Swarm networking is required. Use the public HTTPS URL for the viewer and admin; non-browser Bearer API callers can still use the protected backend.
 
-See [the proxy deployment and troubleshooting guide](docs/REVERSE_PROXY.md) for Compose/Swarm instructions, security details, forwarded-header alternatives, and diagnosing `101` followed by immediate disconnect. Existing 1.0.1 images need rebuilding; adding the variable to that image alone cannot apply the fix.
+See [the proxy deployment and troubleshooting guide](docs/REVERSE_PROXY.md) for Compose/Swarm instructions, security details, forwarded-header alternatives, and diagnosing `101` followed by immediate disconnect. Upgrade older 1.0.x images to 1.1.0; adding the variable to an older image alone cannot apply the fix.
+
+## Banner, branding and API tools
+
+In `/admin`, select **Appearance** to edit the message banner and toggle it on/off. The banner uses the game’s font/palette, shows plain text (up to 500 characters), synchronizes immediately and persists in SQLite independently of game resets. It starts disabled. Level/fall counters stay at the top right; command activity occupies a separate opaque panel at the lower right and retains its 30-second fade.
+
+Set `LOGO_ENABLED=true` to put the included original MIT golf-ball graphic on the roof. To use your own image, add a read-only mount and point `LOGO_FILE` at the container path, for example:
+
+```yaml
+    environment:
+      LOGO_ENABLED: "true"
+      LOGO_FILE: "/branding/roof.png"
+      # Retain your existing secrets and other settings.
+    volumes:
+      - cart-data:/data
+      - ./roof.png:/branding/roof.png:ro
+```
+
+Custom files must be readable by the non-root runtime and be PNG, JPEG or WebP, at most 2 MiB; a square transparent image around 256–512 px works well. A missing/unsupported file rejects startup. Custom SVG/remote URLs are not accepted; the safe bundled SVG remains the default. Recreate the container after changing logo configuration. For Swarm, make the mounted image/config available on the service’s node. No remote asset downloads or upload service are required.
+
+The **API** pane shows the last 100 completed public API requests and admin test-drive commands from the past 15 minutes: normalized headers, body text, status and duration. Body whitespace is retained; secret fields are masked and over-limit bodies are omitted. This volatile buffer clears on restart and does not store login/session requests or inspector polling.
+
+Redaction starts on. Turn **Redact API token** off to reveal this deployment’s controller token in examples and valid authenticated calls. Passwords, cookies, CSRF values and invalid supplied tokens remain masked. Reveal requires the same admin session/CSRF/origin protection as other mutations, and resets when leaving the pane, hiding the page or logging out. Nothing is put into browser storage or public assets. Treat copies of revealed commands as credentials.
+
+Choose a command and use **Copy command** for the exact current URL/token/GUID syntax. The URL comes from PUBLIC_ORIGIN when configured, otherwise the direct/trusted-proxy request origin. The pane also provides the current instance OpenAPI document and effective GUID/cooldown values. Use a fresh requestId per new intention; identical retries may reuse it. The public `/docs` guide and OpenAPI endpoint remain credential-free.
+
+![Actual admin API pane with redacted synthetic test traffic](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-api.png)
+
+New courses use seeded template generator v2: obstacles vary across the platform, including the center, with a smooth protected route reserving a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units between obstacle edges. Existing saved geometry stays intact on upgrade; the new generator applies as levels advance or a new game is intentionally started. Dark-level completion text has an opaque high-contrast card, and headlights reset off on each level advance.
+
+## Battery and course challenge
+
+The first actual movement starts a per-level battery countdown: **10 minutes** at ordinary draw, or about **8½ minutes** with headlights continuously on. The HUD shows estimated time at the current draw plus charge. Turning headlights on changes the estimate; it does not drain the battery before the cart has moved. After starting, the timer keeps running while stopped or falling; admin pause freezes it.
+
+At zero, the cart stops and pending commands are cancelled. A brief two-second recharge returns it to the same level’s start with a full battery and fresh attempt, without adding a fall or resetting players/cooldowns. Level advances and new games recharge it; same-level restarts/falls preserve charge. Initial start, periodic five-second checkpoints and graceful shutdown preserve remaining charge across replacement. Server downtime pauses drain; a crash may recover up to five seconds of drain.
+
+From level 6 onward, generated courses are checked to prevent a supported, collision-free straight drive from spawn to finish. A lane-blocking obstacle is prioritized while the weaving route and 1.5-cart clearance remain driveable. Bend sections overlap according to deck width/angle to close unintended slits, with rendering and collision support using the same geometry. Existing saved layouts are preserved on upgrade; these changes apply to newly generated levels.
 
 ## Controller API
 
@@ -160,7 +201,7 @@ curl -X POST "$CART_URL/api/v1/commands" \
 | `steerCenter` | Straighten the front wheels. |
 | `stop` | Cancel earlier unfinished commands after normal player admission. |
 | `honk` | `durationMs`: 100–1000, default 300. Shared one-second horn cooldown; suppression still consumes the player's turn. |
-| `lights` | `enabled`: boolean, or omit to toggle. Shared headlights survive falls and level changes. |
+| `lights` | `enabled`: boolean, or omit to toggle. Shared headlights survive falls and same-level restarts, and switch off when a finish or admin skip advances the level. |
 
 A `202` receipt includes command ID, acceptance time, next allowed time, run/level/attempt identifiers. Read `GET /api/v1/commands/{id}` for completion, blocked/cancelled/suppressed outcomes and actual distance. Read `/api/v1/state`, `/api/v1/level`, `/api/v1/config` or `/ws` for shared state. Full schemas/examples are bundled at `/docs` and `/api/v1/openapi.json`.
 
@@ -243,6 +284,7 @@ npm ci
 npm run build
 npm test
 npx playwright install --with-deps chromium
+npm run test:features
 npm run test:admin
 npm run test:browser
 docker build -t cart:dev .
@@ -260,8 +302,8 @@ Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
 ```bash
-git tag -a v1.0.2 -m "Cart 1.0.2"
-git push origin v1.0.2
+git tag -a v1.1.1 -m "Cart 1.1.1"
+git push origin v1.1.1
 ```
 
 Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.

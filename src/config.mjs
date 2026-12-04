@@ -69,7 +69,11 @@ export function readConfig(env = process.env) {
     throw new Error(
       "USER_COMMAND_COOLDOWN_SECONDS must be a non-negative finite number",
     );
+  if (!["true", "false"].includes(env.LOGO_ENABLED ?? "false"))
+    throw new Error("LOGO_ENABLED must be true or false");
   return {
+    logoEnabled: env.LOGO_ENABLED === "true",
+    logoFile: env.LOGO_FILE?.trim() || null,
     publicOrigin,
     trustedProxyCidrs,
     adminPassword: env.ADMIN_PASSWORD,

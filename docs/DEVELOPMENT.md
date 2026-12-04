@@ -7,6 +7,7 @@ npm ci
 npm run build
 npm test
 npx playwright install --with-deps chromium
+npm run test:features
 npm run test:admin
 npm run test:browser
 node scripts/verify-deployment.mjs
@@ -29,3 +30,5 @@ Acceptance/offline tests never read deployment .env. For a private comparison-on
 The generic development Compose project is separate from production. Keep operator-specific network settings, source paths and secret configuration outside the public checkout. Do not prune shared Docker resources. See SECURITY.md for reverse proxy and security verification guidance.
 
 For the HTTPS-origin fix, `test/proxy.test.mjs` supports `CART_VERIFY_HTTPS_BROWSER=1` (Playwright Chromium and OS libraries), `CART_VERIFY_NGINX=1` (Linux Docker with a disposable digest-pinned Nginx container), and optional `CART_PROXY_TEST_OUTPUT` for browser screenshots. Both flags together test real Nginx TLS termination, sustained WSS messages and browser recovery after proxy restart. Only the generated fixture is restarted. See [proxy deployment and troubleshooting](REVERSE_PROXY.md).
+
+`test/features.mjs` uses an isolated logo-enabled fixture and independent credentials; optional CART_FEATURE_TEST_OUTPUT sets its screenshot directory. External mode requires CART_TEST_URL plus explicit independent ADMIN_PASSWORD/API_TOKEN values and a temporary logo-enabled, zero-cooldown test deployment. It must never point at a live game. Screenshots are captured only with API token redaction restored.

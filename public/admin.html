@@ -36,161 +36,297 @@
       <section id="dashboard" hidden>
         <p id="status" class="summary"></p>
         <div id="admin-feedback" role="status"></div>
-        <section class="card" aria-labelledby="manual-title">
-          <div class="manual-heading">
-            <h2 id="manual-title">Test drive</h2>
-            <a href="/" target="_blank" rel="noopener">Open live view</a>
-          </div>
-          <p class="hint">
-            Send real API commands as Admin test driver. Steering stays where
-            you leave it. The configured player cooldown applies.
-          </p>
-          <div class="manual-layout">
-            <div
-              class="drive-pad"
-              id="drive-pad"
-              aria-label="Directional controls"
-            >
-              <button
-                type="button"
-                data-command="forward"
-                class="drive-forward"
-                aria-label="Forward"
-              >
-                <span aria-hidden="true">↑</span>Forward
-              </button>
-              <button
-                type="button"
-                data-command="steerLeft"
-                class="drive-left"
-                aria-label="Steer left"
-              >
-                <span aria-hidden="true">←</span>Steer left
-              </button>
-              <button
-                type="button"
-                data-command="steerCenter"
-                class="drive-center"
-                aria-label="Center steering"
-              >
-                Center<br />wheels
-              </button>
-              <button
-                type="button"
-                data-command="steerRight"
-                class="drive-right"
-                aria-label="Steer right"
-              >
-                <span aria-hidden="true">→</span>Steer right
-              </button>
-              <button
-                type="button"
-                data-command="reverse"
-                class="drive-reverse"
-                aria-label="Reverse"
-              >
-                <span aria-hidden="true">↓</span>Reverse
-              </button>
+        <nav
+          id="dashboard-tabs"
+          class="admin-tabs"
+          role="tablist"
+          aria-label="Administration panes"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="game-tab"
+            aria-controls="game-pane"
+            aria-selected="true"
+            data-pane="game"
+          >
+            Game
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="appearance-tab"
+            aria-controls="appearance-pane"
+            aria-selected="false"
+            data-pane="appearance"
+            tabindex="-1"
+          >
+            Appearance
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="api-tab"
+            aria-controls="api-pane"
+            aria-selected="false"
+            data-pane="api"
+            tabindex="-1"
+          >
+            API
+          </button>
+        </nav>
+        <div id="game-pane" role="tabpanel" aria-labelledby="game-tab">
+          <section class="card" aria-labelledby="manual-title">
+            <div class="manual-heading">
+              <h2 id="manual-title">Test drive</h2>
+              <a href="/" target="_blank" rel="noopener">Open live view</a>
             </div>
-            <div class="manual-options">
-              <label for="move-distance"
-                >Move distance (units)<input
-                  id="move-distance"
-                  type="number"
-                  value="5"
-                  min="1"
-                  max="20"
-                  step="any"
-                  required
-              /></label>
-              <label for="steer-angle"
-                >Steering change (degrees)<input
-                  id="steer-angle"
-                  type="number"
-                  value="10"
-                  min="1"
-                  max="10"
-                  step="any"
-                  required
-              /></label>
-              <div class="manual-effects">
-                <button type="button" data-command="honk">Honk</button>
+            <p class="hint">
+              Send real API commands as Admin test driver. Steering stays where
+              you leave it. The configured player cooldown applies.
+            </p>
+            <div class="manual-layout">
+              <div
+                class="drive-pad"
+                id="drive-pad"
+                aria-label="Directional controls"
+              >
                 <button
                   type="button"
-                  data-command="lights"
-                  id="manual-lights"
-                  aria-label="Toggle headlights"
-                  aria-pressed="false"
+                  data-command="forward"
+                  class="drive-forward"
+                  aria-label="Forward"
                 >
-                  Headlights: off
+                  <span aria-hidden="true">↑</span>Forward
                 </button>
-                <button type="button" data-command="stop">Stop command</button>
+                <button
+                  type="button"
+                  data-command="steerLeft"
+                  class="drive-left"
+                  aria-label="Steer left"
+                >
+                  <span aria-hidden="true">←</span>Steer left
+                </button>
+                <button
+                  type="button"
+                  data-command="steerCenter"
+                  class="drive-center"
+                  aria-label="Center steering"
+                >
+                  Center<br />wheels
+                </button>
+                <button
+                  type="button"
+                  data-command="steerRight"
+                  class="drive-right"
+                  aria-label="Steer right"
+                >
+                  <span aria-hidden="true">→</span>Steer right
+                </button>
+                <button
+                  type="button"
+                  data-command="reverse"
+                  class="drive-reverse"
+                  aria-label="Reverse"
+                >
+                  <span aria-hidden="true">↓</span>Reverse
+                </button>
+              </div>
+              <div class="manual-options">
+                <label for="move-distance"
+                  >Move distance (units)<input
+                    id="move-distance"
+                    type="number"
+                    value="5"
+                    min="1"
+                    max="20"
+                    step="any"
+                    required
+                /></label>
+                <label for="steer-angle"
+                  >Steering change (degrees)<input
+                    id="steer-angle"
+                    type="number"
+                    value="10"
+                    min="1"
+                    max="10"
+                    step="any"
+                    required
+                /></label>
+                <div class="manual-effects">
+                  <button type="button" data-command="honk">Honk</button>
+                  <button
+                    type="button"
+                    data-command="lights"
+                    id="manual-lights"
+                    aria-label="Toggle headlights"
+                    aria-pressed="false"
+                  >
+                    Headlights: off
+                  </button>
+                  <button type="button" data-command="stop">
+                    Stop command
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-          <p id="manual-status" class="hint">Loading controls…</p>
-          <p id="manual-feedback" role="status" aria-live="polite"></p>
-          <button type="button" id="manual-emergency-stop" class="danger">
-            Emergency stop
-          </button>
-          <span class="hint"
-            >Immediate operator stop; ignores the player cooldown.</span
-          >
-        </section>
-        <section class="card">
-          <h2>Game controls</h2>
-          <div id="actions" class="form-row">
-            <button data-action="stop">Stop cart</button
-            ><button data-action="pause">Pause</button
-            ><button data-action="resume">Resume</button
-            ><button data-action="restart">Restart level</button
-            ><button data-action="skip">Next level</button>
-          </div>
-          <hr />
-          <p>
-            New game resets level to 1, falls, headlights, player activity and
-            all player cooldowns.
-          </p>
-          <div class="form-row">
-            <label
-              >Optional seed
-              <input
-                id="seed"
-                type="text"
-                maxlength="128"
-                placeholder="A new shared adventure" /></label
-            ><button id="new-game" class="danger">New game…</button>
-          </div>
-        </section>
-        <section class="card">
-          <h2>Players this run</h2>
-          <p class="hint">
-            Participation, not a leaderboard. Only the active identity mode is
-            shown.
-          </p>
-          <div class="scroll-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name / identifier</th>
-                  <th>Accepted</th>
-                  <th>Last command</th>
-                  <th>Last seen</th>
-                  <th>Cooldown</th>
-                </tr>
-              </thead>
-              <tbody id="players"></tbody>
-            </table>
-          </div>
-        </section>
-        <section class="card">
-          <h2>Effective settings</h2>
-          <p class="hint">
-            Read only. Change .env and recreate the container to update these
-            values.
-          </p>
-          <div id="settings"></div>
-        </section>
+            <p id="manual-status" class="hint">Loading controls…</p>
+            <p id="manual-feedback" role="status" aria-live="polite"></p>
+            <button type="button" id="manual-emergency-stop" class="danger">
+              Emergency stop
+            </button>
+            <span class="hint"
+              >Immediate operator stop; ignores the player cooldown.</span
+            >
+          </section>
+          <section class="card">
+            <h2>Game controls</h2>
+            <div id="actions" class="form-row">
+              <button data-action="stop">Stop cart</button
+              ><button data-action="pause">Pause</button
+              ><button data-action="resume">Resume</button
+              ><button data-action="restart">Restart level</button
+              ><button data-action="skip">Next level</button>
+            </div>
+            <hr />
+            <p>
+              New game resets level to 1, falls, headlights, player activity and
+              all player cooldowns.
+            </p>
+            <div class="form-row">
+              <label
+                >Optional seed
+                <input
+                  id="seed"
+                  type="text"
+                  maxlength="128"
+                  placeholder="A new shared adventure" /></label
+              ><button id="new-game" class="danger">New game…</button>
+            </div>
+          </section>
+          <section class="card">
+            <h2>Players this run</h2>
+            <p class="hint">
+              Participation, not a leaderboard. Only the active identity mode is
+              shown.
+            </p>
+            <div class="scroll-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name / identifier</th>
+                    <th>Accepted</th>
+                    <th>Last command</th>
+                    <th>Last seen</th>
+                    <th>Cooldown</th>
+                  </tr>
+                </thead>
+                <tbody id="players"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card">
+            <h2>Effective settings</h2>
+            <p class="hint">
+              Read only. Change .env and recreate the container to update these
+              values.
+            </p>
+            <div id="settings"></div>
+          </section>
+        </div>
+        <div
+          id="appearance-pane"
+          role="tabpanel"
+          aria-labelledby="appearance-tab"
+          hidden
+        >
+          <section class="card">
+            <h2>Message banner</h2>
+            <p class="hint">
+              Share how to join in. Plain text, up to 500 characters. Changes
+              appear for all viewers and survive restarts.
+            </p>
+            <form id="banner-form" method="post" action="/api/v1/admin/banner">
+              <label class="switch-label"
+                ><input type="checkbox" role="switch" id="banner-enabled" />Show
+                message banner</label
+              >
+              <label for="banner-text">Message</label>
+              <textarea
+                id="banner-text"
+                rows="4"
+                maxlength="500"
+                placeholder='Want to play? Send the command "cart help" to your division chatbot for more information.'
+              ></textarea>
+              <button type="submit" class="primary">Save banner</button>
+            </form>
+            <p id="banner-feedback" role="status"></p>
+          </section>
+          <section class="card">
+            <h2>Cart roof logo</h2>
+            <p id="logo-status"></p>
+            <p class="hint">
+              Set LOGO_ENABLED=true in the container environment to show the
+              included MIT-licensed golf-ball graphic. Optionally mount a custom
+              PNG, JPEG or WebP and set LOGO_FILE to its container path.
+              Recreate the service to apply environment changes.
+            </p>
+          </section>
+        </div>
+        <div id="api-pane" role="tabpanel" aria-labelledby="api-tab" hidden>
+          <section class="card">
+            <h2>This instance’s API</h2>
+            <label class="switch-label"
+              ><input
+                type="checkbox"
+                role="switch"
+                id="api-redact"
+                checked
+              />Redact API token</label
+            >
+            <p id="api-privacy" class="hint">
+              Tokens are hidden by default. Switching redaction off reveals this
+              instance’s controller token in examples and authenticated calls.
+              Passwords, cookies and CSRF tokens remain hidden.
+            </p>
+            <p id="api-instance"></p>
+            <label for="api-command">Command example</label>
+            <select id="api-command"></select>
+            <textarea
+              id="api-example"
+              rows="9"
+              readonly
+              aria-label="Instance curl example"
+              spellcheck="false"
+            ></textarea>
+            <button type="button" id="copy-example">Copy command</button>
+            <p class="hint">
+              Use a new requestId for every new intention; reuse it only for an
+              identical retry. GUID requirements and cooldown below reflect this
+              instance.
+            </p>
+            <details>
+              <summary>Instance OpenAPI document</summary>
+              <pre id="api-schema"></pre>
+              <button type="button" id="copy-schema">Copy OpenAPI</button>
+            </details>
+          </section>
+          <section class="card">
+            <div class="manual-heading">
+              <h2>API activity</h2>
+              <button type="button" id="refresh-api">Refresh activity</button>
+            </div>
+            <p class="hint">
+              Up to 100 completed API requests from the last 15 minutes, kept
+              only in memory. Public API calls and admin test-drive commands are
+              included; login, sessions and this inspector are excluded. Parsed
+              header names are normalized; body whitespace is retained.
+              Sensitive fields stay redacted; bodies are capped at 8 KiB.
+            </p>
+            <p id="api-feedback" role="status"></p>
+            <div id="api-activity" role="log" aria-label="API activity"></div>
+          </section>
+        </div>
         <button id="logout">Log out</button>
       </section>
     </main>

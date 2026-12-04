@@ -10,4 +10,4 @@ Never commit or print credentials. Never reuse deployment .env for test authenti
 
 Run npm test, npm run build, affected browser/security checks and isolated image acceptance. Scan all available Git refs/history with Gitleaks and scan release images before publication. CI registry credentials are used only for trusted stable tag releases; actions are pinned to verified upstream commits. Update the concise public checkpoint at milestones and before interruptions. No unattended agent work is implied by these files.
 
-Publication hold: the owner is reviewing additional scope for the corrected proxy image. Do not create a release tag or publish a new image until the owner finishes that review and requests proceeding. Source/documentation work remains authorized.
+The owner approved the banner, admin API inspector/instance examples and optional roof logo, followed by a tested versioned publication including the proxy fix. Private conversation/deployment exclusions remain in effect.

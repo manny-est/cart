@@ -1,8 +1,6 @@
 # HTTPS reverse proxies and Docker Swarm
 
-The proxy-origin fix described here is in source after release 1.0.1; rebuild the application to use it. The existing 1.0.1 image does not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
-
-From a source checkout containing the fix, build a local candidate with `docker build -t cart:proxy-fix .`. When using the current source's portable Compose file, select it with `CART_IMAGE=cart:proxy-fix` in `.env`, alongside PUBLIC_ORIGIN and the existing configuration. Apply deployment changes only through your normal operator procedure. For multi-node Swarm, distribute a rebuilt image through your registry and select that image in the stack; a stack deployment does not build source on each node. For public versioned publication, follow the existing tested release workflow in README.md.
+Version 1.1.0 includes the canonical-origin fix and is published as a ready-to-run image; no source build is needed. Upgrade the service image to `mannyest/cart:1.1.0`. Older 1.0.x images do not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
 
 ## Nginx Proxy Manager: recommended setup
 
@@ -11,7 +9,7 @@ Use one canonical browser origin, for example `https://cart.example.test`:
 ```yaml
 services:
   cart:
-    # Use an image built from the proxy-origin fix or a later release.
+    image: mannyest/cart:1.1.0
     environment:
       PUBLIC_ORIGIN: "https://cart.example.test"
       TRUSTED_PROXY_CIDRS: ""

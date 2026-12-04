@@ -58,6 +58,10 @@ jobs:
         run: npm run test:admin
         env:
           CART_ADMIN_TEST_OUTPUT: ${{ runner.temp }}/cart-admin
+      - name: Banner, logo, API inspector and responsive layout
+        run: npm run test:features
+        env:
+          CART_FEATURE_TEST_OUTPUT: ${{ runner.temp }}/cart-features
       - name: Full product browser acceptance
         run: npm run test:browser
         env:
@@ -70,6 +74,7 @@ jobs:
           path: |
             ${{ runner.temp }}/cart-admin
             ${{ runner.temp }}/cart-browser
+            ${{ runner.temp }}/cart-features
           retention-days: 3
           if-no-files-found: ignore
 

@@ -163,7 +163,7 @@ The top-right HUD always shows Level and cumulative Falls. Place the command fee
 
 Fade each row linearly from full opacity at its server acceptance timestamp to zero at 30 seconds, then remove it. A scrollable or virtualized bounded-height area retains all accepted entries still within that window. Reconnection, a background tab, or a paused game must not extend the original expiry. A reduced-motion preference may keep the row readable until expiry instead of animating opacity. Render all names as plain text.
 
-Dark levels must be part of the initial completed game; every fourth level starting with level 4 is the proposed schedule. Two forward headlight beams must illuminate real course surfaces and obstacles, follow the cart’s heading, and expose enough route for a maximum movement step. Keep subtle ambient/edge visibility and a readable HUD. Preserve lights across falls and level changes; default them off for a new run.
+Dark levels must be part of the initial completed game; every fourth level starting with level 4 is the proposed schedule. Two forward headlight beams must illuminate real course surfaces and obstacles, follow the cart’s heading, and expose enough route for a maximum movement step. Keep subtle ambient/edge visibility and a readable HUD. Preserve lights across falls and same-level restarts; reset them off whenever the level advances (earned finish or admin skip), and for a new run. This behavior incorporates the approved 1.1.0 playtest correction.
 
 An unsuppressed honk produces visual feedback for all viewers and sound for those who enabled it. Provide Enable sound and local mute/volume. Sound preferences are local; headlight state is shared. Reconnection must not replay historical horn audio. A global horn cooldown keeps bursts tolerable without affecting other players’ driving timers.
 
@@ -467,3 +467,28 @@ Source-document references (retained from DOCX hyperlinks):
 - https://opensource.org/license/mit
 - https://learn.chatgpt.com/docs/long-running-work
 - https://cookbook.nodered.org/http/set-request-header
+
+## Approved extension: presentation and operator API tools
+
+The next published release includes the canonical PUBLIC_ORIGIN reverse-proxy fix and these additions:
+
+- An optional plain-text operator banner, editable and enabled/disabled in the admin Appearance pane. It uses the existing viewer typography/palette, synchronizes across viewers, and persists independently of game resets and application replacement. Maximum 500 characters; off by default. Banner edits require the normal admin session, same-origin check and CSRF token.
+- Level/fall counters remain at the top right. The command activity feed moves to a separate opaque panel at the lower right, above sound/camera controls, preserving linear 30-second entry fading and mobile usability.
+- An authenticated admin API pane shows bounded recent public API requests and manual test-drive commands, including methods, paths, normalized headers, raw JSON body text, outcome status and duration. It excludes login/session/inspector traffic and stays in memory, with no durable request log. Sensitive values are redacted by default. An explicit switch may reveal the configured controller token in authenticated request headers and examples; administrator passwords, cookies, CSRF values and invalid supplied credentials remain hidden. Access/reveal requires session and CSRF/origin validation. Reveal resets when leaving the pane, hiding the page or logging out; nothing is saved in browser storage.
+- The same pane generates copyable curl examples for every cart command, correct GUID mode/cooldown information and an OpenAPI document for the current server origin. PUBLIC_ORIGIN is used when configured, otherwise the direct/trusted-proxy request origin. Secret-bearing examples are generated only in the authenticated response after explicit reveal, never committed or bundled in static/public assets.
+- LOGO_ENABLED defaults to false. Enabling it places an included, original MIT-licensed golf-ball graphic on the cart roof. Optional LOGO_FILE selects a locally mounted PNG/JPEG/WebP up to 2 MiB, served from the same origin; no runtime remote download or uploads service. The default SVG is original project artwork rather than a third-party image of unverified provenance. Logo configuration must preserve non-root/read-only/offline deployment.
+- The owner approved committing and publishing these additions with the proxy correction as a new immutable stable version after regression, browser, image and privacy checks. Existing deployments and player data must remain untouched. Private hostnames, conversation logs and operational records remain outside Git and public images.
+
+
+### Approved playtest corrections for the same release
+
+Completion/phase text must retain strong contrast in dark levels. New generated courses must place obstacles with seeded variation across the platform, including its center, rather than reserving the entire centerline. Reserve a smooth driveable route using a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units edge-to-edge between obstacles, a conservative 1.5-cart-length interpretation of the requested spacing. Template generator v2 may widen platforms to retain steering clearance; existing saved geometry is preserved until progression generates a new course. Keep route validation against the actual collision model and representative bounded-steering drives. Headlights switch off when advancing by an earned finish or admin skip; falls, same-level restarts and process restarts on the same level preserve their state. These owner corrections supersede the earlier cross-level headlight-persistence default.
+
+
+### Approved battery and later-course challenge extension
+
+Each level starts fully charged. The first actual non-blocked movement starts a ten-minute battery countdown, which continues while the cart is stopped or falling; an administrator pause freezes it. Headlights consume power at 600/510 of the ordinary rate, giving about 8.5 minutes from full charge if continuously on. Show remaining time at the current draw and a charge bar beneath the unchanged top-right level/fall counters. Headlights before the first movement do not consume charge. On depletion, stop/cancel pending commands, show a two-second RECHARGING phase, then recharge and respawn at the same level's start with a fresh attempt ID and no added fall. Player cooldowns/statistics and layout remain intact. New levels/new runs recharge; same-level restart/fall preserves charge. Persist the initial start, then battery checkpoints every five active seconds and on graceful shutdown; downtime does not consume charge, and a crash may restore up to five seconds of drain.
+
+After level 5, validate that no fully supported collision-free straight drive connects spawn to the finish. Prioritize a lane-blocking obstacle while preserving the 1.5-scaled cart route and inter-obstacle gaps; mirror the course/route together to avoid cancellation into a straight protected path. Validate with the same cart footprint/collision rules used by gameplay. This applies to newly generated courses; upgrading does not overwrite existing saved geometry.
+
+Platform sections must overlap according to bend angle and deck width so the start and later bends have no unintended slits. Rendering and collision support use the same repaired sections; saved layouts remain preserved on upgrade.

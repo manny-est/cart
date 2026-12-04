@@ -7,6 +7,8 @@ import { readConfig } from "./config.mjs";
 import { Store } from "./store.mjs";
 import { Game, ApiError } from "./game.mjs";
 import { openapi } from "./api-schema.mjs";
+import { ApiInspector, instanceExamples } from "./inspector.mjs";
+import { loadRoofLogo } from "./branding.mjs";
 const manualDriver = Object.freeze({
   user: "Admin test driver",
   userGuid: "90bf9f39-9e0f-4ce4-99fb-445e710a714e",
@@ -29,6 +31,38 @@ export async function createApp(
       : false,
     requestTimeout: 10000,
   });
+  const inspector = new ApiInspector(config);
+  const roofLogo = loadRoofLogo(config);
+  const logoUrl = roofLogo
+    ? "/branding/roof-logo?v=" +
+      createHash("sha256").update(roofLogo.data).digest("hex").slice(0, 16)
+    : null;
+  let banner = store.banner();
+  const state = () => ({
+    ...game.state(),
+    presentation: {
+      banner,
+      logo: {
+        enabled: !!roofLogo,
+        url: logoUrl,
+      },
+    },
+  });
+  const instanceOrigin = (req) =>
+    config.publicOrigin ?? `${req.protocol}://${req.host}`;
+  app.decorateRequest("apiActivity", null);
+  app.addHook("onRequest", async (req) =>
+    inspector.start(
+      req,
+      equal(req.headers.authorization, `Bearer ${config.apiToken}`),
+    ),
+  );
+  app.addHook("preParsing", async (req, reply, payload) =>
+    inspector.capture(req, payload),
+  );
+  app.addHook("onResponse", async (req, reply) =>
+    inspector.complete(req, reply.statusCode),
+  );
   const viewers = new Set(),
     sessions = new Map(),
     limits = new Map(),
@@ -136,7 +170,7 @@ export async function createApp(
         return;
       }
       viewers.add(ws);
-      ws.send(JSON.stringify({ type: "state", state: game.state() }));
+      ws.send(JSON.stringify({ type: "state", state: state() }));
       ws.on("close", () => viewers.delete(ws));
       ws.on("error", () => viewers.delete(ws));
       ws.on("message", () => ws.close(1008, "View-only channel"));
@@ -151,10 +185,13 @@ export async function createApp(
         : {}),
     }),
   );
-  app.get("/api/v1/state", () => game.state());
+  app.get("/api/v1/state", () => state());
   app.get("/api/v1/level", () => game.world.course);
   app.get("/api/v1/config", () => game.settings());
-  app.get("/api/v1/openapi.json", () => openapi);
+  app.get("/api/v1/openapi.json", (req) => ({
+    ...openapi,
+    servers: [{ url: instanceOrigin(req) }],
+  }));
   app.post("/api/v1/commands", async (req, reply) => {
     if (!equal(req.headers.authorization, `Bearer ${config.apiToken}`))
       throw new ApiError(
@@ -213,7 +250,8 @@ export async function createApp(
   app.get("/api/v1/admin/state", (req) => {
     const s = session(req);
     return {
-      state: game.state(),
+      presentation: { banner },
+      state: state(),
       players: game.playerList(),
       settings: game.settings(),
       connectedViewers: viewers.size,
@@ -228,6 +266,63 @@ export async function createApp(
           )?.nextAllowedAt ?? 0,
       },
     };
+  });
+  app.post("/api/v1/admin/banner", (req) => {
+    session(req, true);
+    const body = req.body;
+    if (
+      !body ||
+      Object.keys(body).some((k) => !["enabled", "text"].includes(k)) ||
+      typeof body.enabled !== "boolean" ||
+      typeof body.text !== "string" ||
+      body.text.length > 500 ||
+      (body.enabled && !body.text.trim()) ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(body.text) ||
+      [config.apiToken, config.adminPassword].some((secret) =>
+        body.text.includes(secret),
+      )
+    )
+      throw new ApiError(
+        400,
+        "INVALID_BANNER",
+        "Supply enabled and plain text up to 500 characters; do not include credentials.",
+      );
+    const updated = { enabled: body.enabled, text: body.text.trim() };
+    store.saveBanner(updated);
+    banner = updated;
+    broadcast({ type: "state", state: state() });
+    return { banner };
+  });
+  app.post("/api/v1/admin/api-inspector", (req) => {
+    session(req, true);
+    if (
+      !req.body ||
+      typeof req.body.revealToken !== "boolean" ||
+      Object.keys(req.body).some((k) => k !== "revealToken")
+    )
+      throw new ApiError(
+        400,
+        "INVALID_INSPECTOR",
+        "Supply revealToken as a boolean.",
+      );
+    const baseUrl = instanceOrigin(req),
+      reveal = req.body.revealToken;
+    return {
+      baseUrl,
+      redacted: !reveal,
+      activity: inspector.recent(reveal),
+      examples: instanceExamples(baseUrl, config, reveal),
+      openapi: { ...openapi, servers: [{ url: baseUrl }] },
+      useUserGuid: config.useUserGuid,
+      cooldownSeconds: config.cooldownMs / 1000,
+    };
+  });
+  app.get("/branding/roof-logo", (req, reply) => {
+    if (!roofLogo) return reply.code(404).send({ error: "LOGO_DISABLED" });
+    return reply
+      .type(roofLogo.type)
+      .header("Cache-Control", "no-cache")
+      .send(roofLogo.data);
   });
   app.post("/api/v1/admin/logout", (req, reply) => {
     const s = session(req, true);
@@ -287,7 +382,7 @@ export async function createApp(
       }
     }, 8);
     snapshot = setInterval(
-      () => broadcast({ type: "state", state: game.state() }),
+      () => broadcast({ type: "state", state: state() }),
       50,
     );
   }
@@ -295,7 +390,11 @@ export async function createApp(
     clearInterval(tick);
     clearInterval(snapshot);
     for (const ws of viewers) ws.close();
-    store.close();
+    try {
+      if (game.ready) game.persist();
+    } finally {
+      store.close();
+    }
   });
   app.game = game;
   return app;

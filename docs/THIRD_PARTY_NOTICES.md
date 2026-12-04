@@ -1,6 +1,6 @@
 # Dependency and asset notices
 
-Original application code and all procedural cart/course shapes are MIT licensed; see LICENSE. No models, textures, fonts, icons, or recordings are downloaded at runtime. Typography uses system fonts; the horn is synthesized with Web Audio. Three.js is bundled locally.
+Original application code and all procedural cart/course shapes are MIT licensed; see LICENSE. The bundled public/roof-logo.svg is original project artwork under the same MIT license. No third-party logo image is included. No models, textures, fonts, icons, or recordings are downloaded at runtime. Typography uses system fonts; the horn is synthesized with Web Audio. Three.js is bundled locally.
 
 Node.js includes its built-in SQLite binding (Node license) and SQLite (public domain); the production image uses the official Node 24 Debian slim base. Node distribution notices are retained in third_party/NODE_LICENSE.txt. Base image operating-system licenses remain in the image.
 

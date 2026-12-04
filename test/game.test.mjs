@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { Game, validate } from "../src/game.mjs";
 import { Store } from "../src/store.mjs";
 import {
+  CART,
   generateCourse,
+  hasStraightDrive,
   footprintSupported,
+  supported,
   blocked,
   crossedFinish,
 } from "../src/course.mjs";
@@ -290,7 +293,7 @@ test("directed finite supported finish crossing and one advancement after 3s", (
   ticks(1);
   assert.equal(g.world.level, 2);
   assert.equal(g.world.completions, 1);
-  assert.equal(g.world.lights, true);
+  assert.equal(g.world.lights, false);
   ticks(120);
   assert.equal(g.world.level, 2);
 });
@@ -530,4 +533,194 @@ test("finish rejects a crossing whose center is supported but footprint overhang
     ),
     false,
   );
+});
+
+test("varied obstacles include the center, reserve 1.5-cart clearance and retain all three driveable templates", () => {
+  for (const seed of ["department", "alpha", "night-shift", "8080"])
+    for (let level = 1; level <= 12; level++) {
+      const c = generateCourse(seed, level);
+      assert.ok(!c.fallback, `${seed}/${level}: no empty fallback`);
+      assert.ok(c.obstacles.length >= 3);
+      assert.ok(
+        c.obstacles.some((o) => {
+          const platform = c.platforms.reduce((best, p) =>
+            Math.abs(p.x - o.x) < Math.abs(best.x - o.x) ? p : best,
+          );
+          return Math.abs(o.z - platform.z) < 2;
+        }),
+        `${seed}/${level}: center obstacle`,
+      );
+      for (let i = 0; i < c.obstacles.length; i++)
+        for (let j = i + 1; j < c.obstacles.length; j++) {
+          const a = c.obstacles[i],
+            b = c.obstacles[j];
+          const gap = Math.hypot(
+            Math.max(0, Math.abs(a.x - b.x) - (a.length + b.length) / 2),
+            Math.max(0, Math.abs(a.z - b.z) - (a.width + b.width) / 2),
+          );
+          assert.ok(
+            gap >= CART.length * 1.5 - 1e-8,
+            `${seed}/${level}: obstacle edge gap`,
+          );
+        }
+    }
+});
+
+test("advancing a level turns headlights off; same-level restart/fall and process restart preserve them", () => {
+  const { g } = fixture();
+  g.world.lights = true;
+  g.admin("restart");
+  assert.equal(g.world.lights, true);
+  g.admin("skip");
+  assert.equal(g.world.lights, false);
+  g.world.lights = true;
+  g.nextLevel(true);
+  assert.equal(g.world.lights, false);
+});
+
+test("battery starts only on actual movement, drains while stopped, and pauses with the administrator", () => {
+  const { g, ticks } = fixture();
+  flat(g);
+  g.world.lights = true;
+  g.step(600);
+  assert.equal(g.world.battery.remainingMs, 600000);
+  assert.equal(g.world.battery.started, false);
+  g.admit(body("steerLeft"));
+  ticks(1);
+  assert.equal(g.world.battery.started, false);
+  g.admit(body("forward", "driver", { distance: 1 }));
+  ticks(4);
+  assert.equal(g.world.battery.started, true);
+  const before = g.world.battery.remainingMs;
+  g.step(60);
+  assert.ok(
+    Math.abs(before - g.world.battery.remainingMs - (60000 * 600) / 510) <
+      0.001,
+  );
+  const paused = g.world.battery.remainingMs;
+  g.admin("pause");
+  g.step(600);
+  assert.equal(g.world.battery.remainingMs, paused);
+  g.admin("resume");
+  g.world.lights = false;
+  g.step(1);
+  assert.equal(g.world.battery.remainingMs, paused - 1000);
+});
+
+test("battery provides 10 minutes or 8.5 with lights, then recharges/respawns without a fall or stale drive", () => {
+  for (const [lights, seconds] of [
+    [false, 600],
+    [true, 510],
+  ]) {
+    const { g, advance, ticks } = fixture();
+    flat(g);
+    g.world.lights = lights;
+    g.world.battery.started = true;
+    const falls = g.world.falls,
+      level = g.world.level,
+      attempt = g.world.attemptId;
+    g.step(seconds - 1);
+    assert.equal(g.world.phase, "ACTIVE");
+    const pending = g.admit(body("forward", "waiting", { distance: 20 }));
+    g.step(1.01);
+    assert.equal(g.world.phase, "RECHARGING");
+    assert.equal(g.results.get(pending.id).status, "cancelled");
+    assert.equal(g.world.battery.remainingMs, 0);
+    err(() => g.admin("skip"), 409, "TRANSITION_IN_PROGRESS");
+    advance(2001);
+    ticks(1);
+    assert.equal(g.world.phase, "ACTIVE");
+    assert.equal(g.world.level, level);
+    assert.equal(g.world.falls, falls);
+    assert.notEqual(g.world.attemptId, attempt);
+    assert.equal(g.world.cart.x, g.world.course.spawn.x);
+    assert.deepEqual(g.world.battery, { started: false, remainingMs: 600000 });
+  }
+});
+
+test("blocked movement does not start the battery; level advancement recharges it", () => {
+  const { g, ticks } = fixture();
+  flat(g);
+  g.world.course.obstacles = [
+    { x: 3.6, z: 0, heading: 0, length: 0.2, width: 10 },
+  ];
+  g.admit(body("forward"));
+  ticks(1);
+  assert.equal(g.world.battery.started, false);
+  g.world.battery = { started: true, remainingMs: 120000 };
+  g.admin("skip");
+  assert.deepEqual(g.world.battery, { started: false, remainingMs: 600000 });
+});
+
+test("battery checkpoints and process replacement preserve remaining charge; old saved worlds upgrade safely", () => {
+  const { g, store, advance } = fixture();
+  flat(g);
+  g.world.battery.started = true;
+  advance(5001);
+  g.step(5);
+  assert.equal(store.load().battery.remainingMs, 595000);
+  const restored = new Game(store, config());
+  assert.equal(restored.world.battery.started, true);
+  assert.equal(restored.world.battery.remainingMs, 595000);
+  delete restored.world.battery;
+  restored.persist();
+  const legacy = new Game(store, config());
+  assert.deepEqual(legacy.world.battery, {
+    started: false,
+    remainingMs: 600000,
+  });
+});
+
+test("after level five, no supported collision-free straight drive connects spawn and finish", () => {
+  for (const seed of ["department", "alpha", "night-shift", "8080"])
+    for (let level = 6; level <= 18; level++) {
+      const course = generateCourse(seed, level);
+      assert.equal(
+        hasStraightDrive(course),
+        false,
+        `${seed}/${level}: direct finish lane`,
+      );
+      assert.ok(
+        !course.fallback,
+        `${seed}/${level}: generated challenge rather than fallback`,
+      );
+    }
+});
+
+test("platform joins cover the full usable cross-section without an unintended slit at the starting bend", () => {
+  for (const seed of ["department", "alpha", "night-shift"])
+    for (let level = 1; level <= 6; level++) {
+      const c = generateCourse(seed, level);
+      for (let i = 1; i < c.platforms.length; i++) {
+        const a = c.platforms[i - 1],
+          b = c.platforms[i];
+        const delta = b.heading - a.heading;
+        let joint;
+        if (Math.abs(Math.sin(delta)) < 1e-8)
+          joint = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+        else {
+          const t =
+            ((b.x - a.x) * Math.sin(b.heading) -
+              (b.z - a.z) * Math.cos(b.heading)) /
+            Math.sin(delta);
+          joint = {
+            x: a.x + t * Math.cos(a.heading),
+            z: a.z + t * Math.sin(a.heading),
+          };
+        }
+        const angle = a.heading + delta / 2,
+          half = a.width * 0.49;
+        for (let offset = -half; offset <= half; offset += 0.5)
+          for (const along of [-0.5, 0, 0.5]) {
+            const point = {
+              x: joint.x - Math.sin(angle) * offset + Math.cos(angle) * along,
+              z: joint.z + Math.cos(angle) * offset + Math.sin(angle) * along,
+            };
+            assert.ok(
+              supported(c, point),
+              `${seed}/${level}: seam at ${joint.x}`,
+            );
+          }
+      }
+    }
 });

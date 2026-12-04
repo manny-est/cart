@@ -182,7 +182,9 @@ try {
   }
   // Drive the actual course entirely with API commands using a small lookahead controller.
   if (!external) {
+    while ((await state()).level < 4) await action("skip");
     await action("restart");
+    await command("lights", { enabled: true });
     for (let i = 0; i < 120; i++) {
       const s = await state();
       if (s.phase === "SUCCESS") break;
@@ -217,10 +219,33 @@ try {
     }
     assert.equal((await state()).phase, "SUCCESS");
     await a.waitForFunction(() => window.cartView().state.phase === "SUCCESS");
+    assert.equal((await state()).course.dark, true);
+    const contrast = await a.locator("#announcement").evaluate((node) => {
+      const style = getComputedStyle(node);
+      const light = (color) => {
+        const rgb = color
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map((x) => {
+            const v = Number(x) / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+        return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+      };
+      const fg = light(style.color),
+        bg = light(style.backgroundColor);
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    });
+    assert.ok(contrast >= 7, "dark-level completion text has strong contrast");
     await a.screenshot({ path: output + "/success.png" });
-    await a.waitForFunction(() => window.cartView().state.level === 2, null, {
+    await a.waitForFunction(() => window.cartView().state.level === 5, null, {
       timeout: 8000,
     });
+    assert.equal((await state()).lights, false);
+    await a.waitForFunction(() =>
+      window.cartView().headlightIntensity.every((n) => n === 0),
+    );
+    await action("newRun");
   }
   while ((await state()).level < 4) await action("skip");
   await a.waitForFunction(() => window.cartView().state.level === 4);

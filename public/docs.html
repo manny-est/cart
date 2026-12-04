@@ -19,6 +19,12 @@
         seconds between accepted commands by default; other players can act
         immediately.
       </p>
+      <p>
+        Administrators can use the API pane at <a href="/admin">/admin</a> for
+        copyable examples and an OpenAPI document using this instance’s URL and
+        GUID settings. Tokens are redacted by default and can be explicitly
+        revealed after sign-in.
+      </p>
       <h2>Send a command</h2>
       <p>
         Use the integration token from your operator. Never put it in a public
@@ -83,10 +89,23 @@ curl -X POST "$CART_URL/api/v1/commands" \
           <tr>
             <td>lights</td>
             <td>enabled: true/false, or omit to toggle</td>
-            <td>Shared headlights, especially useful every fourth level.</td>
+            <td>
+              Shared headlights, especially useful every fourth level. They turn
+              off on level advance; falls and same-level restarts preserve them.
+            </td>
           </tr>
         </tbody>
       </table>
+      <h2>Battery and progression</h2>
+      <p>
+        Actual movement starts a per-level countdown: ten minutes normally,
+        about eight and a half with headlights continuously on. The timer runs
+        while stopped after that first move; administrator pause freezes it. At
+        zero the cart recharges for two seconds and respawns at the current
+        start without adding a fall. Movement is rejected with WORLD_NOT_ACTIVE
+        during RECHARGING. Level advances restore a full battery and switch
+        headlights off.
+      </p>
       <h2>Cooldown and errors</h2>
       <pre>
 HTTP/1.1 429 Too Many Requests

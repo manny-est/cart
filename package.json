@@ -1,6 +1,6 @@
 {
   "name": "api-golf-cart",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -12,7 +12,8 @@
     "start": "node src/server.mjs",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node test/browser.mjs",
-    "test:admin": "node test/admin-controls.mjs"
+    "test:admin": "node test/admin-controls.mjs",
+    "test:features": "node test/features.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

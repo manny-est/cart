@@ -121,6 +121,8 @@ async function start(settings = {}) {
     "-e",
     `USE_USER_GUID=${settings.guid ?? false}`,
     "-e",
+    "LOGO_ENABLED=true",
+    "-e",
     `USER_COMMAND_COOLDOWN_SECONDS=${settings.cooldown ?? 60}`,
     image,
   ]);
@@ -169,6 +171,23 @@ try {
   await start();
   await login();
   await action("newRun", { seed: "release-verification" });
+  stage = "banner, branding and inspector";
+  assert.equal((await state()).battery.remainingSeconds, 600);
+  assert.equal((await state()).battery.started, false);
+  assert.equal((await request("/branding/roof-logo")).status, 200);
+  let bannerSaved = await request(
+    "/api/v1/admin/banner",
+    { enabled: true, text: "Join the shared game." },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  assert.equal(bannerSaved.status, 200);
+  const inspector = await request(
+    "/api/v1/admin/api-inspector",
+    { revealToken: false },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  assert.equal(inspector.status, 200);
+  assert.ok(!(await inspector.text()).includes(credentials.API_TOKEN));
   assert.equal((await request("/docs")).status, 200);
   assert.equal((await request("/admin")).status, 200);
   assert.equal(
@@ -183,7 +202,9 @@ try {
   const move = await command("forward", undefined, { distance: 5 });
   assert.equal(move.status, 202);
   assert.ok(Math.abs((await settle(move.data.id)).actualDistance - 5) < 0.001);
+  assert.equal((await state()).battery.started, true);
   await action("restart");
+  assert.equal((await state()).battery.started, true);
   const fall = await command("reverse", undefined, { distance: 20 });
   assert.equal(fall.status, 202);
   await until(async () => {
@@ -192,6 +213,8 @@ try {
   });
   for (let i = 0; i < 3; i++) await action("skip");
   assert.equal((await state()).course.dark, true);
+  assert.equal((await state()).battery.started, false);
+  assert.equal((await state()).lights, false);
   const lights = await command("lights", undefined, { enabled: true });
   await settle(lights.data.id);
   const admitted = await command("honk", "Persistence player");
@@ -212,6 +235,10 @@ try {
   const after = await state();
   assert.deepEqual(after.course, before.course);
   assert.equal(after.level, 4);
+  assert.deepEqual(after.presentation.banner, {
+    enabled: true,
+    text: "Join the shared game.",
+  });
   assert.equal(after.falls, 1);
   assert.equal(after.lights, true);
   assert.equal(after.cart.x, after.course.spawn.x);
@@ -264,6 +291,10 @@ try {
   await login();
   await action("newRun", { seed: "release-browser" });
   if (process.env.CART_VERIFY_BROWSER === "1") {
+    execFileSync(process.execPath, ["test/features.mjs"], {
+      env: { ...env, CART_TEST_URL: url },
+      stdio: "inherit",
+    });
     execFileSync(process.execPath, ["test/browser.mjs"], {
       env: { ...env, CART_TEST_URL: url },
       stdio: "inherit",
@@ -351,6 +382,8 @@ try {
     revision: labels["org.opencontainers.image.revision"],
     checks: [
       "image privacy",
+      "persistent banner, roof logo and protected API inspector",
+      "battery admission, restart preservation and level recharge",
       "non-root startup",
       "API/steering/movement",
       "fall/respawn/night/headlights",

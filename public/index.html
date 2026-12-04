@@ -19,6 +19,26 @@
         <div><span>LEVEL</span><strong id="level">01</strong></div>
         <div><span>FALLS</span><strong id="falls">0</strong></div>
       </div>
+      <div class="battery-status">
+        <div class="battery-heading">
+          <span>BATTERY</span
+          ><strong id="battery-time" role="timer">10:00</strong>
+        </div>
+        <div
+          id="battery-charge"
+          class="battery-track"
+          role="progressbar"
+          aria-label="Battery charge"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="100"
+        >
+          <div id="battery-fill"></div>
+        </div>
+        <small id="battery-hint">Starts when the cart moves</small>
+      </div>
+    </aside>
+    <aside class="activity-panel" aria-label="Shared command activity">
       <div class="feed-heading">
         <span>SHARED CONTROLS</span><span id="phase">ACTIVE</span>
       </div>
@@ -27,6 +47,11 @@
         The next move is yours.<br />Send a command through the API.
       </p>
     </aside>
+    <aside
+      id="message-banner"
+      aria-label="Message from the operator"
+      hidden
+    ></aside>
     <div id="announcement" role="status"></div>
     <div id="horn" aria-live="polite" hidden>HONK!</div>
     <footer class="game-footer">

@@ -17,6 +17,10 @@ const env = {
   CART_PORT: "127.0.0.1:0",
   ADMIN_PASSWORD: randomBytes(24).toString("hex"),
   API_TOKEN: randomBytes(24).toString("hex"),
+  PUBLIC_ORIGIN: "",
+  TRUSTED_PROXY_CIDRS: "",
+  LOGO_ENABLED: "false",
+  LOGO_FILE: "",
   USE_USER_GUID: "false",
   USER_COMMAND_COOLDOWN_SECONDS: "5",
 };

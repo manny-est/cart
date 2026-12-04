@@ -8,7 +8,9 @@ let state = null,
   serverOffset = 0,
   ws,
   connected = false,
-  courseId = null;
+  courseId = null,
+  roofLogo = null,
+  roofLogoUrl = null;
 let scene,
   renderer,
   camera,
@@ -291,8 +293,78 @@ function receive(next) {
   state = next;
   serverOffset = next.serverTime - Date.now();
   received = performance.now();
+  const banner = next.presentation?.banner;
+  $("message-banner").textContent = banner?.text ?? "";
+  $("message-banner").hidden = !banner?.enabled || !banner.text;
+  if (
+    roofLogo &&
+    (!next.presentation?.logo?.enabled ||
+      next.presentation.logo.url !== roofLogoUrl)
+  ) {
+    cart.remove(roofLogo);
+    roofLogo.geometry.dispose();
+    roofLogo.material.map?.dispose();
+    roofLogo.material.dispose();
+    roofLogo = null;
+    roofLogoUrl = null;
+  }
+  if (renderer && next.presentation?.logo?.enabled && !roofLogo) {
+    roofLogo = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    const currentLogo = roofLogo;
+    roofLogoUrl = next.presentation.logo.url;
+    roofLogo.position.set(0, 6.19, 0);
+    roofLogo.rotation.x = -Math.PI / 2;
+    cart.add(roofLogo);
+    new THREE.TextureLoader().load(
+      next.presentation.logo.url,
+      (texture) => {
+        if (roofLogo !== currentLogo) {
+          texture.dispose();
+          return;
+        }
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const ratio = texture.image.width / texture.image.height;
+        const width = Math.min(5.6, 3.8 * ratio);
+        roofLogo.scale.set(width, width / ratio, 1);
+        roofLogo.material.map = texture;
+        roofLogo.material.needsUpdate = true;
+      },
+      undefined,
+      () => {
+        currentLogo.visible = false;
+      },
+    );
+  }
   $("level").textContent = String(state.level).padStart(2, "0");
   $("falls").textContent = state.falls;
+  if (state.battery) {
+    const seconds = state.battery.remainingSeconds;
+    $("battery-time").textContent =
+      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const percent = Math.round(
+      (100 * state.battery.remainingMs) / state.battery.capacityMs,
+    );
+    $("battery-charge").setAttribute("aria-valuenow", percent);
+    $("battery-fill").style.width = `${percent}%`;
+    $("battery-charge").classList.toggle("battery-low", percent <= 20);
+    $("battery-hint").textContent =
+      state.phase === "RECHARGING"
+        ? "Recharging…"
+        : !state.battery.started
+          ? "Starts when the cart moves"
+          : !state.battery.running
+            ? "Timer paused"
+            : state.lights
+              ? "Headlights draw extra power"
+              : "Time at current power draw";
+  }
   $("phase").textContent = state.phase;
   if (renderer && courseId !== state.levelInstanceId) {
     courseId = state.levelInstanceId;
@@ -303,6 +375,7 @@ function receive(next) {
   if (changedAttempt) display = { ...state.cart };
   const messages = {
     FALLING: "Taking the scenic route…",
+    RECHARGING: "Battery empty. Back to the charger…",
     SUCCESS: "Nice work. Next fairway…",
     PAUSED: "Parked for a moment.",
     ERROR: "Storage unavailable. Ask the operator.",
@@ -476,6 +549,8 @@ setInterval(() => {
 // Read-only diagnostic snapshot used by the small browser acceptance walkthrough.
 window.cartView = () => ({
   connected,
+  logoLoaded: !!roofLogo?.material.map,
+  logoVisible: !!roofLogo?.visible && !!roofLogo?.material.map,
   state,
   rendered: display,
   bagCount: bags.length,

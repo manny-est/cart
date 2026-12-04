@@ -61,57 +61,118 @@ export const footprintSupported = (course, p) =>
 export const blocked = (course, p) =>
   course.obstacles.some((o) => intersects({ ...p, ...CART }, o));
 export function generateCourse(seed, level) {
-  const rng = random(`${seed}:v1:${level}`),
+  const rng = random(`${seed}:v2:${level}`),
     type = (level - 1) % 3;
   const length = [120, 160, 210][type] + Math.floor(rng() * 15),
     amplitude = [6, 17, 10][type],
-    halfWidth = [18, 15, 19][type] - Math.min(2, Math.floor(level / 8));
+    halfWidth = [20, 20, 22][type] - Math.min(2, Math.floor(level / 8));
+  const mirror = rng() < 0.5 ? -1 : 1;
+  const centerAt = (x) =>
+    mirror *
+    amplitude *
+    Math.sin((Math.max(0, x) / length) * Math.PI * 2) *
+    (type === 2 ? Math.sin((Math.max(0, x) / length) * Math.PI) : 1);
+  const weave = mirror * (9.5 + rng() * 1.5);
+  const routeAt = (x) => {
+    const u = Math.max(0, Math.min(1, x / length));
+    return (
+      centerAt(x) + weave * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u)
+    );
+  };
   const points = [];
   for (let x = -12; x <= length + 12; x += 4)
-    points.push({
+    points.push({ x, z: centerAt(x) });
+  // Dense protected poses reserve 1.5 cart footprints along a gentle steering route.
+  const protectedRoute = Array.from(
+    { length: Math.ceil(length) + 1 },
+    (_, x) => ({
       x,
-      z:
-        amplitude *
-        Math.sin((Math.max(0, x) / length) * Math.PI * 2) *
-        (type === 2 ? Math.sin((Math.max(0, x) / length) * Math.PI) : 1),
-    });
+      z: routeAt(x),
+      heading: Math.atan2(routeAt(x + 0.1) - routeAt(x - 0.1), 0.2),
+      length: CART.length * 1.5,
+      width: CART.width * 1.5,
+    }),
+  );
   const platforms = [];
+  const segmentHeading = (i) =>
+    Math.atan2(points[i + 1].z - points[i].z, points[i + 1].x - points[i].x);
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i];
+    const heading = segmentHeading(i - 1);
+    const turn = Math.max(
+      Math.abs(heading - segmentHeading(Math.max(0, i - 2))),
+      Math.abs(heading - segmentHeading(Math.min(points.length - 2, i))),
+    );
+    // Wide decks need enough longitudinal overlap to cover the outside of a bend.
+    // Use the same overlapping sections for rendering and collision support.
+    const overlap = 1.5 + 2 * halfWidth * Math.tan(turn / 2);
     platforms.push({
       x: (a.x + b.x) / 2,
       z: (a.z + b.z) / 2,
-      length: Math.hypot(b.x - a.x, b.z - a.z) + 1.5,
+      length: Math.hypot(b.x - a.x, b.z - a.z) + overlap,
       width: halfWidth * 2,
-      heading: Math.atan2(b.z - a.z, b.x - a.x),
+      heading,
     });
   }
-  const obstacles = [];
-  // Protected route: 9-unit half-width, then obstacle decorations on alternating sides.
-  for (let i = 6; i < points.length - 5; i += 4) {
-    const p = points[i],
-      side = rng() < 0.5 ? -1 : 1;
-    obstacles.push({
-      x: p.x,
-      z: p.z + side * (12 + rng() * (halfWidth - 14)),
+  const obstacles = [],
+    minGap = CART.length * 1.5;
+  const gap = (a, b) =>
+    Math.hypot(
+      Math.max(0, Math.abs(a.x - b.x) - (a.length + b.length) / 2),
+      Math.max(0, Math.abs(a.z - b.z) - (a.width + b.width) / 2),
+    );
+  function place(x, offset) {
+    const candidate = {
+      x,
+      z: centerAt(x) + offset,
       length: 3 + rng() * 2,
       width: 3 + rng() * 2,
       heading: 0,
-    });
+    };
+    if (
+      !corners(candidate).every((p) => platforms.some((b) => contains(b, p))) ||
+      protectedRoute.some((pose) => intersects(pose, candidate)) ||
+      obstacles.some((other) => gap(other, candidate) < minGap)
+    )
+      return;
+    obstacles.push(candidate);
   }
+  // Later levels must interrupt the direct spawn-to-finish lane, without
+  // obstructing the protected weaving route. Prioritize this before other props.
+  if (level > 5)
+    for (let i = 0; i < 24 && !obstacles.length; i++) {
+      const x = length * (0.2 + rng() * 0.18);
+      place(x, -centerAt(x));
+    }
+  // Try center obstacles first where the protected route gently bends around them.
+  for (const section of [0.23, 0.65]) {
+    const before = obstacles.length;
+    for (let i = 0; i < 12 && obstacles.length === before; i++)
+      place(length * (section + rng() * 0.12), 0);
+  }
+  const target = Math.min(12, Math.floor(length / 20));
+  for (let i = 0; i < 120 && obstacles.length < target; i++)
+    place(24 + rng() * (length - 48), (rng() * 2 - 1) * (halfWidth - 3));
   const finishZ =
     amplitude * Math.sin(Math.PI * 2) * (type === 2 ? Math.sin(Math.PI) : 1);
   const course = {
     seed,
     level,
-    generator: "protected-templates-v1",
+    generator: "protected-templates-v2",
+    clearance: { cartScale: 1.5, minimumObstacleGap: minGap },
     template: ["slalom", "winding", "long-course"][type],
     dark: level % 4 === 0,
     platforms,
     obstacles,
-    route: points.filter((p) => p.x >= 0 && p.x <= length),
-    spawn: { x: 0, z: 0, heading: Math.atan2(points[4].z - points[3].z, 4) },
+    route: points
+      .filter((p) => p.x >= 0 && p.x <= length)
+      .map((p) => ({ x: p.x, z: routeAt(p.x) })),
+    spawn: {
+      x: 0,
+      z: 0,
+      heading: Math.atan2(routeAt(0.1) - routeAt(-0.1), 0.2),
+    },
     finish: { x: length - 6, z: finishZ, width: 18, heading: 0 },
     length,
   };
@@ -122,20 +183,51 @@ export function generateCourse(seed, level) {
     const pose = { ...p, heading: Math.atan2(q.z - r.z, q.x - r.x) };
     return footprintSupported(course, pose) && !blocked(course, pose);
   });
-  if (!valid) {
+  if (
+    !valid ||
+    !protectedRoute.every((pose) =>
+      corners(pose).every((p) => supported(course, p)),
+    ) ||
+    (level > 5 && hasStraightDrive(course))
+  ) {
     course.fallback = true;
     course.platforms = [
       { x: length / 2, z: 0, length: length + 32, width: 36, heading: 0 },
     ];
-    course.obstacles = [];
+    course.obstacles =
+      level > 5
+        ? [{ x: length * 0.25, z: 0, length: 3, width: 3, heading: 0 }]
+        : [];
     course.spawn = { x: 0, z: 0, heading: 0 };
     course.route = Array.from({ length: Math.ceil(length / 4) }, (_, i) => ({
       x: i * 4,
-      z: 0,
+      z:
+        level > 5
+          ? 12 *
+            Math.sin((2 * Math.PI * i * 4) / length) *
+            Math.sin((Math.PI * i * 4) / length)
+          : 0,
     }));
     course.finish.z = 0;
   }
   return course;
+}
+// Validate the actual cart footprint along a straight drive toward the finish.
+export function hasStraightDrive(course) {
+  const a = course.spawn,
+    b = course.finish;
+  const distance = Math.hypot(b.x - a.x, b.z - a.z);
+  const heading = Math.atan2(b.z - a.z, b.x - a.x);
+  for (let d = 0; d <= distance; d += 0.25) {
+    const pose = {
+      x: a.x + Math.cos(heading) * d,
+      z: a.z + Math.sin(heading) * d,
+      heading,
+    };
+    if (!footprintSupported(course, pose) || blocked(course, pose))
+      return false;
+  }
+  return true;
 }
 export function crossedFinish(course, a, b) {
   const f = course.finish,

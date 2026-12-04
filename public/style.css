@@ -182,7 +182,8 @@ button:disabled {
   font-size: 2rem;
   font-weight: 700;
   text-align: center;
-  background: #f5f7e8e8;
+  background: #fbfcf3;
+  color: #14392d;
   border-radius: 10px;
   padding: 1rem 2rem;
   pointer-events: none;
@@ -552,5 +553,234 @@ label {
   .drive-pad {
     grid-template-columns: repeat(3, minmax(64px, 1fr));
     width: 100%;
+  }
+}
+
+/* Optional operator message uses the same type and palette as the shared view. */
+#message-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 10rem;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, calc(100vw - 3rem));
+  max-height: 22vh;
+  overflow: auto;
+  padding: 0.9rem 1.4rem;
+  border: 1px solid #c5d2bd;
+  border-radius: 12px;
+  background: #fbfcf3ed;
+  color: #173d2d;
+  box-shadow: 0 8px 30px #183b2115;
+  line-height: 1.6;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+[hidden] {
+  display: none !important;
+}
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  margin: 0.6rem 0 1rem;
+  border: 1px solid #b9c9bc;
+  border-radius: 7px;
+  padding: 0.8rem;
+  line-height: 1.6;
+  background: #fff;
+}
+select {
+  padding: 0.55rem;
+  max-width: 100%;
+  border: 1px solid #b9c9bc;
+  border-radius: 5px;
+}
+.admin-tabs {
+  margin-top: 1.2rem;
+  flex-wrap: wrap;
+}
+.admin-tabs [aria-selected="true"] {
+  background: #244f37;
+  color: #fff;
+}
+.switch-label {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  margin: 1rem 0;
+  cursor: pointer;
+}
+input[role="switch"] {
+  appearance: none;
+  width: 44px;
+  height: 25px;
+  background: #aab5a5;
+  border: 1px solid #81947d;
+  border-radius: 20px;
+  flex-shrink: 0;
+  position: relative;
+  cursor: pointer;
+}
+input[role="switch"]::after {
+  content: "";
+  width: 17px;
+  height: 17px;
+  border-radius: 100%;
+  background: #fffef8;
+  position: absolute;
+  top: 3px;
+  left: 3px;
+}
+input[role="switch"]:checked {
+  background: #24533d;
+}
+input[role="switch"]:checked::after {
+  left: 22px;
+}
+#api-example {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.85rem;
+}
+#api-instance {
+  overflow-wrap: anywhere;
+}
+#api-activity {
+  max-height: 600px;
+  overflow: auto;
+}
+#api-activity details {
+  border-bottom: 1px solid #d9e1d1;
+  padding: 0.7rem 0;
+}
+summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.api-error {
+  color: #9e3b27;
+}
+@media (max-width: 700px) {
+  #message-banner {
+    bottom: 12rem;
+    font-size: 0.8rem;
+    max-height: 20vh;
+    padding: 0.65rem 0.9rem;
+  }
+  .document-page nav.admin-tabs {
+    gap: 0.5rem;
+  }
+}
+
+/* Keep counters high; command activity sits above the lower-right view controls. */
+.hud .counters {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.activity-panel {
+  position: fixed;
+  right: 2rem;
+  bottom: 9rem;
+  width: 285px;
+  padding: 0.4rem 1.35rem 0.65rem;
+  border: 1px solid #d8dfd2;
+  border-radius: 12px;
+  background: #fbfcf3;
+  color: #173725;
+  box-shadow: 0 8px 30px #183b2115;
+}
+.activity-panel .feed-heading {
+  padding-top: 0.6rem;
+}
+#message-banner {
+  top: 2rem;
+  bottom: auto;
+  max-width: min(600px, calc(100vw - 720px));
+}
+@media (max-width: 1100px) {
+  #message-banner {
+    top: 14rem;
+    left: 1rem;
+    right: 1rem;
+    transform: none;
+    width: auto;
+    max-width: none;
+    max-height: 15vh;
+  }
+}
+@media (max-width: 700px) {
+  .activity-panel {
+    right: 0.7rem;
+    bottom: 10rem;
+    width: 190px;
+    padding: 0.3rem 0.8rem 0.5rem;
+  }
+  .activity-panel #feed {
+    max-height: 22vh;
+  }
+}
+
+.battery-status {
+  border-top: 1px solid #d8dfd2;
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+}
+.battery-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+#battery-time {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.battery-track {
+  height: 5px;
+  background: #dce4d6;
+  border-radius: 5px;
+  margin: 0.5rem 0;
+  overflow: hidden;
+}
+#battery-fill {
+  height: 100%;
+  width: 100%;
+  background: #44805d;
+}
+.battery-low #battery-fill {
+  background: #b75430;
+}
+#battery-hint {
+  display: block;
+  font-size: 0.65rem;
+  color: #53664f;
+  line-height: 1.4;
+}
+@media (max-width: 700px) {
+  .battery-status {
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+  }
+  #battery-time {
+    font-size: 0.85rem;
+  }
+  #battery-hint {
+    font-size: 0.6rem;
+  }
+}
+
+@media (max-width: 700px) {
+  #message-banner {
+    top: 12rem;
   }
 }

@@ -6,6 +6,14 @@ import {
   crossedFinish,
   CART,
 } from "./course.mjs";
+export const BATTERY = Object.freeze({
+  capacityMs: 600000,
+  headlightRate: 600 / 510,
+});
+const freshBattery = () => ({
+  remainingMs: BATTERY.capacityMs,
+  started: false,
+});
 export class ApiError extends Error {
   constructor(status, error, message, extra = {}) {
     super(message);
@@ -137,6 +145,8 @@ export class Game {
     this.onEvent = onEvent;
     this.players = new Map(store.players().map((p) => [p.key, p]));
     this.world = store.load() ?? this.fresh("department");
+    this.world.battery ??= freshBattery();
+    this.lastBatterySave = this.now();
     this.queue = [];
     this.instant = [];
     this.active = null;
@@ -157,6 +167,7 @@ export class Game {
       falls: 0,
       completions: 0,
       lights: false,
+      battery: freshBattery(),
       levelInstanceId: randomUUID(),
       course: generateCourse(seed, 1),
     };
@@ -325,6 +336,8 @@ export class Game {
   nextLevel(earned = false) {
     this.cancel("level_changed");
     this.world.level++;
+    this.world.lights = false;
+    this.world.battery = freshBattery();
     if (earned) this.world.completions++;
     this.world.course = generateCourse(this.world.seed, this.world.level);
     this.world.levelInstanceId = randomUUID();
@@ -367,6 +380,28 @@ export class Game {
       }
     }
     this.instant = [];
+    const battery = this.world.battery;
+    if (battery.started && ["ACTIVE", "FALLING"].includes(this.world.phase)) {
+      battery.remainingMs = Math.max(
+        0,
+        battery.remainingMs -
+          dt * 1000 * (this.world.lights ? BATTERY.headlightRate : 1),
+      );
+      if (battery.remainingMs <= 0 && this.world.phase === "ACTIVE")
+        this.transition("RECHARGING");
+      else if (this.now() - this.lastBatterySave >= 5000) {
+        this.persist();
+        this.lastBatterySave = this.now();
+      }
+    }
+    if (this.world.phase === "RECHARGING") {
+      if (this.now() - this.world.phaseSince >= 2000) {
+        this.world.battery = freshBattery();
+        this.respawn();
+        this.persist();
+      }
+      return;
+    }
     if (this.world.phase === "FALLING") {
       if (this.now() - this.world.phaseSince >= 2000) {
         this.respawn();
@@ -429,6 +464,11 @@ export class Game {
       }
       const prev = { ...cart };
       Object.assign(cart, next);
+      if (!this.world.battery.started) {
+        this.world.battery.started = true;
+        this.persist();
+        this.lastBatterySave = this.now();
+      }
       cart.wheelTravel += sign * d;
       a.r.actualDistance += d;
       a.remaining -= d;
@@ -456,7 +496,7 @@ export class Game {
     )
       fail(400, "INVALID_ACTION", "Unknown administrator action.");
     if (
-      ["FALLING", "SUCCESS"].includes(this.world.phase) &&
+      ["FALLING", "SUCCESS", "RECHARGING"].includes(this.world.phase) &&
       ["pause", "resume", "restart", "skip"].includes(action)
     )
       fail(
@@ -502,6 +542,22 @@ export class Game {
     this.cleanup();
     return {
       ...this.world,
+      battery: {
+        ...this.world.battery,
+        capacityMs: BATTERY.capacityMs,
+        remainingSeconds: Math.ceil(
+          Math.max(
+            0,
+            this.world.battery.remainingMs /
+              1000 /
+              (this.world.lights ? BATTERY.headlightRate : 1) -
+              1e-8,
+          ),
+        ),
+        running:
+          this.world.battery.started &&
+          ["ACTIVE", "FALLING"].includes(this.world.phase),
+      },
       serverTime: this.now(),
       queueDepth: this.queue.length,
       activeCommandId: this.active?.r.id ?? null,
@@ -510,6 +566,7 @@ export class Game {
   }
   settings() {
     return {
+      battery: { capacitySeconds: 600, headlightsSeconds: 510 },
       useUserGuid: this.config.useUserGuid,
       userCommandCooldownSeconds: this.config.cooldownMs / 1000,
       moveDistance: { default: 5, min: 1, max: 20 },

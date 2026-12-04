@@ -5,6 +5,12 @@ let manual = null,
   manualPending = false,
   manualReceipt = null,
   serverOffset = 0;
+let activePane = "game",
+  bannerDirty = false,
+  inspectorData = null,
+  inspectorPending = false,
+  inspectorVersion = 0,
+  activitySignature = "";
 const commandLabels = {
   forward: "Forward",
   reverse: "Reverse",
@@ -86,6 +92,7 @@ async function api(path, body) {
     if (res.status === 401) {
       $("login").hidden = false;
       $("dashboard").hidden = true;
+      wipeInspector();
     }
     const error = new Error(data.message ?? "Request failed");
     error.retryAfterMs = data.retryAfterMs;
@@ -103,6 +110,13 @@ async function refresh() {
       $("manual-feedback").textContent = "";
     }
     manual = { ...d.manualControls, state: d.state };
+    if (!bannerDirty) {
+      $("banner-enabled").checked = d.presentation.banner.enabled;
+      $("banner-text").value = d.presentation.banner.text;
+    }
+    $("logo-status").textContent = d.state.presentation.logo.enabled
+      ? "Roof logo enabled."
+      : "Roof logo disabled.";
     renderManual();
     if (manualReceipt) {
       const result = d.state.feed.find((row) => row.id === manualReceipt.id);
@@ -147,7 +161,7 @@ async function refresh() {
         (b.dataset.action === "pause" && phase !== "ACTIVE") ||
         (b.dataset.action === "resume" && phase !== "PAUSED") ||
         (["restart", "skip"].includes(b.dataset.action) &&
-          ["FALLING", "SUCCESS"].includes(phase));
+          ["FALLING", "SUCCESS", "RECHARGING"].includes(phase));
   } catch (e) {
     if (!$("dashboard").hidden) $("admin-feedback").textContent = e.message;
   }
@@ -192,11 +206,184 @@ $("logout").onclick = async () => {
   try {
     await api("logout", {});
     csrf = "";
+    wipeInspector();
+    selectPane("game");
     $("login").hidden = false;
     $("dashboard").hidden = true;
   } catch (e) {
     $("admin-feedback").textContent = e.message;
   }
 };
+function wipeInspector() {
+  inspectorVersion++;
+  inspectorData = null;
+  activitySignature = "";
+  $("api-redact").checked = true;
+  $("api-example").value = "";
+  $("api-schema").textContent = "";
+  $("api-instance").textContent = "";
+  $("api-activity").replaceChildren();
+}
+function selectPane(name) {
+  activePane = name;
+  for (const button of document.querySelectorAll("[data-pane]")) {
+    const selected = button.dataset.pane === name;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    $(button.dataset.pane + "-pane").hidden = !selected;
+  }
+  if (name === "api") refreshInspector();
+  else wipeInspector();
+}
+for (const button of document.querySelectorAll("[data-pane]"))
+  button.onclick = () => selectPane(button.dataset.pane);
+$("dashboard-tabs").onkeydown = (event) => {
+  const buttons = [...document.querySelectorAll("[data-pane]")];
+  const index = buttons.indexOf(document.activeElement);
+  const next =
+    event.key === "ArrowRight"
+      ? (index + 1) % buttons.length
+      : event.key === "ArrowLeft"
+        ? (index + buttons.length - 1) % buttons.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? buttons.length - 1
+            : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  buttons[next].focus();
+  selectPane(buttons[next].dataset.pane);
+};
+$("banner-text").oninput = $("banner-enabled").onchange = () => {
+  bannerDirty = true;
+};
+$("banner-form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await api("banner", {
+      enabled: $("banner-enabled").checked,
+      text: $("banner-text").value,
+    });
+    bannerDirty = false;
+    $("banner-feedback").textContent = "Banner saved for all viewers.";
+    await refresh();
+  } catch (error) {
+    $("banner-feedback").textContent = error.message;
+  }
+};
+function renderExample() {
+  const example = inspectorData?.examples.find(
+    (r) => r.command === $("api-command").value,
+  );
+  $("api-example").value = example?.curl ?? "";
+}
+async function refreshInspector() {
+  if (activePane !== "api" || $("dashboard").hidden || inspectorPending) return;
+  inspectorPending = true;
+  const version = inspectorVersion,
+    revealToken = !$("api-redact").checked;
+  try {
+    const data = await api("api-inspector", { revealToken });
+    if (version !== inspectorVersion || activePane !== "api") return;
+    if (
+      inspectorData?.redacted === data.redacted &&
+      inspectorData.baseUrl === data.baseUrl
+    )
+      data.examples = inspectorData.examples;
+    inspectorData = data;
+    $("api-instance").textContent =
+      `${data.baseUrl} · GUID tracking: ${data.useUserGuid} · Player cooldown: ${data.cooldownSeconds}s`;
+    if (!$("api-command").options.length)
+      for (const example of data.examples) {
+        const option = document.createElement("option");
+        option.value = option.textContent = example.command;
+        $("api-command").append(option);
+      }
+    renderExample();
+    $("api-schema").textContent = JSON.stringify(data.openapi, null, 2);
+    const signature = `${data.redacted}:${data.activity.map((r) => r.id).join(",")}`;
+    if (signature !== activitySignature) {
+      activitySignature = signature;
+      const expanded = new Set(
+        [...$("api-activity").querySelectorAll("details[open]")].map(
+          (node) => node.dataset.id,
+        ),
+      );
+      const scrollTop = $("api-activity").scrollTop;
+      $("api-activity").replaceChildren();
+      for (const row of data.activity) {
+        const details = document.createElement("details"),
+          summary = document.createElement("summary"),
+          pre = document.createElement("pre");
+        details.dataset.id = String(row.id);
+        details.open =
+          expanded.has(String(row.id)) ||
+          (!expanded.size && row === data.activity[0]);
+        summary.textContent = `${new Date(row.at).toLocaleTimeString()} · ${row.method} ${row.path} → ${row.status} · ${row.durationMs}ms`;
+        if (row.status >= 400) summary.className = "api-error";
+        pre.textContent = `${row.method} ${row.path} HTTP/1.1\n${Object.entries(
+          row.headers,
+        )
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(
+            "\n",
+          )}\n\n${row.body}${row.truncated ? "\n[body truncated at 8 KiB]" : ""}`;
+        details.append(summary, pre);
+        $("api-activity").append(details);
+      }
+      $("api-activity").scrollTop = scrollTop;
+    }
+    $("api-feedback").textContent = data.activity.length
+      ? `${data.activity.length} recent requests. ${data.redacted ? "Tokens redacted." : "Controller token visible."}`
+      : "No API activity yet. Send a command from an integration or Test drive.";
+  } catch (error) {
+    wipeInspector();
+    $("api-feedback").textContent = error.message;
+  } finally {
+    inspectorPending = false;
+  }
+}
+$("api-command").onchange = renderExample;
+$("api-redact").onchange = () => {
+  // Clear visible secrets immediately, including while a previous request is pending.
+  const redacted = $("api-redact").checked;
+  wipeInspector();
+  $("api-redact").checked = redacted;
+  refreshInspector();
+};
+$("refresh-api").onclick = refreshInspector;
+async function copyText(text, area) {
+  try {
+    if (!text) return;
+    if (navigator.clipboard?.writeText)
+      await navigator.clipboard.writeText(text);
+    else {
+      const field = area ?? document.createElement("textarea");
+      if (!area) {
+        field.value = text;
+        document.body.append(field);
+      }
+      field.focus();
+      field.select();
+      if (!document.execCommand("copy")) throw Error();
+      if (!area) field.remove();
+    }
+    $("api-feedback").textContent = "Copied. Keep revealed tokens private.";
+  } catch {
+    $("api-feedback").textContent =
+      "Select the example text and copy it using your browser.";
+  }
+}
+$("copy-example").onclick = () =>
+  copyText($("api-example").value, $("api-example"));
+$("copy-schema").onclick = () => copyText($("api-schema").textContent);
+addEventListener("pagehide", wipeInspector);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) wipeInspector();
+});
+setInterval(() => {
+  if (!document.hidden) refreshInspector();
+}, 2000);
 refresh();
 setInterval(refresh, 1000);
