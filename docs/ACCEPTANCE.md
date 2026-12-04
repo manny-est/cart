@@ -82,7 +82,7 @@ Source c808010c78d6618bf656e3668962757e4b17a2055969560a1d049e041671e802 passed [
 
 ## Mobile participation — 1.2.0 candidate
 
-Focused coverage: `npm test` (65 tests), `npm run test:mobile`, `CART_VERIFY_NGINX=1 CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs`, and `CART_UPGRADE_FROM=mannyest/cart:1.1.1 node scripts/verify-image.mjs IMAGE`. Tests use independent synthetic credentials, names and task-owned databases/containers. The actual LAN game is not used as an acceptance fixture.
+Focused coverage: `npm test` (66 tests), `npm run test:mobile`, `CART_VERIFY_NGINX=1 CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs`, and `CART_UPGRADE_FROM=mannyest/cart:1.1.1 node scripts/verify-image.mjs IMAGE`. Tests use independent synthetic credentials, names and task-owned databases/containers. The actual LAN game is not used as an acceptance fixture.
 
 | Criterion | Evidence |
 | --- | --- |
@@ -98,7 +98,7 @@ Focused coverage: `npm test` (65 tests), `npm run test:mobile`, `CART_VERIFY_NGI
 | MC-10 | Guest display name and accepted command appear in the existing shared feed; original 30-second fade tests retained. |
 | MC-11 | Independent phone identities pass while another cools; atomic same-session concurrency rejects one, and zero cooldown admits all controls. |
 | MC-12 | Reload, another tab and reconnection retain cooldown. Offline/uncertain presses never automatically replay; explicit retry reuses requestId. |
-| MC-13 | Both identity modes pass API/native image checks; GUID mapping remains stable across rejoin/restart. |
+| MC-13 | Both identity modes pass API/native image checks; GUID mapping remains stable across rejoin/restart. A dedicated restart/mode-change regression keeps mapped aliases available and preserves separate name/GUID statistics without merging them. |
 | MC-14 | Identity override, privilege crossover, bad CSRF/origin rejected. Real TLS/Nginx browser verifies HttpOnly/SameSite/Secure guest cookies separate from admin. Guest traffic excluded from inspector; reflected live guest secrets masked even with controller reveal enabled. |
 | MC-15 | Kick, leave, expiry and disable revoke sessions and cancel only owned unstarted actions; active movement and queued API actions survive. Statistics remain. |
 | MC-16 | Disable hides viewer QR, closes registration and revokes existing guest commands. |
@@ -106,7 +106,7 @@ Focused coverage: `npm test` (65 tests), `npm run test:mobile`, `CART_VERIFY_NGI
 | MC-18 | Two phones, authenticated API and administrator controls coexist on the same cart. |
 | MC-19 | Controller requests no viewer/Three.js/WebSocket/course endpoints; state remains below 2 KiB and contains no course/full feed or privileged credentials. Mobile JS is about 8 KiB minified before compression. |
 | MC-20 | Image runs with Docker network none, registers a guest and admits a guest command while outbound fetch fails. QR/assets are bundled locally; no external QR/font/model service. |
-| MC-21 | 65 unit/integration regressions pass; full existing browser acceptance remains a required release gate. |
+| MC-21 | 66 unit/integration regressions pass; full existing browser acceptance remains a required release gate. |
 | MC-22 | Previous published 1.1.1 → candidate upgrade preserves world/course/banner/player stats/cooldown. Replacement tests retain stable mobile identity and cooldown while expiring authentication; existing backup/offline tests retained. |
 
 Inspected actual synthetic screenshots: [shared QR](images/mobile-game-qr.png), [dark QR](images/mobile-game-dark-qr.png), [registration](images/mobile-registration.png), [ready](images/mobile-ready.png), [cooldown](images/mobile-cooldown.png), [disconnected](images/mobile-disconnected.png), [disabled](images/mobile-disabled.png), [admin participation](images/admin-mobile.png). Responsive checks also confirm the QR clears counters, activity, banner, branding and footer at desktop/tablet/narrow viewer sizes.

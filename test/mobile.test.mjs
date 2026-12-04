@@ -547,3 +547,43 @@ test("restart expires authentication but retains stable GUID, statistics, cooldo
   assert.equal(second.game.world.runId, run);
   assert.equal(second.game.playerList()[0].acceptedCount, 1);
 });
+
+test("identity mode changes retain registered aliases without merging player namespaces", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cart-mobile-modes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const originalMode of [false, true]) {
+    const file = join(dir, String(originalMode) + ".sqlite");
+    const config = {
+      ...readConfig(secrets),
+      mobileEnabled: true,
+      useUserGuid: originalMode,
+    };
+    const store = new Store(file);
+    const first = await createApp(config, { store, loop: false });
+    await first.ready();
+    const g = await guest(first, "Mode player");
+    assert.equal(g.r.statusCode, 200);
+    assert.equal((await press(first, g)).statusCode, 202);
+    const original = first.game.playerList()[0],
+      guid = store.mobileIdentities(first.game.world.runId)[0].guid;
+    await first.close();
+    const second = await createApp(
+      { ...config, useUserGuid: !originalMode },
+      { store: new Store(file), loop: false },
+    );
+    try {
+      await second.ready();
+      const again = await guest(second, "mode player");
+      assert.equal(again.r.statusCode, 200);
+      assert.equal((await press(second, again)).statusCode, 202);
+      assert.equal(second.game.players.get(original.key).acceptedCount, 1);
+      const current = second.game.playerList()[0];
+      assert.notEqual(current.key, original.key);
+      assert.equal(current.acceptedCount, 1);
+      assert.equal(second.game.players.size, 2);
+      if (!originalMode) assert.equal(current.guid, guid);
+    } finally {
+      await second.close();
+    }
+  }
+});

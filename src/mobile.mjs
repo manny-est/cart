@@ -249,7 +249,8 @@ export function registerMobile(
           .trim()
           .normalize("NFKC")
           .toLocaleLowerCase("en-US") === name.key &&
-        (!identity || (config.useUserGuid && p.guid !== identity.guid)),
+        (!identity ||
+          ![`name:${identity.key}`, `guid:${identity.guid}`].includes(p.key)),
     );
     if (
       conflict ||
