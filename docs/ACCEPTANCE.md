@@ -141,7 +141,7 @@ Independent fresh Docker Hub pull on the deployment host also passed image accep
 After the private closed-database backup/integrity check, the verified image was deployed to the existing LAN service and restarted. The owner-authorized fresh-game reset was verified: new run, level 1, zero falls/player records, full seven-minute battery, unused rescue. Credentials/configuration/presentation/volume/hardening were retained. Actual LAN browser inspection confirms live rendering, new UI and configured joining state without test registrations or commands contaminating the fresh game. Rollout screenshots and pre-reset player data remain private; previous 1.2.0 image and data backup are retained for rollback.
 
 
-## 1.3.1 visual correction candidate
+## 1.3.1 verified visual correction release
 
 Read-only inspection confirmed that the reported 1.3.0 rescue completed and its award persisted; the model's visible flag did not prove that the roof/club rack did not obscure it. Presentation and acceptance checks now cover actual projected size and ray-tested model occlusion at the default camera, rather than the flag alone.
 
@@ -153,4 +153,10 @@ Read-only inspection confirmed that the reported 1.3.0 rescue completed and its 
 - [Short clubs and plush cover](images/short-clubs-cover.png)
 - [Growing/fading cart reaction (detail)](images/cart-reaction.png)
 
-The isolated native image passes upgrade from 1.3.0, normal API/mobile identity/cooldowns, actual goose finish/award, offline operation, restart persistence and backup/restore. Publication/fresh-pull and preservation of the existing live earned award will be recorded after deployment. This patch has no live-game reset authorization; preserve the existing run, statistics, award and user-edited environment.
+The isolated native image passes upgrade from 1.3.0, normal API/mobile identity/cooldowns, actual goose finish/award, offline operation, restart persistence and backup/restore. Publication/fresh-pull and preservation of the live earned award are recorded below. This patch has no live-game reset authorization; preserve the existing run, statistics, award and user-edited environment.
+
+Released application source `77072d3ae4801e7de358e90930a83dcb38f8db62668ceef663f456a0fc697a2a`, tag v1.3.1. [Source CI](https://github.com/manny-est/cart/actions/runs/47383789009) and [publication](https://github.com/manny-est/cart/actions/runs/47385182117) passed every gate without retries for native linux/amd64 and linux/arm64. Published-image full browser/Compose checks pass; latest was promoted after verification. The GitHub release and installation assets are available, and Docker Hub documentation was synchronized/read back. Index for 1.3.1/latest: `sha256:a91fcfec4835d3cbf4b046945b0d0561e91146a4aa8efdeae7c569e424ea3b0e`.
+
+Independent fresh Docker Hub pull passed upgrade from 1.3.0, real twenty-honk goose finish, admin/reactions, mobile cooldown/identity, persistence, backup/restore and offline operation. Whole-image/frontend scan compared actual deployment credentials across 7,765 files with no matches and no values logged. Published-image vulnerability scan reports zero fixable HIGH/CRITICAL findings.
+
+The existing LAN service was backed up while stopped, verified for SQLite integrity and upgraded/recreated with the published image. Current run/level/course, falls/completions, existing player records, permanent award, presentation settings and runtime participation choice were preserved; the current owner-edited environment was applied without modifying its file. Read-only actual browser inspection confirms the existing earned plush head is visibly unobscured, the badge appears and the shortened clubs clear the roof. There was no new-game reset, guest registration or gameplay test command on the live service. Private pre/post snapshots/rollout screenshots remain outside Git; previous 1.3.0 image/data/config backup retained for rollback.
