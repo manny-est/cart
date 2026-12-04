@@ -25,6 +25,18 @@ export function corners(b) {
   }));
 }
 export function contains(b, p, margin = 0) {
+  if (b.shape === "circle") {
+    // Match the renderer's regular polygon exactly, including its flat edges.
+    const step = (2 * Math.PI) / b.segments,
+      x = p.x - b.x,
+      z = p.z - b.z,
+      angle = Math.atan2(z, x),
+      delta = angle - (Math.floor(angle / step) + 0.5) * step;
+    return (
+      Math.hypot(x, z) * Math.cos(delta) <=
+      b.radius * Math.cos(step / 2) + margin
+    );
+  }
   const c = Math.cos(b.heading || 0),
     s = Math.sin(b.heading || 0),
     x = p.x - b.x,
@@ -60,6 +72,32 @@ export const footprintSupported = (course, p) =>
   corners({ ...p, ...CART }).every((c) => supported(course, c));
 export const blocked = (course, p) =>
   course.obstacles.some((o) => intersects({ ...p, ...CART }, o));
+
+// Additive repair for saved layouts as well as new courses: retain the route,
+// obstacles and identity, and replace only the short sections at the spawn pad.
+export function installCircularStart(course) {
+  if (course.startPadVersion === 1) return false;
+  const spawn = course.spawn;
+  const entrance = course.platforms.filter(
+    (p) => !p.shape && p.x <= spawn.x + 6,
+  );
+  const first = entrance[0] ?? course.platforms[0];
+  const radius = Math.max(
+    CART.length * 2,
+    ...entrance.flatMap((p) => corners(p)).map((p) =>
+      Math.hypot(p.x - spawn.x, p.z - spawn.z),
+    ),
+    ...corners(first).map((p) =>
+      Math.hypot(Math.min(6, p.x - spawn.x), p.z - spawn.z),
+    ),
+  ) + 1;
+  course.platforms = [
+    { shape: "circle", x: spawn.x, z: spawn.z, radius, segments: 64 },
+    ...course.platforms.filter((p) => !entrance.includes(p)),
+  ];
+  course.startPadVersion = 1;
+  return true;
+}
 export function generateCourse(seed, level) {
   const rng = random(`${seed}:v2:${level}`),
     type = (level - 1) % 3;
@@ -210,6 +248,7 @@ export function generateCourse(seed, level) {
     }));
     course.finish.z = 0;
   }
+  installCircularStart(course);
   return course;
 }
 // Validate the actual cart footprint along a straight drive toward the finish.

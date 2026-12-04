@@ -5,6 +5,7 @@ import {
   blocked,
   crossedFinish,
   CART,
+  installCircularStart,
 } from "./course.mjs";
 export const BATTERY = Object.freeze({
   capacityMs: 600000,
@@ -145,6 +146,7 @@ export class Game {
     this.onEvent = onEvent;
     this.players = new Map(store.players().map((p) => [p.key, p]));
     this.world = store.load() ?? this.fresh("department");
+    installCircularStart(this.world.course);
     this.world.battery ??= freshBattery();
     this.lastBatterySave = this.now();
     this.queue = [];

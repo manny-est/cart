@@ -166,6 +166,7 @@ try {
     .getByRole("button", { name: "Restart level", exact: true })
     .click();
   await delay(300);
+  await settled((await command("reverse", { distance: 20 })).id);
   const fall = await command("reverse", { distance: 20 });
   await a.waitForFunction(() => window.cartView().state.phase === "FALLING");
   await a.screenshot({ path: output + "/fall.png" });

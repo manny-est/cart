@@ -1,6 +1,6 @@
 # HTTPS reverse proxies and Docker Swarm
 
-Version 1.1.0 includes the canonical-origin fix and is published as a ready-to-run image; no source build is needed. Upgrade the service image to `mannyest/cart:1.1.0`. Older 1.0.x images do not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
+Version 1.1.0 includes the canonical-origin fix and is published as a ready-to-run image; no source build is needed. Upgrade the service image to `mannyest/cart:1.1.1`. Older 1.0.x images do not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
 
 ## Nginx Proxy Manager: recommended setup
 
@@ -9,7 +9,7 @@ Use one canonical browser origin, for example `https://cart.example.test`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:1.1.0
+    image: mannyest/cart:1.1.1
     environment:
       PUBLIC_ORIGIN: "https://cart.example.test"
       TRUSTED_PROXY_CIDRS: ""

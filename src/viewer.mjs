@@ -165,6 +165,19 @@ function makeCourse() {
   scene.add(courseGroup);
   const c = state.course;
   for (const p of c.platforms) {
+    if (p.shape === "circle") {
+      // A slightly raised cap avoids coplanar flicker over the joining deck.
+      // Cylinder vertices match contains()'s regular-polygon support boundary.
+      mesh(
+        new THREE.CylinderGeometry(p.radius, p.radius, 2.72, p.segments),
+        [materials.side, materials.grass, materials.side],
+        courseGroup,
+        p.x,
+        -1.24,
+        p.z,
+      );
+      continue;
+    }
     const g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = -p.heading;
@@ -577,4 +590,10 @@ window.cartView = () => ({
   wheelSteering: wheelPivots.map((w) => w.rotation.y),
   headlightIntensity: headlights.map((l) => l.intensity),
   renderer: !!renderer,
+  startPadRadius:
+    courseGroup?.children.find(
+      (o) =>
+        o.geometry?.type === "CylinderGeometry" &&
+        o.geometry.parameters.radialSegments === 64,
+    )?.geometry.parameters.radiusTop ?? null,
 });

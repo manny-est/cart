@@ -54,6 +54,16 @@ try {
     );
   }
   assert.equal(await viewer.locator("#battery-time").textContent(), "10:00");
+  const start = await viewer.evaluate(() => {
+    const view = window.cartView();
+    return {
+      radius: view.startPadRadius,
+      pad: view.state.course.platforms.find((p) => p.shape === "circle"),
+    };
+  });
+  assert.ok(start.radius > 0, "the circular start is actually rendered");
+  assert.equal(start.radius, start.pad.radius);
+  await viewer.screenshot({ path: join(output, "circular-start.png") });
   const move = await fetch(base + "/api/v1/commands", {
     method: "POST",
     headers: {

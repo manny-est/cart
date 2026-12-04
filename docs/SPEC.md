@@ -492,3 +492,8 @@ Each level starts fully charged. The first actual non-blocked movement starts a 
 After level 5, validate that no fully supported collision-free straight drive connects spawn to the finish. Prioritize a lane-blocking obstacle while preserving the 1.5-scaled cart route and inter-obstacle gaps; mirror the course/route together to avoid cancellation into a straight protected path. Validate with the same cart footprint/collision rules used by gameplay. This applies to newly generated courses; upgrading does not overwrite existing saved geometry.
 
 Platform sections must overlap according to bend angle and deck width so the start and later bends have no unintended slits. Rendering and collision support use the same repaired sections; saved layouts remain preserved on upgrade.
+
+
+### Approved start-pad correction
+
+Use a complete circular start platform to close the visible slit at the course entrance. Render and collision-check the same regular 64-sided polygon. Repair existing saved entrances on startup as well as new courses; preserve run/level identity, level, falls, route, obstacles, finish, battery and player records. This targeted repair supersedes the earlier preservation of the defective saved entrance. Existing normal safe restart behavior still applies.

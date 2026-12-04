@@ -7,6 +7,8 @@ import { Game, validate } from "../src/game.mjs";
 import { Store } from "../src/store.mjs";
 import {
   CART,
+  contains,
+  installCircularStart,
   generateCourse,
   hasStraightDrive,
   footprintSupported,
@@ -694,6 +696,7 @@ test("platform joins cover the full usable cross-section without an unintended s
       for (let i = 1; i < c.platforms.length; i++) {
         const a = c.platforms[i - 1],
           b = c.platforms[i];
+        if (a.shape === "circle" || b.shape === "circle") continue;
         const delta = b.heading - a.heading;
         let joint;
         if (Math.abs(Math.sin(delta)) < 1e-8)
@@ -723,4 +726,55 @@ test("platform joins cover the full usable cross-section without an unintended s
           }
       }
     }
+});
+
+test("circular start pad repairs saved entrance gaps with matching polygon support and no progress reset", () => {
+  const store = new Store(":memory:"),
+    initial = new Game(store, config());
+  const legacy = structuredClone(initial.world);
+  delete legacy.course.startPadVersion;
+  legacy.course.platforms = [
+    { x: -6, z: 0, length: 12, width: 40, heading: 0 },
+    { x: 6, z: 2, length: 12, width: 40, heading: 0.4 },
+    ...legacy.course.platforms.filter((p) => !p.shape && p.x > 10),
+  ];
+  const slit = { x: 0.5, z: -19 };
+  assert.equal(supported(legacy.course, slit), false);
+  legacy.level = 7;
+  legacy.falls = 3;
+  legacy.battery = { started: true, remainingMs: 123456 };
+  store.save(legacy, { key: "name:driver", name: "Driver", acceptedCount: 8 });
+  const restored = new Game(store, config());
+  const pad = restored.world.course.platforms[0];
+  assert.equal(pad.shape, "circle");
+  assert.equal(supported(restored.world.course, slit), true);
+  assert.equal(restored.world.runId, legacy.runId);
+  assert.equal(restored.world.levelInstanceId, legacy.levelInstanceId);
+  assert.equal(restored.world.level, 7);
+  assert.equal(restored.world.falls, 3);
+  assert.deepEqual(restored.world.battery, legacy.battery);
+  assert.deepEqual(restored.world.course.obstacles, legacy.course.obstacles);
+  assert.deepEqual(restored.world.course.route, legacy.course.route);
+  assert.deepEqual(restored.world.course.finish, legacy.course.finish);
+  assert.equal(restored.players.get("name:driver").acceptedCount, 8);
+  // Check vertices and edge midpoints of the exact 64-sided rendered polygon.
+  const step = 2 * Math.PI / pad.segments;
+  for (let i = 0; i < pad.segments; i++) {
+    for (const fraction of [0, 0.5]) {
+      const angle = (i + fraction) * step;
+      const radius = fraction ? pad.radius * Math.cos(step / 2) : pad.radius;
+      const point = (scale) => ({
+        x: pad.x + radius * scale * Math.cos(angle),
+        z: pad.z + radius * scale * Math.sin(angle),
+      });
+      assert.equal(contains(pad, point(0.99999)), true);
+      assert.equal(contains(pad, point(1.00001)), false);
+    }
+  }
+  const repaired = structuredClone(restored.world.course);
+  assert.equal(installCircularStart(restored.world.course), false);
+  assert.deepEqual(restored.world.course, repaired);
+  const restarted = new Game(store, config());
+  assert.deepEqual(restarted.world.course, repaired);
+  store.close();
 });

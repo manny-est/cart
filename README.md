@@ -27,8 +27,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.1.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.1.0/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.1.1/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.1.1/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -44,7 +44,7 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.1.0}"
+    image: "${CART_IMAGE:-mannyest/cart:1.1.1}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -83,7 +83,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.1.0
+  mannyest/cart:1.1.1
 ```
 
 ## Environment configuration
@@ -109,7 +109,7 @@ CART_PORT=3000
 | `LOGO_FILE` | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled. |
 | `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.1.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `CART_IMAGE` | `mannyest/cart:1.1.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
@@ -169,7 +169,7 @@ Choose a command and use **Copy command** for the exact current URL/token/GUID s
 
 ![Actual admin API pane with redacted synthetic test traffic](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-api.png)
 
-New courses use seeded template generator v2: obstacles vary across the platform, including the center, with a smooth protected route reserving a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units between obstacle edges. Existing saved geometry stays intact on upgrade; the new generator applies as levels advance or a new game is intentionally started. Dark-level completion text has an opaque high-contrast card, and headlights reset off on each level advance.
+New courses use seeded template generator v2: obstacles vary across the platform, including the center, with a smooth protected route reserving a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units between obstacle edges. Version 1.1.1 adds a circular start pad with matching collision support. Existing saved courses automatically receive this entrance repair without resetting progress, obstacles or player data. The remainder of saved geometry stays intact; generator changes apply as levels advance or a new game is intentionally started. Dark-level completion text has an opaque high-contrast card, and headlights reset off on each level advance.
 
 ## Battery and course challenge
 
@@ -302,8 +302,8 @@ Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
 ```bash
-git tag -a v1.1.1 -m "Cart 1.1.1"
-git push origin v1.1.1
+git tag -a v1.1.2 -m "Cart 1.1.2"
+git push origin v1.1.2
 ```
 
 Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.

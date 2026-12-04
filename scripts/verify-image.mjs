@@ -205,6 +205,8 @@ try {
   assert.equal((await state()).battery.started, true);
   await action("restart");
   assert.equal((await state()).battery.started, true);
+  const back = await command("reverse", undefined, { distance: 20 });
+  await settle(back.data.id);
   const fall = await command("reverse", undefined, { distance: 20 });
   assert.equal(fall.status, 202);
   await until(async () => {
