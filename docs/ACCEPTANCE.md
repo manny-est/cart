@@ -139,3 +139,18 @@ Publication completed at source `23f299c2bf6eee2d609382e81e4d8f5957ff7c7e552d189
 Independent fresh Docker Hub pull on the deployment host also passed image acceptance, actual twenty-honk rescue and no-fall finish, persistent award after reset, admin exemption/reactions, previous-version upgrade, restart, backup/restore and offline gameplay. Image/frontend scans of 7,764 files found no actual deployment credential comparisons; no values were printed. Published-image Trivy found zero fixable HIGH/CRITICAL vulnerabilities. 1.3.0/latest index: `sha256:730ba08fe4e40facf3580237600a039d15f15990b4f216962e9ae6ab00fa643a`.
 
 After the private closed-database backup/integrity check, the verified image was deployed to the existing LAN service and restarted. The owner-authorized fresh-game reset was verified: new run, level 1, zero falls/player records, full seven-minute battery, unused rescue. Credentials/configuration/presentation/volume/hardening were retained. Actual LAN browser inspection confirms live rendering, new UI and configured joining state without test registrations or commands contaminating the fresh game. Rollout screenshots and pre-reset player data remain private; previous 1.2.0 image and data backup are retained for rollback.
+
+
+## 1.3.1 visual correction candidate
+
+Read-only inspection confirmed that the reported 1.3.0 rescue completed and its award persisted; the model's visible flag did not prove that the roof/club rack did not obscure it. Presentation and acceptance checks now cover actual projected size and ray-tested model occlusion at the default camera, rather than the flag alone.
+
+75 tests pass. Strengthened browser acceptance verifies the larger goose's visible approach, boarding, driving and earned head cover; saved award on viewer reload/new game; day/night visibility; physical roof clearance of all eight shortened clubs and the rear-facing cover during sway; and actual reaction proximity to the rendered cart, upward motion, growth, fading and expiration. The browser clock is held at representative approach/boarding instants for reliable screenshot inspection; normal timed progression/actual twenty-honk finish are independently exercised by game/native-image tests. Reduced-motion particle behavior, authoritative spawn position and level expiry remain server/client tested. No physical device testing is claimed.
+
+- [Approach](images/goose-approaches.png)
+- [Boarding](images/goose-boarding.png)
+- [Night visibility](images/goose-night.png)
+- [Short clubs and plush cover](images/short-clubs-cover.png)
+- [Growing/fading cart reaction (detail)](images/cart-reaction.png)
+
+The isolated native image passes upgrade from 1.3.0, normal API/mobile identity/cooldowns, actual goose finish/award, offline operation, restart persistence and backup/restore. Publication/fresh-pull and preservation of the existing live earned award will be recorded after deployment. This patch has no live-game reset authorization; preserve the existing run, statistics, award and user-edited environment.

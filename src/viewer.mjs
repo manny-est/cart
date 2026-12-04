@@ -1,3 +1,5 @@
+import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
+import { GOOSE_TIMING } from "./goose.mjs";
 import { renderJoinPanel } from "./join-qr.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -133,7 +135,7 @@ function makeCart() {
       );
       bag.add(club);
       clubs.push({ g: club, phase: i * 4 + j });
-      const h = 2.0 + (j % 3) * 0.3;
+      const h = 1.15 + (j % 3) * 0.15;
       mesh(
         new THREE.CylinderGeometry(0.055, 0.055, h, 6),
         materials.metal,
@@ -142,7 +144,13 @@ function makeCart() {
         h / 2,
         0,
       );
-      box(club, [0.55, 0.22, 0.27], [0.2, h, 0], materials.hub);
+      clubs.at(-1).head = box(
+        club,
+        [0.55, 0.22, 0.27],
+        [0.2, h, 0],
+        materials.hub,
+      );
+      clubs.at(-1).height = h;
     }
   }
   for (const z of [-1.25, 1.25]) {
@@ -159,32 +167,85 @@ function makeCart() {
   }
   return g;
 }
-function makeGoose(parent, scale = 1) {
+function gooseMaterials() {
+  return {
+    white: mat("#fff9e5", { emissive: "#fff9e5", emissiveIntensity: 0.24 }),
+    orange: mat("#efa12f", { emissive: "#efa12f", emissiveIntensity: 0.18 }),
+  };
+}
+function makeGoose(parent) {
   const g = new THREE.Group();
   parent.add(g);
-  g.scale.setScalar(scale);
-  const white = mat("#fff7dd", {
-      emissive: "#fff7dd",
-      emissiveIntensity: 0.07,
-    }),
-    orange = materials.obstacle;
-  const body = mesh(new THREE.SphereGeometry(0.9, 12, 8), white, g, 0, 1.2, 0);
+  g.scale.setScalar(1.3);
+  const { white, orange } = gooseMaterials();
+  const body = mesh(new THREE.SphereGeometry(0.9, 16, 12), white, g, 0, 1.2, 0);
   body.scale.set(1.35, 0.8, 0.7);
-  box(g, [0.42, 1.7, 0.42], [0.7, 2, 0], white);
-  mesh(new THREE.SphereGeometry(0.44, 12, 8), white, g, 0.78, 2.9, 0);
-  box(g, [0.65, 0.22, 0.3], [1.25, 2.85, 0], orange);
-  for (const z of [-0.35, 0.35]) {
-    box(g, [0.13, 0.65, 0.13], [0, 0.4, z], orange);
-    box(g, [0.55, 0.12, 0.3], [0.15, 0.08, z], orange);
-    mesh(
-      new THREE.SphereGeometry(0.065, 6, 6),
-      materials.tire,
+  const wings = [];
+  for (const z of [-0.65, 0.65]) {
+    const wing = mesh(
+      new THREE.SphereGeometry(0.6, 12, 8),
+      white,
       g,
-      0.95,
-      3.03,
+      -0.1,
+      1.35,
       z,
     );
+    wing.scale.set(1, 0.5, 0.22);
+    wings.push(wing);
   }
+  const neck = new THREE.Group();
+  neck.position.set(0.7, 1.6, 0);
+  g.add(neck);
+  box(neck, [0.42, 1.5, 0.42], [0, 0.4, 0], white);
+  const head = mesh(
+    new THREE.SphereGeometry(0.5, 16, 12),
+    white,
+    neck,
+    0.1,
+    1.3,
+    0,
+  );
+  const beak = box(neck, [0.8, 0.27, 0.38], [0.7, 1.25, 0], orange);
+  for (const z of [-0.4, 0.4])
+    mesh(
+      new THREE.SphereGeometry(0.075, 8, 8),
+      materials.tire,
+      neck,
+      0.27,
+      1.44,
+      z,
+    );
+  const feet = [];
+  for (const z of [-0.35, 0.35]) {
+    const foot = new THREE.Group();
+    foot.position.set(0, 0, z);
+    g.add(foot);
+    box(foot, [0.13, 0.65, 0.13], [0, 0.4, 0], orange);
+    box(foot, [0.6, 0.12, 0.34], [0.18, 0.08, 0], orange);
+    feet.push(foot);
+  }
+  g.userData = { neck, feet, wings, visibilityTargets: [body, head, beak] };
+  return g;
+}
+function makeGooseCover(parent) {
+  // A plush head on the short, near-side rear club, entirely behind the roof.
+  const g = new THREE.Group();
+  parent.add(g);
+  const { white, orange } = gooseMaterials();
+  const sleeve = box(g, [0.32, 1, 0.4], [0.45, 0.25, 0], white);
+  sleeve.rotation.z = 0.8;
+  const head = mesh(new THREE.SphereGeometry(0.6, 16, 12), white, g, 0, 0.8, 0);
+  const beak = box(g, [0.8, 0.28, 0.42], [-0.7, 0.7, 0], orange);
+  for (const z of [-0.48, 0.48])
+    mesh(
+      new THREE.SphereGeometry(0.09, 8, 8),
+      materials.tire,
+      g,
+      -0.16,
+      0.98,
+      z,
+    );
+  g.userData.visibilityTargets = [head, beak];
   return g;
 }
 function makeCourse() {
@@ -330,8 +391,8 @@ function setup() {
   cart = makeCart();
   gooseModel = makeGoose(scene);
   gooseModel.visible = false;
-  gooseCover = makeGoose(clubs[0].g, 0.34);
-  gooseCover.position.set(0, 2.05, 0);
+  gooseCover = makeGooseCover(clubs[6].g);
+  gooseCover.position.set(-0.9, clubs[6].height - 0.1, 0);
   gooseCover.visible = false;
   addEventListener("resize", () => {
     renderer.setSize(innerWidth, innerHeight);
@@ -433,6 +494,7 @@ function receive(next) {
     writeText($("battery-hint"), batteryHint);
   }
   writeText($("phase"), state.phase);
+  $("goose-achievement").hidden = !state.gooseAchievement;
   if (renderer && courseId !== state.levelInstanceId) {
     courseId = state.levelInstanceId;
     makeCourse();
@@ -457,8 +519,12 @@ function receive(next) {
       : "";
   writeText($("announcement"), messages[state.phase] ?? gooseMessage);
   const reactions = (state.mobile?.reactions ?? [])
-    .filter((r) => state.serverTime - r.at < 4000)
-    .slice(-5);
+    .filter(
+      (r) =>
+        state.serverTime - r.at < REACTION_LIFETIME_MS &&
+        (!r.levelInstanceId || r.levelInstanceId === state.levelInstanceId),
+    )
+    .slice(-12);
   const holder = $("reactions");
   for (const old of [...holder.children])
     if (!reactions.some((r) => r.id === old.dataset.id)) old.remove();
@@ -468,6 +534,7 @@ function receive(next) {
         name = document.createElement("small");
       bubble.className = "reaction-bubble";
       bubble.dataset.id = r.id;
+      bubble.reaction = r;
       bubble.append(document.createTextNode(r.emoji));
       name.textContent = r.name;
       bubble.append(name);
@@ -580,6 +647,31 @@ function updateFeed() {
   }
   $("feed-empty").hidden = feedNodes.size > 0;
 }
+function updateReactions() {
+  if (!camera || !renderer) return;
+  camera.updateMatrixWorld();
+  for (const node of [...$("reactions").children]) {
+    const r = node.reaction,
+      motion = reactionAnimation(
+        r.id,
+        Date.now() + serverOffset - r.at,
+        reduced,
+      );
+    if (motion.expired) {
+      node.remove();
+      continue;
+    }
+    const position = r.position ?? { x: display.x, y: 6.5, z: display.z };
+    const point = new THREE.Vector3(position.x, position.y, position.z).project(
+      camera,
+    );
+    node.hidden = point.z < -1 || point.z > 1;
+    node.style.left = `${(point.x * 0.5 + 0.5) * innerWidth + motion.offsetX}px`;
+    node.style.top = `${(-point.y * 0.5 + 0.5) * innerHeight - motion.rise}px`;
+    node.style.opacity = String(motion.opacity);
+    node.style.transform = `translate(-50%, -100%) scale(${motion.scale})`;
+  }
+}
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now(),
@@ -669,23 +761,42 @@ function animate() {
         0,
         (Date.now() + serverOffset - state.goose.since) / 1000,
       );
-      const distance =
-        stage === "walking" ? Math.max(0, 1 - elapsed / 2.5) * 10 : 0;
-      const climb =
+      const walking = stage === "walking";
+      const approach = walking
+        ? Math.max(0, 1 - elapsed / (GOOSE_TIMING.walkMs / 1000))
+        : 0;
+      const board =
         stage === "boarding"
-          ? Math.min(1, elapsed / 1.2)
+          ? Math.min(1, elapsed / (GOOSE_TIMING.boardMs / 1000))
           : stage === "driving"
             ? 1
             : 0;
+      const smooth = board * board * (3 - 2 * board);
       const local = new THREE.Vector3(
-        -0.3 + distance,
-        climb * 3.5 + (reduced ? 0 : Math.sin(elapsed * 14) * 0.08),
-        1.3 + distance * 0.3,
+        -0.2 - approach * 8,
+        smooth * 2.2 +
+          (reduced ? 0 : Math.sin(elapsed * 13) * 0.09 * (1 - smooth)),
+        3.2 + approach * 5 - smooth * 1.8,
       ).applyAxisAngle(new THREE.Vector3(0, 1, 0), -display.heading);
       gooseModel.position.copy(cart.position).add(local);
       gooseModel.rotation.y =
-        -display.heading + (stage === "walking" ? Math.PI : 0);
+        -display.heading + (1 - smooth) * Math.atan2(5, 8);
+      gooseModel.userData.neck.rotation.x = smooth * 0.9;
+      gooseModel.userData.feet.forEach((foot, i) => {
+        foot.rotation.z = reduced
+          ? 0
+          : Math.sin(elapsed * 13 + i * Math.PI) * 0.45 * (1 - smooth);
+      });
+      gooseModel.userData.wings.forEach((wing, i) => {
+        wing.rotation.x = reduced
+          ? 0
+          : (i ? 1 : -1) *
+            Math.sin(elapsed * 16) *
+            0.45 *
+            (stage === "boarding" ? 1 : 0.1);
+      });
     }
+    clubs[6].head.visible = !state.gooseAchievement;
     // Follow gently without affecting the local viewing angle.
     const target = new THREE.Vector3(display.x + 18, 0, display.z),
       delta = target
@@ -697,6 +808,7 @@ function animate() {
     controls.update();
   }
   renderer.render(scene, camera);
+  updateReactions();
 }
 try {
   setup();
@@ -707,8 +819,103 @@ connect();
 setInterval(() => {
   if (!renderer) updateFeed();
 }, 200);
+function visualVisibility(object) {
+  if (!object?.visible || !camera || !renderer) return null;
+  object.updateWorldMatrix(true, true);
+  camera.updateWorldMatrix(true, false);
+  const bounds = new THREE.Box3().setFromObject(object),
+    points = [];
+  for (const x of [bounds.min.x, bounds.max.x])
+    for (const y of [bounds.min.y, bounds.max.y])
+      for (const z of [bounds.min.z, bounds.max.z])
+        points.push(new THREE.Vector3(x, y, z).project(camera));
+  const ray = new THREE.Raycaster();
+  let visibleSamples = 0,
+    onScreenSamples = 0;
+  for (const target of object.userData.visibilityTargets ?? []) {
+    const point = target.getWorldPosition(new THREE.Vector3()).project(camera);
+    if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1)
+      continue;
+    onScreenSamples++;
+    ray.setFromCamera(new THREE.Vector2(point.x, point.y), camera);
+    const hit = ray.intersectObjects(scene.children, true).find((h) => {
+      let p = h.object;
+      while (p) {
+        if (!p.visible) return false;
+        p = p.parent;
+      }
+      return true;
+    });
+    let p = hit?.object;
+    while (p && p !== object) p = p.parent;
+    if (p === object) visibleSamples++;
+  }
+  return {
+    visibleSamples,
+    onScreenSamples,
+    widthPx:
+      ((Math.max(...points.map((p) => p.x)) -
+        Math.min(...points.map((p) => p.x))) *
+        innerWidth) /
+      2,
+    heightPx:
+      ((Math.max(...points.map((p) => p.y)) -
+        Math.min(...points.map((p) => p.y))) *
+        innerHeight) /
+      2,
+  };
+}
+function clubRoofClearance() {
+  if (!cart) return null;
+  cart.updateWorldMatrix(true, true);
+  // Transform each real shaft/head bounding box into cart coordinates, including sway.
+  const inverse = cart.matrixWorld.clone().invert();
+  let top = -Infinity;
+  for (const c of clubs)
+    for (const node of c.g.children) {
+      if (node === gooseCover) continue;
+      if (!node.geometry) continue;
+      node.geometry.computeBoundingBox();
+      const box = node.geometry.boundingBox;
+      const matrix = new THREE.Matrix4().multiplyMatrices(
+        inverse,
+        node.matrixWorld,
+      );
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z])
+            top = Math.max(
+              top,
+              new THREE.Vector3(x, y, z).applyMatrix4(matrix).y,
+            );
+    }
+  const roofBox = new THREE.Box3(
+    new THREE.Vector3(-3.3, 5.825, -2.4),
+    new THREE.Vector3(3.3, 6.175, 2.4),
+  );
+  let coverIntersectsRoof = false;
+  if (gooseCover?.visible)
+    gooseCover.traverse((node) => {
+      if (!node.geometry) return;
+      node.geometry.computeBoundingBox();
+      const local = node.geometry.boundingBox,
+        box = new THREE.Box3();
+      const m = new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld);
+      for (const x of [local.min.x, local.max.x])
+        for (const y of [local.min.y, local.max.y])
+          for (const z of [local.min.z, local.max.z])
+            box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(m));
+      if (box.intersectsBox(roofBox)) coverIntersectsRoof = true;
+    });
+  return {
+    highestClub: top,
+    roofUnderside: 5.825,
+    clearance: 5.825 - top,
+    coverIntersectsRoof,
+  };
+}
 // Read-only diagnostic snapshot used by the small browser acceptance walkthrough.
-window.cartView = () => ({
+window.cartView = (options = {}) => ({
   connected,
   logoLoaded: !!roofLogo?.material.map,
   logoVisible: !!roofLogo?.visible && !!roofLogo?.material.map,
@@ -719,6 +926,18 @@ window.cartView = () => ({
   bagPositions: bags.map((b) => b.position.toArray()),
   gooseVisible: !!gooseModel?.visible,
   gooseCoverVisible: !!gooseCover?.visible,
+  gooseVisibility: options.visuals ? visualVisibility(gooseModel) : null,
+  gooseCoverVisibility: options.visuals ? visualVisibility(gooseCover) : null,
+  clubRoof: options.visuals ? clubRoofClearance() : null,
+  cartScreen: camera
+    ? (() => {
+        const p = new THREE.Vector3(display.x, 6.5, display.z).project(camera);
+        return {
+          x: (p.x * 0.5 + 0.5) * innerWidth,
+          y: (-p.y * 0.5 + 0.5) * innerHeight,
+        };
+      })()
+    : null,
   rechargeTilt: cart?.rotation.z,
   clubCount: clubs.length,
   clubSway: clubs.map((c) => c.g.rotation.z),

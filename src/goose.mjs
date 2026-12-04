@@ -1,3 +1,4 @@
+export const GOOSE_TIMING = Object.freeze({ walkMs: 4500, boardMs: 2000 });
 import { CART, blocked, footprintSupported, crossedFinish } from "./course.mjs";
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Bounded hybrid A*: the same bicycle arcs, footprint and solid obstacles as play.

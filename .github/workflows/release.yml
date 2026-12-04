@@ -130,7 +130,7 @@ jobs:
       - name: Verify native candidate and record exact config
         id: verified
         env:
-          CART_UPGRADE_FROM: mannyest/cart:1.2.0
+          CART_UPGRADE_FROM: mannyest/cart:1.3.0
         run: |
           node scripts/verify-image.mjs cart:release-candidate
           echo "config=$(docker image inspect cart:release-candidate --format '{{.Id}}')" >> "$GITHUB_OUTPUT"

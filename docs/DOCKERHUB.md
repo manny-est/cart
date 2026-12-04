@@ -4,9 +4,9 @@ One cart. Everyone drives. A lightweight shared-screen department game with **op
 
 ![Actual game with QR joining](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/mobile-game-qr.png)
 
-One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.3.0**; also available as **latest** for linux/amd64 and linux/arm64.
+One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.3.1**; also available as **latest** for linux/amd64 and linux/arm64.
 
-Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.3.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
+Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.3.1), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
 
 ## Install without a source build
 
@@ -15,7 +15,7 @@ Create a directory with this `compose.yaml`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:1.3.0
+    image: mannyest/cart:1.3.1
     ports:
       - "3000:3000"
     environment:
@@ -58,7 +58,7 @@ docker compose up -d --wait
 
 Open `http://YOUR_HOST:3000`, administration at `/admin`, and phone joining at `/join`. Change the left port to publish another host port, such as `8085:3000`; the right port stays 3000. The published volume preserves your game when containers are replaced. Do not run multiple application instances against the same world volume.
 
-You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.3.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.3.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
+You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.3.1/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.3.1/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
 
 For `docker run`, use a plain unquoted environment file with generated hex/URL-safe values:
 
@@ -66,7 +66,7 @@ For `docker run`, use a plain unquoted environment file with generated hex/URL-s
 docker run -d --name golf-cart -p 3000:3000 --env-file .env \
   -v cart-data:/data --init --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
-  --restart unless-stopped mannyest/cart:1.3.0
+  --restart unless-stopped mannyest/cart:1.3.1
 ```
 
 ## Invite phones
@@ -146,3 +146,7 @@ Original code/procedural assets are MIT licensed. [License](https://github.com/m
 ## New in 1.3
 
 Dark night HUD/cards, mobile reactions (👍 🤬 😂 🪿), authenticated Test drive cooldown exemption, loose falling bags and battery depletion shudder/flicker. Battery falls gradually from seven minutes on level 1 to five on level 10, with headlights taking 25% more power (5:36 to 4:00). Twenty executed, unsuppressed honks in one level summon a once-per-run goose rescue. It walks aboard and collision-checks its forward/reverse drive to the finish. A successful rescue permanently unlocks a goose club-head cover. New game restores rescue availability; the cosmetic survives resets. Normal controls and admission rules remain available outside rescue; stop/pause can interrupt it.
+
+### 1.3.1 visibility corrections
+
+The larger goose now approaches on the visible side for 4.5 seconds and boards for two seconds, keeping its head visible while driving. Existing earned cosmetics are shown as a distinct plush head cover behind the roof and an earned badge. All clubs are shorter and clear the roof while swaying. Mobile reactions now rise from the cart's world position, grow slightly and fade over four seconds; reduced-motion mode uses a stationary fade. Progress and earned awards are preserved on upgrade. Refresh old viewer tabs after replacing the container.

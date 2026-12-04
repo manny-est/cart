@@ -939,47 +939,68 @@ summary {
 }
 #reactions {
   position: fixed;
-  bottom: 8rem;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 0.6rem;
+  inset: 0;
   pointer-events: none;
   z-index: 3;
+  overflow: hidden;
 }
 .reaction-bubble {
-  background: #f8faf4;
+  position: absolute;
+  opacity: 0;
+  background: #f8faf4eb;
   color: #14392d;
-  padding: 0.5rem 0.8rem;
-  border-radius: 2rem;
-  font-size: 1.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.8rem;
+  font-size: 2.2rem;
+  line-height: 1.1;
+  text-align: center;
   box-shadow: 0 4px 20px #0002;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
 }
 .reaction-bubble small {
-  font-size: 0.75rem;
   display: block;
-  max-width: 10rem;
-  overflow-wrap: anywhere;
+  max-width: 9rem;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dark .reaction-bubble {
-  background: #223b35;
+  background: #223b35eb;
   color: #e0ebd6;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .reaction-bubble {
-    animation: reaction-rise 4s ease-out forwards;
-  }
-  @keyframes reaction-rise {
-    from {
-      transform: translateY(10px);
-    }
-    to {
-      transform: translateY(-35px);
-      opacity: 0;
-    }
-  }
 }
 
 .dark .join-warning {
   color: #f2ad86;
+}
+
+.goose-achievement {
+  display: inline-flex;
+  gap: 0.15rem;
+  align-items: center;
+  margin-left: 0.3rem;
+  padding: 0.08rem 0.25rem;
+  border: 1px solid #7b8e66;
+  border-radius: 0.3rem;
+  font-size: 0.65rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.goose-achievement[hidden] {
+  display: none;
+}
+.dark .goose-achievement {
+  border-color: #91a77d;
+  color: #e0ebd6;
+}
+@media (max-width: 700px) {
+  .goose-label-full {
+    display: none;
+  }
+  .goose-achievement {
+    font-size: 0.6rem;
+    margin-left: 0.2rem;
+  }
 }

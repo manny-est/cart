@@ -28,8 +28,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.3.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.3.0/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.3.1/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.3.1/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -45,7 +45,7 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.3.0}"
+    image: "${CART_IMAGE:-mannyest/cart:1.3.1}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -87,7 +87,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.3.0
+  mannyest/cart:1.3.1
 ```
 
 ## Join and drive from a phone
@@ -138,7 +138,7 @@ CART_PORT=3000
 | `LOGO_FILE` | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled. |
 | `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.3.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `CART_IMAGE` | `mannyest/cart:1.3.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
@@ -213,17 +213,20 @@ From level 6 onward, generated courses are checked to prevent a supported, colli
 
 ## Playtest extras
 
-Night levels use dark HUD, activity, message and transition cards with light text. During a fall the bags tumble free cosmetically, then return to the rack with their clubs on respawn.
+Night levels use dark HUD, activity, message and transition cards with light text. Clubs are short enough to clear the roof even while swaying; the earned cover sits behind the roof edge. During a fall the bags tumble free cosmetically, then return to the rack with their clubs on respawn.
 
 In **Admin → Game → Test drive**, check **Disable cooldown for Admin test driver** for rapid testing. This setting persists and affects only authenticated manual commands. Public API and mobile players retain their configured cooldown, even if an API caller supplies the admin display name. Queue, retry, validation and phase rules still apply.
 
-Phone controllers include **👍 🤬 😂 🪿** reactions. They appear briefly with the registered name on the shared screen. A separate two-second per-session anti-spam timer keeps reactions usable during driving cooldowns; reactions do not drive, count as commands or consume a driving turn.
+Phone controllers include **👍 🤬 😂 🪿** reactions. They spawn beside the cart with the registered name, float upward, grow slightly and fade away over four seconds. Reduced-motion mode uses fading without movement/growth. A separate two-second per-session anti-spam timer keeps reactions usable during driving cooldowns; reactions do not drive, count as commands or consume a driving turn.
 
-**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. It walks up, boards and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. Only one rescue is available per playthrough; starting a new game restores it. A successful goose finish permanently unlocks a goose club-head protector, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
+**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. A larger bird walks in from beside the cart for 4.5 seconds, visibly boards for two seconds and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. Only one rescue is available per playthrough; starting a new game restores it. A successful goose finish permanently unlocks a visible plush goose-head protector on the near-side rear club and a small Goose Club badge, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
 
 ![Night UI](docs/images/playtest-dark-ui.png)
 ![Mobile reactions](docs/images/playtest-mobile-reactions.png)
+![The goose visibly approaches](docs/images/goose-approaches.png)
 ![The goose takes the wheel](docs/images/playtest-goose-driving.png)
+![Short clubs and the earned goose-head cover](docs/images/short-clubs-cover.png)
+![A reaction rising near the cart (detail)](docs/images/cart-reaction.png)
 
 ## Controller API
 

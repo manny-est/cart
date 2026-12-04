@@ -7,7 +7,7 @@ import {
   CART,
   installCircularStart,
 } from "./course.mjs";
-import { gooseRoute } from "./goose.mjs";
+import { gooseRoute, GOOSE_TIMING } from "./goose.mjs";
 export const BATTERY = Object.freeze({
   capacityMs: 420000,
   headlightRate: 1.25,
@@ -640,14 +640,17 @@ export class Game {
         }
       }
     }
-    if (goose.stage === "walking" && this.now() - goose.since >= 2500) {
+    if (
+      goose.stage === "walking" &&
+      this.now() - goose.since >= GOOSE_TIMING.walkMs
+    ) {
       goose.stage = "boarding";
       goose.since = this.now();
     }
     if (
       goose.stage === "boarding" &&
       !this.goosePlanner &&
-      this.now() - goose.since >= 1200
+      this.now() - goose.since >= GOOSE_TIMING.boardMs
     ) {
       goose.stage = "driving";
       this.gooseDistance = 0;

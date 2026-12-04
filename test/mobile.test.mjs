@@ -640,9 +640,29 @@ test("mobile reactions are allowlisted, session/CSRF bound, transient and indepe
   let publicState = (await app.inject("/api/v1/state")).json();
   assert.equal(publicState.mobile.reactions.length, 2);
   assert.equal(publicState.mobile.reactions[0].name, "Reaction tester");
+  assert.deepEqual(publicState.mobile.reactions[0].position, {
+    x: app.game.world.cart.x,
+    y: 6.5,
+    z: app.game.world.cart.z,
+  });
+  assert.equal(
+    publicState.mobile.reactions[0].levelInstanceId,
+    app.game.world.levelInstanceId,
+  );
   advance(5100);
   publicState = (await app.inject("/api/v1/state")).json();
   assert.equal(publicState.mobile.reactions.length, 0);
+  assert.equal(
+    (await post(app, "mobile/reactions", a.headers, { reaction: "👍" }))
+      .statusCode,
+    200,
+  );
+  app.game.admin("skip");
+  assert.equal(
+    (await app.inject("/api/v1/state")).json().mobile.reactions.length,
+    0,
+    "level changes discard old world particles",
+  );
   const auth = await admin(app);
   await post(app, "admin/mobile", auth, { enabled: false });
   assert.equal(

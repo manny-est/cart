@@ -426,7 +426,7 @@ openapi.paths["/api/v1/mobile/reactions"] = {
   post: {
     summary: "Send an allowlisted transient reaction to shared viewers",
     description:
-      "Independent two-second per-session reaction throttle; no driving cooldown or gameplay statistics. Names are session-bound. Reactions are transient, bounded and disappear after five seconds.",
+      "Independent two-second per-session reaction throttle; no driving cooldown or gameplay statistics. Names are session-bound. Reactions are transient, bounded and expire after four seconds. Public viewer snapshots include server-assigned cart position and level context for a growing, rising, fading world-anchored particle.",
     security: [{ guestSession: [] }],
     parameters: guestCsrf,
     requestBody: jsonBody({

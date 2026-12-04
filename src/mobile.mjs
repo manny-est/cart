@@ -1,3 +1,4 @@
+import { REACTION_LIFETIME_MS } from "./reactions.mjs";
 import {
   randomBytes,
   randomUUID,
@@ -77,7 +78,11 @@ export function registerMobile(
       enabled,
       count: sessions.size,
       capacity: limit,
-      reactions: reactions.filter((r) => game.now() - r.at < 5000),
+      reactions: reactions.filter(
+        (r) =>
+          game.now() - r.at < REACTION_LIFETIME_MS &&
+          r.levelInstanceId === game.world.levelInstanceId,
+      ),
       publicOrigin: config.publicOrigin ?? null,
     };
   }
@@ -346,6 +351,19 @@ export function registerMobile(
     const reaction = {
       name: s.identity.name,
       emoji: req.body.reaction,
+      position: {
+        x: game.world.cart.x,
+        y:
+          6.5 -
+          (game.world.phase === "FALLING"
+            ? Math.min(
+                28,
+                ((game.now() - game.world.phaseSince) / 1000) ** 2 * 12,
+              )
+            : 0),
+        z: game.world.cart.z,
+      },
+      levelInstanceId: game.world.levelInstanceId,
       at: game.now(),
       id: randomUUID(),
     };

@@ -6,17 +6,22 @@ import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { createApp } from "../src/server.mjs";
 import { Store } from "../src/store.mjs";
+import { GOOSE_TIMING } from "../src/goose.mjs";
 import { readConfig } from "../src/config.mjs";
 const password = randomBytes(24).toString("hex"),
   token = randomBytes(24).toString("hex");
-let offset = 0;
+let offset = 0,
+  heldTime = null;
 const app = await createApp(
   readConfig({
     ADMIN_PASSWORD: password,
     API_TOKEN: token,
     MOBILE_JOIN_ENABLED: "true",
   }),
-  { store: new Store(":memory:"), clock: () => Date.now() + offset },
+  {
+    store: new Store(":memory:"),
+    clock: () => heldTime ?? Date.now() + offset,
+  },
 );
 await app.listen({ host: "127.0.0.1", port: 0 });
 const base = `http://127.0.0.1:${app.server.address().port}`,
@@ -77,10 +82,43 @@ try {
       .textContent()
       .then((t) => t.includes("Party tester")),
   );
+  const reaction = view.locator(".reaction-bubble").filter({ hasText: "🤬" });
+  const first = await reaction.evaluate((n) => {
+    const r = n.getBoundingClientRect(),
+      s = getComputedStyle(n),
+      p = window.cartView().cartScreen;
+    return {
+      top: r.top,
+      width: r.width,
+      opacity: Number(s.opacity),
+      near: Math.hypot(r.left + r.width / 2 - p.x, r.bottom - p.y),
+    };
+  });
+  assert.ok(
+    first.near < 150,
+    "reaction starts near the rendered cart, not the bottom of the screen",
+  );
+  await view.waitForTimeout(800);
+  const next = await reaction.evaluate((n) => {
+    const r = n.getBoundingClientRect();
+    return {
+      top: r.top,
+      width: r.width,
+      opacity: Number(getComputedStyle(n).opacity),
+    };
+  });
+  assert.ok(next.top < first.top - 8, "reaction floats upward");
+  assert.ok(next.width > first.width, "reaction grows slightly");
+  assert.ok(next.opacity < first.opacity, "reaction fades");
+  await view.screenshot({
+    path: join(output, "cart-reaction.png"),
+    clip: { x: 330, y: 280, width: 760, height: 420 },
+  });
   await phone.screenshot({
     path: join(output, "mobile-reactions.png"),
     fullPage: true,
   });
+  await reaction.waitFor({ state: "detached", timeout: 6000 });
   await admin.getByRole("tab", { name: "Mobile", exact: true }).click();
   await admin.locator("#mobile-enabled").uncheck();
   await view.locator("#join-panel").waitFor({ state: "hidden" });
@@ -96,18 +134,37 @@ try {
   await view.screenshot({ path: join(output, "dark-ui.png") });
   app.game.admin("skip");
   await view.waitForFunction(() => window.cartView().state.level === 5);
-  await view.locator("canvas").hover();
-  await view.mouse.wheel(0, -500);
+
   // Twenty distinct, executed horn commands in one level, never bypassing gameplay admission.
   for (let i = 0; i < 20; i++) {
     offset += 5100;
     app.game.admit({ payload: { command: "honk", user: "Goose tester" } });
     app.game.step();
   }
-  await view.waitForFunction(() => window.cartView().gooseVisible);
+  heldTime = app.game.world.goose.since + 750;
+  await view.waitForFunction(() => {
+    const v = window.cartView({ visuals: true });
+    return (
+      v.state.goose.stage === "walking" &&
+      v.gooseVisibility?.visibleSamples >= 2 &&
+      v.gooseVisibility.heightPx >= 15
+    );
+  });
   await view.screenshot({ path: join(output, "goose-approaches.png") });
+  heldTime = app.game.world.goose.since + GOOSE_TIMING.walkMs + 1;
+  app.game.step();
+  heldTime += 1000;
+  app.game.step();
   await view.waitForFunction(
-    () => window.cartView().state.goose.stage === "driving",
+    () => window.cartView().state.goose.stage === "boarding",
+  );
+  await view.screenshot({ path: join(output, "goose-boarding.png") });
+  offset = heldTime - Date.now();
+  heldTime = null;
+  await view.waitForFunction(
+    () =>
+      window.cartView({ visuals: true }).state.goose.stage === "driving" &&
+      window.cartView({ visuals: true }).gooseVisibility?.visibleSamples >= 1,
     {},
     { timeout: 20000 },
   );
@@ -118,6 +175,14 @@ try {
     { timeout: 45000 },
   );
   assert.equal(app.game.world.falls, 0);
+  await view.waitForFunction(() => {
+    const v = window.cartView({ visuals: true });
+    return (
+      v.gooseCoverVisibility?.visibleSamples >= 1 &&
+      v.gooseCoverVisibility.heightPx >= 8
+    );
+  });
+  assert.equal(await view.locator("#goose-achievement").isVisible(), true);
   await view.screenshot({ path: join(output, "goose-achievement.png") });
   app.game.admin("newRun");
   await view.waitForFunction(
@@ -125,6 +190,47 @@ try {
       window.cartView().state.level === 1 &&
       window.cartView().gooseCoverVisible,
   );
+  const geometry = await view.evaluate(
+    () => window.cartView({ visuals: true }).clubRoof,
+  );
+  assert.ok(
+    geometry.clearance > 0.3,
+    "all eight shortened clubs remain below the roof",
+  );
+  assert.equal(
+    geometry.coverIntersectsRoof,
+    false,
+    "plush cover stays behind the roof",
+  );
+  app.game.admit({
+    payload: {
+      command: "forward",
+      user: "Club clearance tester",
+      distance: 20,
+    },
+  });
+  for (let i = 0; i < 6; i++) {
+    await view.waitForTimeout(100);
+    const g = await view.evaluate(
+      () => window.cartView({ visuals: true }).clubRoof,
+    );
+    assert.ok(g.clearance > 0.25);
+    assert.equal(g.coverIntersectsRoof, false);
+  }
+  await view.locator("canvas").hover();
+  await view.mouse.wheel(0, -1300);
+  await view.waitForTimeout(400);
+  await view.screenshot({
+    path: join(output, "short-clubs-cover-closeup.png"),
+  });
+  await view.locator("#reset-view").click();
+  await view.reload();
+  await view.waitForFunction(
+    () =>
+      window.cartView({ visuals: true }).gooseCoverVisibility?.visibleSamples >=
+      1,
+  );
+  assert.equal(await view.locator("#goose-achievement").isVisible(), true);
   // Depletion is server authoritative; test clock accelerates only the wait to empty.
   app.game.world.battery = { remainingMs: 1, started: true };
   app.game.world.lights = true;
@@ -151,6 +257,21 @@ try {
     await view.evaluate(() => window.cartView().gooseCoverVisible),
     true,
   );
+  for (let i = 1; i < 4; i++) app.game.admin("skip");
+  await view.waitForFunction(() => window.cartView().state.level === 4);
+  app.game.summonGoose();
+  heldTime = app.game.world.goose.since + 750;
+  await view.waitForFunction(() => {
+    const v = window.cartView({ visuals: true });
+    return (
+      v.gooseVisibility?.visibleSamples >= 2 &&
+      v.gooseCoverVisibility?.visibleSamples >= 1
+    );
+  });
+  await view.screenshot({ path: join(output, "goose-night.png") });
+  app.game.admin("stop");
+  offset = heldTime - Date.now();
+  heldTime = null;
   assert.deepEqual(errors, []);
   console.log(
     "Playtest browsers passed: dark HUD, authenticated admin exemption, mobile reactions during cooldown, walking/boarding/driving goose, safe finish, permanent head cover, depletion shake/flicker, detached/recovered bags.",
