@@ -74,7 +74,71 @@
           >
             API
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="mobile-tab"
+            aria-controls="mobile-pane"
+            aria-selected="false"
+            data-pane="mobile"
+            tabindex="-1"
+          >
+            Mobile
+          </button>
         </nav>
+        <div
+          id="mobile-pane"
+          role="tabpanel"
+          aria-labelledby="mobile-tab"
+          hidden
+        >
+          <section class="card">
+            <h2>Mobile participation</h2>
+            <p>
+              Invite phones to share the cart. No accounts, tokens or native app
+              required.
+            </p>
+            <label class="switch-label"
+              ><input type="checkbox" role="switch" id="mobile-enabled" />Enable
+              mobile participation</label
+            >
+            <p class="hint">
+              Disabling revokes guest sessions and cancels their unstarted
+              commands. API integrations and administrator controls stay
+              available. The environment defines the initial state after
+              restart.
+            </p>
+            <div id="admin-join-preview" class="admin-join-preview">
+              <img
+                data-join-qr
+                alt="Mobile join QR preview"
+                width="240"
+                height="240"
+              />
+              <p data-join-count></p>
+              <a data-join-link></a>
+              <p data-join-warning class="join-warning" hidden></p>
+            </div>
+            <p id="mobile-capacity"></p>
+            <button type="button" id="copy-join-url">Copy join URL</button>
+            <p id="mobile-feedback" role="status"></p>
+            <div class="scroll-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Joined</th>
+                    <th>Commands</th>
+                    <th>Last contact</th>
+                    <th>Cooldown</th>
+                    <th>Session</th>
+                  </tr>
+                </thead>
+                <tbody id="mobile-players"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
         <div id="game-pane" role="tabpanel" aria-labelledby="game-tab">
           <section class="card" aria-labelledby="manual-title">
             <div class="manual-heading">

@@ -4,10 +4,11 @@
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
-One cart. Everyone drives. Coworkers send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
+One cart. Everyone drives. Coworkers join by phone or send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
 ![The actual Cart game, with a raised course and rear golf bags](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/game-daylight.png)
 
+- Optional QR joining with a lightweight phone controller, unique guest names and admin participation controls.
 - Shared server-owned simulation and synchronized browser viewers.
 - Bounded forward/reverse, persistent steering, centering, stop, horn and headlights.
 - Seeded slalom, winding and longer courses; falls, safe respawn and finish progression.
@@ -27,15 +28,15 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.1.1/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.1.1/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.2.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.2.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
 docker compose up -d --wait
 ```
 
-Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API guide at `/docs`. For example, a host named `cart.example.test` serves the game at `http://cart.example.test:3000/`. No default admin password or API token is supplied. Viewing is open on the network where you publish the port; controller commands and administration require their respective credentials.
+Open `http://YOUR_HOST:3000/`, administration at `/admin`, and the local API guide at `/docs`. For example, a host named `cart.example.test` serves the game at `http://cart.example.test:3000/`. No default admin password or API token is supplied. Viewing is open on the network where you publish the port; integration commands and administration require their respective credentials. Mobile guests need only a display name when joining is enabled.
 
 ### Docker Compose example
 
@@ -44,10 +45,13 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.1.1}"
+    image: "${CART_IMAGE:-mannyest/cart:1.2.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
+      MOBILE_JOIN_ENABLED: "${MOBILE_JOIN_ENABLED:-false}"
+      MOBILE_MAX_PLAYERS: "${MOBILE_MAX_PLAYERS:-50}"
+      MOBILE_SESSION_HOURS: "${MOBILE_SESSION_HOURS:-8}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set admin password in .env}"
       API_TOKEN: "${API_TOKEN:?Set API token in .env}"
       TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
@@ -83,8 +87,30 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.1.1
+  mannyest/cart:1.2.0
 ```
+
+## Join and drive from a phone
+
+Mobile participation is **off by default**. After upgrading, refresh the shared-screen viewer to load the new interface. In `/admin`, open **Mobile** and enable **Mobile participation**. The shared screen immediately displays a persistent QR invitation, join link and guest count. Scan the code, choose a unique display name, and use the eight large phone controls while watching the shared display. Phones load no Three.js, cart models or course geometry.
+
+![Actual shared game with locally generated joining QR](docs/images/mobile-game-qr.png)
+
+The QR uses `PUBLIC_ORIGIN` when configured; otherwise it uses the validated address in the viewer's browser, including its port. Open the TV viewer using a host/IP that phones on that LAN can reach. For example, `http://192.168.1.100:3000/` advertises `http://192.168.1.100:3000/join`. Behind HTTPS, set `PUBLIC_ORIGIN=https://cart.example.test` and use that canonical address. Loopback/wildcard origins show an administrator warning instead of a misleading QR. A local DNS name must resolve on the phones too; the application cannot test your Wi-Fi routing or DNS. The code has a four-module quiet zone and is generated offline in the browser.
+
+For joining to start enabled after recreation, add `MOBILE_JOIN_ENABLED=true` to `.env` and recreate the container. A runtime admin toggle deliberately does not overwrite deployment configuration. Existing ports, shared API token and admin password stay unchanged. The QR contains only `/join`, never a secret. Anyone who can reach that link while joining is enabled can attempt to register.
+
+<img src="docs/images/mobile-ready.png" width="320" alt="Actual phone controller ready state with all eight controls"> <img src="docs/images/mobile-cooldown.png" width="320" alt="Actual phone controller with server cooldown countdown">
+
+Each press sends one discrete command. Choose 5/10/20 units and 5/10 degrees; defaults remain 5 units and 10 degrees. Holding does not continuously drive. All controls share the existing per-player `USER_COMMAND_COOLDOWN_SECONDS` (default 5, zero works); other people and API integrations keep their independent timers. Steering persists until centered. Connection loss disables sending: old presses are never automatically queued or replayed. An explicit **Retry last press** reuses the same request identifier when a response is uncertain. The existing retry cache lasts ten minutes in memory and resets on server restart; ended sessions do not automatically replay old intentions.
+
+The admin Mobile pane shows QR/URL copy, capacity, join times, accepted counts, last contact and cooldown, with individual **Kick** controls. Disabling joining revokes all guests and cancels only their unstarted work, preserving the game and standard API/admin controls. A movement already underway finishes normally. Kick ends that session rather than banning a person. Starting a new game keeps valid phone sessions, while resetting participation/cooldowns with the rest of the run.
+
+![Actual mobile participation administration](docs/images/admin-mobile.png)
+
+Names are trimmed/NFKC-normalized and unique case-insensitively, limited to 48 characters; admin and known integration names are reserved. An active name cannot be claimed by another session. Leave, kick, expiry, disable or restart releases the active claim; rejoining a previously registered available name reuses its current-run UUID and existing cooldown/statistics. Guest authentication expires on server restart and may require pressing Join again. This is casual name reservation, not proof of a real identity: another person can claim an inactive or unused name. API integrations retain their existing caller-supplied identity trust. Up to 1,000 guest name mappings are kept for a run; a new game clears inactive mappings. Guest traffic is excluded from the API inspector and live guest/challenge credentials are masked if reflected elsewhere; mobile commands still appear in the shared 30-second feed.
+
+Additional actual screenshots: [registration](docs/images/mobile-registration.png), [dark-level QR](docs/images/mobile-game-dark-qr.png), [disconnected](docs/images/mobile-disconnected.png), [joining disabled](docs/images/mobile-disabled.png). Browser verification uses mobile-sized Chromium contexts emulating iPhone and Pixel profiles; no physical iPhone/Android device or iOS Safari test is claimed.
 
 ## Environment configuration
 
@@ -104,12 +130,15 @@ CART_PORT=3000
 | `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
 | `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
 | `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
+| `MOBILE_JOIN_ENABLED` | `false` | Initial joining state on each startup. Admin can toggle it until the next restart. |
+| `MOBILE_MAX_PLAYERS` | `50` | Maximum concurrently registered guest sessions; integer 1–100. |
+| `MOBILE_SESSION_HOURS` | `8` | Absolute guest session lifetime; from 1/60 hour (one minute) through 168 hours. |
 | `PUBLIC_ORIGIN` | Empty | Canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. See the proxy guide. |
 | `LOGO_ENABLED` | `false` | Show the bundled original MIT golf-ball roof graphic. |
 | `LOGO_FILE` | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled. |
 | `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
 | `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.1.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
+| `CART_IMAGE` | `mannyest/cart:1.2.0` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
@@ -151,6 +180,9 @@ Set `LOGO_ENABLED=true` to put the included original MIT golf-ball graphic on th
 
 ```yaml
     environment:
+      MOBILE_JOIN_ENABLED: "${MOBILE_JOIN_ENABLED:-false}"
+      MOBILE_MAX_PLAYERS: "${MOBILE_MAX_PLAYERS:-50}"
+      MOBILE_SESSION_HOURS: "${MOBILE_SESSION_HOURS:-8}"
       LOGO_ENABLED: "true"
       LOGO_FILE: "/branding/roof.png"
       # Retain your existing secrets and other settings.
@@ -285,13 +317,14 @@ npm run build
 npm test
 npx playwright install --with-deps chromium
 npm run test:features
+npm run test:mobile
 npm run test:admin
 npm run test:browser
 docker build -t cart:dev .
 node scripts/verify-image.mjs cart:dev
 ```
 
-Browser checks use isolated demo data; no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` is a generic development configuration; use `compose.public.yaml` for pull-only distribution. Portable development instructions are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
+Browser checks use isolated demo data; mobile evidence goes to `CART_MOBILE_TEST_OUTPUT`.  no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` is a generic development configuration; use `compose.public.yaml` for pull-only distribution. Portable development instructions are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
 
 The [release workflow](https://github.com/manny-est/cart/actions/workflows/release.yml) runs regression/browser checks and native image verification before publishing. Stable `vMAJOR.MINOR.PATCH` tags trigger publication; numbered Docker tags are never overwritten. CI builds/tests each platform, uploads verified images by digest, assembles the numbered manifest, verifies a pulled release image, promotes `latest` only for a newer stable version, and creates the GitHub release. Docker Hub documentation sync is attempted when token permissions allow it.
 
@@ -302,8 +335,8 @@ Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
 ```bash
-git tag -a v1.1.2 -m "Cart 1.1.2"
-git push origin v1.1.2
+git tag -a v1.2.1 -m "Cart 1.2.1"
+git push origin v1.2.1
 ```
 
 Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.

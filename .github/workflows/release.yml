@@ -62,6 +62,10 @@ jobs:
         run: npm run test:features
         env:
           CART_FEATURE_TEST_OUTPUT: ${{ runner.temp }}/cart-features
+      - name: QR joining and mobile controller acceptance
+        run: npm run test:mobile
+        env:
+          CART_MOBILE_TEST_OUTPUT: ${{ runner.temp }}/cart-mobile
       - name: Full product browser acceptance
         run: npm run test:browser
         env:
@@ -75,6 +79,7 @@ jobs:
             ${{ runner.temp }}/cart-admin
             ${{ runner.temp }}/cart-browser
             ${{ runner.temp }}/cart-features
+            ${{ runner.temp }}/cart-mobile
           retention-days: 3
           if-no-files-found: ignore
 
@@ -112,6 +117,8 @@ jobs:
             VERSION=${{ needs.checks.outputs.version }}
       - name: Verify native candidate and record exact config
         id: verified
+        env:
+          CART_UPGRADE_FROM: mannyest/cart:1.1.1
         run: |
           node scripts/verify-image.mjs cart:release-candidate
           echo "config=$(docker image inspect cart:release-candidate --format '{{.Id}}')" >> "$GITHUB_OUTPUT"

@@ -1,6 +1,6 @@
 # Dependency and asset notices
 
-Original application code and all procedural cart/course shapes are MIT licensed; see LICENSE. The bundled public/roof-logo.svg is original project artwork under the same MIT license. No third-party logo image is included. No models, textures, fonts, icons, or recordings are downloaded at runtime. Typography uses system fonts; the horn is synthesized with Web Audio. Three.js is bundled locally.
+Original application code and all procedural cart/course shapes are MIT licensed; see LICENSE. No models, textures, fonts, icons, or recordings are downloaded at runtime. Typography uses system fonts; the horn is synthesized with Web Audio. Three.js is bundled locally. The bundled public/roof-logo.svg is original MIT project artwork. Mobile QR generation uses the locally bundled MIT qrcode-generator (no transitive dependencies); independent QR decoding in tests uses Apache-2.0 jsQR, which is not loaded by the mobile controller.
 
 Node.js includes its built-in SQLite binding (Node license) and SQLite (public domain); the production image uses the official Node 24 Debian slim base. Node distribution notices are retained in third_party/NODE_LICENSE.txt. Base image operating-system licenses remain in the image.
 
@@ -54,6 +54,7 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 | ipaddr.js | 2.5.0 | MIT | Runtime |
 | json-schema-ref-resolver | 3.0.1 | MIT | Runtime |
 | json-schema-traverse | 1.0.0 | MIT | Runtime |
+| jsqr | 1.4.0 | Apache-2.0 | Development |
 | light-my-request | 6.8.1 | BSD-3-Clause | Runtime |
 | lru-cache | 11.5.4 | BlueOak-1.0.0 | Runtime |
 | mime | 3.0.0 | MIT | Runtime |
@@ -68,6 +69,7 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 | playwright | 1.65.2 | Apache-2.0 | Development |
 | playwright-core | 1.65.2 | Apache-2.0 | Development |
 | process-warning | 5.1.1 | MIT | Runtime |
+| qrcode-generator | 2.0.4 | MIT | Runtime |
 | quick-format-unescaped | 4.0.4 | MIT | Runtime |
 | readable-stream | 3.6.2 | MIT | Runtime |
 | real-require | 1.0.0 | MIT | Runtime |

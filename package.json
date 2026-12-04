@@ -1,6 +1,6 @@
 {
   "name": "api-golf-cart",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -13,16 +13,19 @@
     "test": "node --test test/*.test.mjs",
     "test:browser": "node test/browser.mjs",
     "test:admin": "node test/admin-controls.mjs",
-    "test:features": "node test/features.mjs"
+    "test:features": "node test/features.mjs",
+    "test:mobile": "node test/mobile-browser.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.2.0",
     "fastify": "^5.6.2",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.180.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.11",
+    "jsqr": "^1.4.0",
     "playwright": "^1.56.1"
   }
 }

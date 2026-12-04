@@ -9,6 +9,7 @@ import { Game, ApiError } from "./game.mjs";
 import { openapi } from "./api-schema.mjs";
 import { ApiInspector, instanceExamples } from "./inspector.mjs";
 import { loadRoofLogo } from "./branding.mjs";
+import { registerMobile } from "./mobile.mjs";
 const manualDriver = Object.freeze({
   user: "Admin test driver",
   userGuid: "90bf9f39-9e0f-4ce4-99fb-445e710a714e",
@@ -21,7 +22,7 @@ const equal = (a, b) =>
   );
 export async function createApp(
   config,
-  { store = new Store(config.dataPath), clock, loop = true } = {},
+  { store = new Store(config.dataPath), clock, mobileClock, loop = true } = {},
 ) {
   const app = Fastify({
     logger: false,
@@ -40,6 +41,7 @@ export async function createApp(
   let banner = store.banner();
   const state = () => ({
     ...game.state(),
+    mobile: mobile.publicState(),
     presentation: {
       banner,
       logo: {
@@ -170,6 +172,16 @@ export async function createApp(
       ...err.extra,
     });
   });
+  const mobile = registerMobile(app, {
+    game,
+    store,
+    config,
+    origin,
+    adminSession: session,
+    now: mobileClock,
+    changed: () => broadcast({ type: "state", state: state() }),
+  });
+  inspector.guestSecrets = mobile.protectedSecrets;
   await app.register(websocket, { options: { maxPayload: 1024 } });
   // Check before upgrade: a 101 must mean an admitted viewer, not an origin rejection.
   app.get(
@@ -262,6 +274,7 @@ export async function createApp(
     const s = session(req);
     return {
       presentation: { banner },
+      mobile: mobile.adminState(),
       state: state(),
       players: game.playerList(),
       settings: game.settings(),
@@ -289,9 +302,11 @@ export async function createApp(
       body.text.length > 500 ||
       (body.enabled && !body.text.trim()) ||
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(body.text) ||
-      [config.apiToken, config.adminPassword].some((secret) =>
-        body.text.includes(secret),
-      )
+      [
+        config.apiToken,
+        config.adminPassword,
+        ...mobile.protectedSecrets(),
+      ].some((secret) => body.text.includes(secret))
     )
       throw new ApiError(
         400,
@@ -361,7 +376,9 @@ export async function createApp(
         "INVALID_ACTION",
         "Supply action and optional seed.",
       );
-    return game.admin(req.body.action, req.body.seed);
+    const result = game.admin(req.body.action, req.body.seed);
+    mobile.cleanup();
+    return result;
   });
   await app.register(staticFiles, {
     root: fileURLToPath(new URL("../dist/", import.meta.url)),
@@ -369,6 +386,9 @@ export async function createApp(
   });
   app.get("/admin", (req, reply) => reply.sendFile("admin.html"));
   app.get("/docs", (req, reply) => reply.sendFile("docs.html"));
+  app.get("/join", (req, reply) =>
+    reply.header("Cache-Control", "no-store").sendFile("join.html"),
+  );
   let tick, snapshot;
   if (loop) {
     let last = performance.now(),

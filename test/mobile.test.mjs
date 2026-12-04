@@ -1,0 +1,549 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createApp } from "../src/server.mjs";
+import { readConfig } from "../src/config.mjs";
+import { Store } from "../src/store.mjs";
+import { joinDestination } from "../src/join-qr.mjs";
+const secrets = {
+  ADMIN_PASSWORD: randomBytes(24).toString("hex"),
+  API_TOKEN: randomBytes(24).toString("hex"),
+};
+async function fixture(t, extra = {}, path = ":memory:") {
+  let time = 100000,
+    wall = 100000;
+  const app = await createApp(
+    { ...readConfig(secrets), mobileEnabled: true, ...extra },
+    {
+      store: new Store(path),
+      loop: false,
+      clock: () => time,
+      mobileClock: () => wall,
+    },
+  );
+  await app.ready();
+  t.after(() => app.close());
+  return {
+    app,
+    advance: (ms) => {
+      time += ms;
+      wall += ms;
+    },
+    tick: (n = 1) => {
+      for (let i = 0; i < n; i++) {
+        time += 1000 / 60;
+        wall += 1000 / 60;
+        app.game.step();
+      }
+    },
+    config: extra,
+  };
+}
+function cookies(r) {
+  return (
+    Array.isArray(r.headers["set-cookie"])
+      ? r.headers["set-cookie"]
+      : [r.headers["set-cookie"]]
+  )
+    .filter(Boolean)
+    .map((x) => x.split(";")[0]);
+}
+async function guest(app, name) {
+  const b = await app.inject({ url: "/api/v1/mobile/session" });
+  assert.equal(b.headers["cache-control"], "no-store");
+  const cookie = cookies(b).find((x) => x.startsWith("cart_join="));
+  const r = await app.inject({
+    method: "POST",
+    url: "/api/v1/mobile/join",
+    headers: { cookie, "x-csrf-token": b.json().csrfToken },
+    payload: { name },
+  });
+  if (r.statusCode !== 200) return { r };
+  return {
+    r,
+    headers: {
+      cookie: cookies(r).find((x) => x.startsWith("cart_guest=")),
+      "x-csrf-token": r.json().csrfToken,
+    },
+  };
+}
+async function admin(app) {
+  const l = await app.inject({
+    method: "POST",
+    url: "/api/v1/admin/login",
+    payload: { password: secrets.ADMIN_PASSWORD },
+  });
+  const cookie = cookies(l)[0];
+  const s = await app.inject({
+    url: "/api/v1/admin/state",
+    headers: { cookie },
+  });
+  return { cookie, "x-csrf-token": s.json().csrfToken };
+}
+function press(app, g, command = "honk", extra = {}, rest = {}) {
+  return app.inject({
+    method: "POST",
+    url: "/api/v1/mobile/commands",
+    headers: g.headers,
+    payload: {
+      requestId: randomBytes(8).toString("hex"),
+      payload: { command, ...extra },
+      ...rest,
+    },
+  });
+}
+const state = (app, g) =>
+  app.inject({ url: "/api/v1/mobile/state", headers: g.headers });
+const post = (app, path, headers, payload) =>
+  app.inject({ method: "POST", url: "/api/v1/" + path, headers, payload });
+
+test("mobile configuration validates bounds and existing disabled installation stays normal", async (t) => {
+  assert.equal(readConfig(secrets).mobileEnabled, false);
+  for (const env of [
+    { MOBILE_JOIN_ENABLED: "yes" },
+    { MOBILE_MAX_PLAYERS: "0" },
+    { MOBILE_MAX_PLAYERS: "1.5" },
+    { MOBILE_MAX_PLAYERS: "101" },
+    { MOBILE_SESSION_HOURS: "0" },
+    { MOBILE_SESSION_HOURS: "0.00001" },
+    { MOBILE_SESSION_HOURS: "NaN" },
+    { MOBILE_SESSION_HOURS: "169" },
+  ])
+    assert.throws(() => readConfig({ ...secrets, ...env }), /MOBILE/);
+  const { app } = await fixture(t, { mobileEnabled: false });
+  assert.equal(
+    (await app.inject({ url: "/api/v1/state" })).json().mobile.enabled,
+    false,
+  );
+  assert.equal(
+    (await post(app, "mobile/join", {}, { name: "Alex" })).statusCode,
+    403,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "commands",
+        { authorization: "Bearer " + secrets.API_TOKEN },
+        { payload: { command: "honk", user: "API" } },
+      )
+    ).statusCode,
+    202,
+  );
+  const a = await admin(app);
+  assert.equal(
+    (await post(app, "admin/mobile", a, { enabled: true })).statusCode,
+    200,
+  );
+  assert.equal((await guest(app, "Alex")).r.statusCode, 200);
+});
+
+test("registration validates names, protects CSRF, binds identity and atomically reserves normalized names", async (t) => {
+  const { app } = await fixture(t);
+  assert.equal(
+    (await post(app, "mobile/join", {}, { name: "Alex" })).statusCode,
+    403,
+  );
+  for (const name of [
+    "",
+    " ".repeat(3),
+    "Admin test driver",
+    "Ａｄｍｉｎ",
+    "Administrator",
+    "x\u0000y",
+    "x\u0085y",
+    "\ud800",
+    "x".repeat(49),
+  ]) {
+    const g = await guest(app, name);
+    assert.ok([400, 409].includes(g.r.statusCode), JSON.stringify(name));
+  }
+  const two = await Promise.all([guest(app, " Alex "), guest(app, "ＡＬＥＸ")]);
+  assert.deepEqual(two.map((x) => x.r.statusCode).sort(), [200, 409]);
+  const g = two.find((x) => x.headers);
+  assert.equal((await state(app, g)).json().name, "Alex");
+  assert.equal(
+    (await press(app, g, "honk", { user: "Imposter" })).statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await press(app, g, "honk", {
+        userGuid: "550e8400-e29b-41d4-a716-446655440000",
+      })
+    ).statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "mobile/commands",
+        { cookie: g.headers.cookie },
+        { requestId: "bad", payload: { command: "honk" } },
+      )
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "mobile/leave",
+        { ...g.headers, origin: "https://evil.example" },
+        {},
+      )
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (await post(app, "admin/mobile", g.headers, { enabled: false })).statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await post(app, "commands", g.headers, {
+        payload: { command: "honk", user: "Alex" },
+      })
+    ).statusCode,
+    401,
+  );
+  const cmd = await press(app, g);
+  assert.equal(cmd.statusCode, 202);
+  assert.equal(app.game.feed.at(-1).user, "Alex");
+  const result = (await state(app, g)).json();
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) < 2000);
+  assert.ok(!("course" in result));
+  assert.ok(!("feed" in result));
+  assert.ok(!("userGuid" in result));
+  await post(
+    app,
+    "commands",
+    {},
+    {
+      requestId: g.headers["x-csrf-token"],
+      payload: { command: "honk", user: "No credentials" },
+    },
+  );
+  await post(
+    app,
+    "commands",
+    {},
+    {
+      requestId: g.headers.cookie.split("=")[1],
+      payload: { command: "honk", user: "No credentials" },
+    },
+  );
+  assert.equal(
+    (
+      await post(app, "admin/banner", await admin(app), {
+        enabled: true,
+        text: "Do not publish " + g.headers["x-csrf-token"],
+      })
+    ).statusCode,
+    400,
+  );
+  const inspector = await post(app, "admin/api-inspector", await admin(app), {
+    revealToken: true,
+  });
+  for (const secret of [
+    g.headers.cookie.split("=")[1],
+    g.headers["x-csrf-token"],
+  ])
+    assert.ok(!inspector.body.includes(secret));
+  assert.ok(
+    !inspector
+      .json()
+      .activity.some((r) => r.path.startsWith("/api/v1/mobile/")),
+  );
+  const activeCookie = cookies(g.r).find((x) => x.startsWith("cart_guest="));
+  assert.ok(activeCookie);
+  assert.match(
+    g.r.headers["set-cookie"].join(";"),
+    /HttpOnly; SameSite=Strict; Max-Age=28800/,
+  );
+});
+
+for (const useUserGuid of [false, true])
+  test(`shared admission/cooldowns/retries/rejoin and new game in ${useUserGuid ? "GUID" : "name"} mode`, async (t) => {
+    const { app, advance, tick } = await fixture(t, { useUserGuid });
+    const g = await guest(app, "Alex"),
+      h = await guest(app, "Jordan");
+    const concurrent = await Promise.all([
+      press(app, g, "forward", { distance: 5 }),
+      press(app, g, "lights"),
+    ]);
+    assert.deepEqual(concurrent.map((r) => r.statusCode).sort(), [202, 429]);
+    const admitted = concurrent.find((r) => r.statusCode === 202),
+      rejected = concurrent.find((r) => r.statusCode === 429);
+    assert.equal(rejected.headers["retry-after"], "5");
+    assert.equal(rejected.json().retryAfterMs, 5000);
+    assert.equal((await press(app, h)).statusCode, 202);
+    assert.ok((await state(app, g)).json().nextAllowedAt > 100000);
+    assert.equal(
+      (
+        await app.inject({ url: "/api/v1/mobile/session", headers: g.headers })
+      ).json().joined,
+      true,
+    );
+    assert.equal((await press(app, g)).statusCode, 429);
+    const identity = app.game.playerList().find((p) => p.name === "Alex");
+    assert.equal(identity.mode, useUserGuid ? "guid" : "name");
+    if (useUserGuid) assert.match(identity.guid, /^[a-f0-9-]{36}$/);
+    advance(5001);
+    tick(80);
+    const fixed = {
+      requestId: "lost-response",
+      payload: { command: "forward", distance: 5 },
+    };
+    const first = await post(app, "mobile/commands", g.headers, fixed);
+    assert.equal(first.statusCode, 202);
+    const retry = await post(app, "mobile/commands", g.headers, fixed);
+    assert.equal(retry.statusCode, 202);
+    assert.equal(first.json().id, retry.json().id);
+    assert.equal(
+      (
+        await post(app, "mobile/commands", g.headers, {
+          ...fixed,
+          payload: { command: "reverse" },
+        })
+      ).statusCode,
+      409,
+    );
+    assert.equal(
+      (await post(app, "mobile/leave", g.headers, {})).statusCode,
+      200,
+    );
+    const again = await guest(app, "alex");
+    assert.equal(again.r.statusCode, 200);
+    assert.equal((await press(app, again)).statusCode, 429);
+    assert.equal(
+      app.game.playerList().find((p) => p.name === "Alex").key,
+      identity.key,
+    );
+    const a = await admin(app);
+    await post(app, "admin/actions", a, {
+      action: "newRun",
+      seed: "mobile-reset",
+    });
+    assert.equal(
+      (
+        await app.inject({
+          url: "/api/v1/mobile/session",
+          headers: again.headers,
+        })
+      ).json().joined,
+      true,
+    );
+    assert.equal((await state(app, again)).json().acceptedCount, 0);
+    assert.equal((await press(app, again)).statusCode, 202);
+  });
+
+test("all controls, zero cooldown, stale context and API coexistence share the same engine", async (t) => {
+  const { app, tick } = await fixture(t, { cooldownMs: 0 });
+  const g = await guest(app, "Phone");
+  for (const [command, params] of [
+    ["forward", { distance: 5 }],
+    ["reverse", { distance: 5 }],
+    ["steerLeft", { angleDeg: 5 }],
+    ["steerRight", { angleDeg: 10 }],
+    ["steerCenter", {}],
+    ["honk", {}],
+    ["lights", {}],
+    ["stop", {}],
+  ]) {
+    const r = await press(app, g, command, params);
+    assert.equal(r.statusCode, 202, command);
+    tick(80);
+    assert.ok(
+      ["completed", "suppressed"].includes(
+        app.game.results.get(r.json().id).status,
+      ),
+      command,
+    );
+  }
+  assert.equal(
+    (await press(app, g, "forward", {}, { expectedAttemptId: "old" }))
+      .statusCode,
+    409,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "commands",
+        { authorization: "Bearer " + secrets.API_TOKEN },
+        { payload: { command: "honk", user: "API" } },
+      )
+    ).statusCode,
+    202,
+  );
+  assert.equal(
+    app.game.playerList().find((p) => p.name === "Phone").acceptedCount,
+    8,
+  );
+  assert.equal(
+    (await press(app, g, "forward", { distance: 21 })).statusCode,
+    400,
+  );
+  assert.equal((await press(app, g, "warp")).statusCode, 400);
+});
+
+test("capacity, expiry, kick and disable revoke only unstarted guest work; active/API commands survive", async (t) => {
+  const { app, tick, advance } = await fixture(t, {
+    cooldownMs: 0,
+    mobileMaxPlayers: 2,
+    mobileSessionMs: 60000,
+  });
+  const g = await guest(app, "First"),
+    h = await guest(app, "Second");
+  assert.equal((await guest(app, "Third")).r.statusCode, 409);
+  const active = await press(app, g, "forward", { distance: 20 });
+  tick();
+  const queued = await press(app, g, "reverse", { distance: 5 });
+  const api = await post(
+    app,
+    "commands",
+    { authorization: "Bearer " + secrets.API_TOKEN },
+    { payload: { command: "forward", user: "API" } },
+  );
+  const a = await admin(app);
+  const data = (
+    await app.inject({ url: "/api/v1/admin/state", headers: a })
+  ).json();
+  const p = data.mobile.players.find((p) => p.name === "First");
+  assert.equal(
+    (await post(app, "admin/mobile/kick", a, { id: p.id })).statusCode,
+    200,
+  );
+  assert.equal((await press(app, g)).statusCode, 401);
+  assert.equal(app.game.results.get(queued.json().id).status, "cancelled");
+  assert.equal(app.game.active.r.id, active.json().id);
+  assert.equal(app.game.results.get(api.json().id).status, "accepted");
+  const waiting = await press(app, h, "lights");
+  assert.equal(
+    (await post(app, "admin/mobile", a, { enabled: false })).statusCode,
+    200,
+  );
+  assert.equal(app.game.results.get(waiting.json().id).status, "cancelled");
+  assert.equal(app.game.results.get(api.json().id).status, "accepted");
+  assert.equal((await press(app, h)).statusCode, 403);
+  assert.equal(
+    (await app.inject({ url: "/api/v1/state" })).json().mobile.count,
+    0,
+  );
+  tick(100);
+  assert.equal(app.game.results.get(active.json().id).status, "completed");
+  assert.equal(
+    (
+      await post(app, "admin/commands", a, {
+        payload: { command: "honk", user: "Admin test driver" },
+      })
+    ).statusCode,
+    202,
+  );
+  await post(app, "admin/mobile", a, { enabled: true });
+  const expiry = await guest(app, "Second");
+  assert.equal(expiry.r.statusCode, 200);
+  advance(60001);
+  assert.equal((await press(app, expiry)).statusCode, 401);
+  assert.equal(
+    (await app.inject({ url: "/api/v1/state" })).json().mobile.count,
+    0,
+  );
+});
+
+test("known API names are reserved, join attempts throttled without sharing player cooldowns", async (t) => {
+  const { app } = await fixture(t, { cooldownMs: 0 });
+  await post(
+    app,
+    "commands",
+    { authorization: "Bearer " + secrets.API_TOKEN },
+    { payload: { command: "honk", user: "Known" } },
+  );
+  assert.equal((await guest(app, "known")).r.statusCode, 409);
+  const b = await app.inject({
+    url: "/api/v1/mobile/session",
+    remoteAddress: "10.1.2.3",
+  });
+  for (let i = 0; i < 92; i++) {
+    const r = await app.inject({
+      method: "POST",
+      url: "/api/v1/mobile/join",
+      remoteAddress: "10.1.2.3",
+      headers: { cookie: cookies(b)[0], "x-csrf-token": b.json().csrfToken },
+      payload: { name: "admin" },
+    });
+    if (r.statusCode === 429) {
+      assert.ok(r.json().retryAfterMs > 0);
+      return;
+    }
+  }
+  assert.fail("Join throttle was not enforced");
+});
+
+test("guest cookies use Secure through canonical HTTPS; QR origins reject loopback and preserve custom ports", async (t) => {
+  const { app } = await fixture(t, {
+    publicOrigin: "https://cart.example.test:8443",
+  });
+  const g = await guest(app, "HTTPS");
+  assert.equal(g.r.statusCode, 200);
+  assert.ok(g.r.headers["set-cookie"].every((x) => x.includes("; Secure")));
+  assert.equal(
+    joinDestination("https://cart.example.test:8443").url,
+    "https://cart.example.test:8443/join",
+  );
+  assert.equal(
+    joinDestination("http://192.168.1.100:3000").url,
+    "http://192.168.1.100:3000/join",
+  );
+  for (const bad of [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://0.0.0.0:3000",
+    "http://[::1]:3000",
+    "https://user:pass@cart.example.test",
+    "file:///tmp",
+    "https://cart.example.test/path",
+  ])
+    assert.equal(joinDestination(bad).url, "");
+});
+
+test("restart expires authentication but retains stable GUID, statistics, cooldown and original game", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cart-mobile-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cfg = {
+    ...readConfig(secrets),
+    mobileEnabled: true,
+    useUserGuid: true,
+    cooldownMs: 60000,
+  };
+  const first = await createApp(cfg, {
+    store: new Store(join(dir, "game.sqlite")),
+    loop: false,
+  });
+  await first.ready();
+  const g = await guest(first, "Persistent");
+  assert.equal((await press(first, g)).statusCode, 202);
+  const p = first.game.playerList()[0],
+    course = structuredClone(first.game.world.course),
+    run = first.game.world.runId;
+  await first.close();
+  const second = await createApp(cfg, {
+    store: new Store(join(dir, "game.sqlite")),
+    loop: false,
+  });
+  t.after(() => second.close());
+  await second.ready();
+  assert.equal((await state(second, g)).statusCode, 401);
+  const again = await guest(second, "persistent");
+  assert.equal(again.r.statusCode, 200);
+  assert.equal((await press(second, again)).statusCode, 429);
+  assert.equal(second.game.playerList()[0].guid, p.guid);
+  assert.deepEqual(second.game.world.course, course);
+  assert.equal(second.game.world.runId, run);
+  assert.equal(second.game.playerList()[0].acceptedCount, 1);
+});

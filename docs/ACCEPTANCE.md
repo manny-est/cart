@@ -79,3 +79,36 @@ Both native platform images passed acceptance and fixable HIGH/CRITICAL vulnerab
 Source c808010c78d6618bf656e3668962757e4b17a2055969560a1d049e041671e802 passed [workflow 47254880643](https://github.com/manny-est/cart/actions/runs/47254880643): 56 regressions, all game/admin/feature browser walkthroughs, real Nginx TLS/WSS/security checks and native amd64/arm64 acceptance/vulnerability gates. A saved legacy entrance fixture reproduces the unsupported slit, verifies the circular repair, matches every polygon vertex/edge to rendered geometry, preserves progress/battery/player data, and proves repeated startup is idempotent. Actual browser evidence verifies the rendered circle radius and shows the repaired entrance; the larger pad's fall walkthrough now drives beyond its edge. Local clean image acceptance, offline/backup/replacement and actual-secret comparison scans pass. Publication and local rollout evidence will follow completion of the tag workflow.
 
 [Published v1.1.1](https://github.com/manny-est/cart/releases/tag/v1.1.1) completed [workflow 47255512138](https://github.com/manny-est/cart/actions/runs/47255512138) with all jobs passing. Native amd64/arm64 images, pulled-image game/feature browsers and exact portable Compose persistence checks passed before latest promotion. The 1.1.1/latest index is `sha256:c75e9eb1ee8831d70c9c3d406d00bda0188f5b2dcde144cf4b0506d333ab93c7`; previous numbered releases remain unchanged. Independent fresh pull passed image privacy/hardening, API, persistence/backup/offline and actual deployment-credential comparison checks. Docker Hub README synchronized. At the owner's request, the local test deployment was backed up and upgraded with its existing configuration/volume: its old entrance migrated to a complete circle, level/falls/run identity/obstacles/route/finish/player records were preserved, and LAN readiness/admin access and actual rendered circle/live WebSocket were verified without browser errors. Deployment records/screenshots remain private outside Git.
+
+## Mobile participation — 1.2.0 candidate
+
+Focused coverage: `npm test` (65 tests), `npm run test:mobile`, `CART_VERIFY_NGINX=1 CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs`, and `CART_UPGRADE_FROM=mannyest/cart:1.1.1 node scripts/verify-image.mjs IMAGE`. Tests use independent synthetic credentials, names and task-owned databases/containers. The actual LAN game is not used as an acceptance fixture.
+
+| Criterion | Evidence |
+| --- | --- |
+| MC-01 | Disabled default rejects joins; public API/admin and existing 56 regression cases remain functional. |
+| MC-02 | Admin UI toggle enables joining and viewer panel without process restart. |
+| MC-03 | Real viewer preserves QR through dark levels, actual API-driven fall/respawn, pause, success/recharge phase snapshots and level/new-run changes. |
+| MC-04 | Independent jsQR decoder reads pixels from the actual QR image and matches the exact custom-port /join destination. Quiet zone is four modules; loopback/wildcard origin cases warn. |
+| MC-05 | Concurrent independent Chromium phone contexts use iPhone 13 and Pixel 7 viewport/touch profiles. Screenshots inspected; all eight controls fit the portrait viewport. |
+| MC-06 | Invalid/control/malformed, reserved and normalized duplicate names rejected; UI displays clear duplicate feedback. |
+| MC-07 | Concurrent case/NFKC-equivalent registration produces exactly one successful claim. |
+| MC-08 | All eight controls send their bounded default/selected parameters. Holding submits one discrete command, without repetition. |
+| MC-09 | Guest envelope injects server name/UUID into normal game.admit; physics/FIFO/retries/collision tests retained. |
+| MC-10 | Guest display name and accepted command appear in the existing shared feed; original 30-second fade tests retained. |
+| MC-11 | Independent phone identities pass while another cools; atomic same-session concurrency rejects one, and zero cooldown admits all controls. |
+| MC-12 | Reload, another tab and reconnection retain cooldown. Offline/uncertain presses never automatically replay; explicit retry reuses requestId. |
+| MC-13 | Both identity modes pass API/native image checks; GUID mapping remains stable across rejoin/restart. |
+| MC-14 | Identity override, privilege crossover, bad CSRF/origin rejected. Real TLS/Nginx browser verifies HttpOnly/SameSite/Secure guest cookies separate from admin. Guest traffic excluded from inspector; reflected live guest secrets masked even with controller reveal enabled. |
+| MC-15 | Kick, leave, expiry and disable revoke sessions and cancel only owned unstarted actions; active movement and queued API actions survive. Statistics remain. |
+| MC-16 | Disable hides viewer QR, closes registration and revokes existing guest commands. |
+| MC-17 | New game preserves valid guest sessions and resets run statistics/cooldowns; level changes retain registration. |
+| MC-18 | Two phones, authenticated API and administrator controls coexist on the same cart. |
+| MC-19 | Controller requests no viewer/Three.js/WebSocket/course endpoints; state remains below 2 KiB and contains no course/full feed or privileged credentials. Mobile JS is about 8 KiB minified before compression. |
+| MC-20 | Image runs with Docker network none, registers a guest and admits a guest command while outbound fetch fails. QR/assets are bundled locally; no external QR/font/model service. |
+| MC-21 | 65 unit/integration regressions pass; full existing browser acceptance remains a required release gate. |
+| MC-22 | Previous published 1.1.1 → candidate upgrade preserves world/course/banner/player stats/cooldown. Replacement tests retain stable mobile identity and cooldown while expiring authentication; existing backup/offline tests retained. |
+
+Inspected actual synthetic screenshots: [shared QR](images/mobile-game-qr.png), [dark QR](images/mobile-game-dark-qr.png), [registration](images/mobile-registration.png), [ready](images/mobile-ready.png), [cooldown](images/mobile-cooldown.png), [disconnected](images/mobile-disconnected.png), [disabled](images/mobile-disabled.png), [admin participation](images/admin-mobile.png). Responsive checks also confirm the QR clears counters, activity, banner, branding and footer at desktop/tablet/narrow viewer sizes.
+
+Limits: these are mobile-sized Chromium browser tests, not physical iPhone/Android camera or iOS Safari verification. Actual Wi-Fi reachability, local DNS and camera distance depend on the deployment/devices. QR invitation and name uniqueness do not authenticate a real-world identity. Publication, published-image browser checks and final preserved-data LAN rollout will be recorded after their gates complete.

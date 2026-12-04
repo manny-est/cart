@@ -1,0 +1,264 @@
+const $ = (id) => document.getElementById(id);
+let csrf = "",
+  state = null,
+  connected = false,
+  pending = false,
+  polling = false,
+  offset = 0,
+  lastUpdate = 0,
+  uncertain = null,
+  optionsSignature = "",
+  localFailure = "",
+  failedBaseline = null,
+  joinNotice = "";
+async function api(path, body) {
+  const r = await fetch("/api/v1/mobile/" + path, {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    signal: AbortSignal.timeout(6500),
+    headers: body
+      ? { "Content-Type": "application/json", "X-CSRF-Token": csrf }
+      : {},
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await r.json();
+  if (!r.ok)
+    throw Object.assign(new Error(data.message ?? "Request failed."), {
+      status: r.status,
+      code: data.error,
+      retryAfterMs: data.retryAfterMs,
+    });
+  return data;
+}
+function setState(next) {
+  if (
+    (state && state.runId !== next.runId) ||
+    (localFailure && next.lastRequestId !== failedBaseline)
+  )
+    localFailure = "";
+  state = next;
+  offset = next.serverTime - Date.now();
+  connected = true;
+  lastUpdate = performance.now();
+  if (uncertain?.requestId === next.lastRequestId) uncertain = null;
+  const signature = JSON.stringify(next.settings);
+  if (signature !== optionsSignature) {
+    for (const [id, values, rule, unit] of [
+      ["guest-distance", [5, 10, 20], next.settings.moveDistance, "units"],
+      ["guest-angle", [5, 10], next.settings.steering, "degrees"],
+    ]) {
+      $(id).replaceChildren();
+      for (const value of values.filter(
+        (v) => v >= rule.min && v <= rule.max,
+      )) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = `${value} ${unit}`;
+        $(id).append(option);
+      }
+      $(id).value = rule.default;
+    }
+    optionsSignature = signature;
+  }
+  $("guest-player").textContent = state.name;
+  $("guest-level").textContent = String(state.level).padStart(2, "0");
+  const seconds = state.battery.remainingSeconds;
+  $("guest-battery").textContent =
+    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  $("guest-lights").textContent = `Headlights ${state.lights ? "on" : "off"}`;
+  $("guest-steering").textContent = `Steering ${state.steering}°`;
+  const result = state.lastCommand;
+  if (uncertain)
+    $("guest-outcome").textContent =
+      "Response not received. Check status before retrying this press.";
+  else if (localFailure) $("guest-outcome").textContent = localFailure;
+  else if (result)
+    $("guest-outcome").textContent =
+      `${result.command}: ${result.status}${result.reason ? " · " + result.reason.replaceAll("_", " ") : ""}${["forward", "reverse"].includes(result.command) ? ` · ${Number(result.actualDistance.toFixed(1))} units` : ""}`;
+  else if (!pending && !uncertain)
+    $("guest-outcome").textContent = "No commands yet.";
+  $("controller").hidden = false;
+  $("join-screen").hidden = true;
+  render();
+}
+function render() {
+  const live = connected && performance.now() - lastUpdate < 5000;
+  if (state)
+    $("mobile-connection").textContent = live
+      ? "Connected to the shared cart"
+      : "Disconnected · commands are not queued";
+  const wait = Math.max(0, (state?.nextAllowedAt ?? 0) - (Date.now() + offset));
+  $("guest-ready").textContent = pending
+    ? "Sending…"
+    : !live
+      ? "Connection lost"
+      : wait > 0
+        ? `Next move in ${(wait / 1000).toFixed(1)}s`
+        : state?.phase !== "ACTIVE"
+          ? `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
+          : "Ready to drive";
+  $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
+  $("guest-cooldown").value = wait;
+  for (const b of document.querySelectorAll("[data-guest-command]"))
+    b.disabled =
+      !state ||
+      !live ||
+      pending ||
+      wait > 0 ||
+      (state.phase !== "ACTIVE" && b.dataset.guestCommand !== "stop");
+  $("guest-retry").hidden = !uncertain;
+  $("guest-retry").disabled = !live || pending;
+}
+async function bootstrap() {
+  try {
+    const data = await api("session");
+    connected = true;
+    lastUpdate = performance.now();
+    csrf = data.csrfToken ?? "";
+    if (data.joined) setState(data.state);
+    else {
+      state = null;
+      uncertain = null;
+      $("controller").hidden = true;
+      $("join-screen").hidden = false;
+      $("guest-join").disabled = !data.enabled;
+      $("join-feedback").textContent = data.enabled
+        ? joinNotice
+        : "Mobile participation is disabled. Ask the operator to enable it.";
+      $("mobile-connection").textContent = data.enabled
+        ? "Connected · choose your name"
+        : "Joining is currently closed";
+    }
+  } catch {
+    connected = false;
+    $("guest-join").disabled = true;
+    $("mobile-connection").textContent = "Disconnected · waiting for the game";
+  }
+}
+async function poll() {
+  if (polling || document.hidden || (pending && !state)) return;
+  polling = true;
+  try {
+    if (!state) await bootstrap();
+    else setState(await api("state"));
+  } catch (e) {
+    connected = false;
+    if (e.status === 401 || e.code === "MOBILE_DISABLED") {
+      joinNotice = e.message;
+      await bootstrap();
+    }
+    render();
+  } finally {
+    polling = false;
+  }
+}
+$("guest-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (pending) return;
+  pending = true;
+  $("guest-join").disabled = true;
+  try {
+    const data = await api("join", { name: $("guest-name").value });
+    csrf = data.csrfToken;
+    uncertain = null;
+    joinNotice = "";
+    localFailure = "";
+    setState(data.state);
+    $("guest-name").blur();
+    window.scrollTo(0, 0);
+  } catch (e) {
+    joinNotice = e.message;
+    $("join-feedback").textContent = joinNotice;
+  } finally {
+    pending = false;
+    $("guest-join").disabled = !connected || !csrf;
+    render();
+  }
+};
+function newId() {
+  return `phone-${Date.now()}-${Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-")}`;
+}
+async function send(body) {
+  if (pending || !connected || !state || document.hidden) return;
+  pending = true;
+  localFailure = "";
+  render();
+  try {
+    const receipt = await api("commands", body);
+    state.nextAllowedAt = receipt.nextAllowedAt;
+    uncertain = null;
+    $("guest-outcome").textContent = `${body.payload.command}: accepted`;
+    await poll();
+  } catch (e) {
+    if (!e.status) {
+      uncertain = body;
+      connected = false;
+      $("guest-outcome").textContent =
+        "Response not received. Check status before retrying this press.";
+    } else {
+      uncertain = null;
+      if (e.retryAfterMs && state)
+        state.nextAllowedAt = Date.now() + offset + e.retryAfterMs;
+      failedBaseline = state?.lastRequestId ?? null;
+      localFailure = `${body.payload.command}: failed · ${e.message}`;
+      $("guest-outcome").textContent = localFailure;
+      if (e.status === 401 || e.code === "MOBILE_DISABLED") await bootstrap();
+    }
+  } finally {
+    pending = false;
+    render();
+  }
+}
+for (const b of document.querySelectorAll("[data-guest-command]")) {
+  b.onkeydown = (e) => {
+    if (e.repeat) e.preventDefault();
+  };
+  b.onclick = () => {
+    if (b.disabled) return;
+    const command = b.dataset.guestCommand;
+    const payload = { command };
+    if (["forward", "reverse"].includes(command))
+      payload.distance = Number($("guest-distance").value);
+    if (["steerLeft", "steerRight"].includes(command))
+      payload.angleDeg = Number($("guest-angle").value);
+    send({
+      requestId: newId(),
+      expectedLevelInstanceId: state.levelInstanceId,
+      expectedAttemptId: state.attemptId,
+      payload,
+    });
+  };
+}
+$("guest-retry").onclick = () => {
+  if (uncertain) send(uncertain);
+};
+$("guest-leave").onclick = async () => {
+  if (pending) return;
+  pending = true;
+  try {
+    await api("leave", {});
+    state = null;
+    uncertain = null;
+    csrf = "";
+    joinNotice = "You left the game. Rejoin when you are ready.";
+    await bootstrap();
+  } catch (e) {
+    $("guest-outcome").textContent = e.message;
+  } finally {
+    pending = false;
+    render();
+  }
+};
+addEventListener("offline", () => {
+  connected = false;
+  render();
+});
+addEventListener("online", poll);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) poll();
+});
+setInterval(() => {
+  if (state) render();
+}, 100);
+setInterval(poll, 1000);
+await poll();

@@ -47,6 +47,23 @@ const allowed = {
   lights: ["enabled"],
 };
 const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
+export function displayName(value) {
+  if (typeof value !== "string")
+    fail(400, "INVALID_USER", "Supply a display name of 1–48 characters.");
+  const name = value.trim().normalize("NFKC");
+  if (
+    !name.length ||
+    name.length > 48 ||
+    /[\p{Cc}\p{Cs}]/u.test(value) ||
+    /[\p{Cc}\p{Cs}]/u.test(name)
+  )
+    fail(
+      400,
+      "INVALID_USER",
+      "Supply a display name of 1–48 characters without control characters.",
+    );
+  return { name, key: name.toLocaleLowerCase("en-US") };
+}
 function canonical(v) {
   if (Array.isArray(v)) return v.map(canonical);
   if (plain(v))
@@ -128,7 +145,7 @@ export function validate(body, config) {
       );
   if (p.enabled !== undefined && typeof p.enabled !== "boolean")
     fail(400, "INVALID_PARAMETER", "enabled must be a boolean.");
-  const name = p.user.trim().normalize("NFKC");
+  const { name } = displayName(p.user);
   const key = config.useUserGuid
     ? `guid:${p.userGuid.toLowerCase()}`
     : `name:${name.toLocaleLowerCase("en-US")}`;
@@ -213,7 +230,7 @@ export class Game {
     for (const [k, r] of this.retries)
       if (now - r.acceptedAt >= 600000) this.retries.delete(k);
   }
-  admit(body) {
+  admit(body, owner = null) {
     this.ensureReady();
     const { p, name, key, fingerprint } = validate(body, this.config);
     this.cleanup();
@@ -300,6 +317,7 @@ export class Game {
     this.results.set(id, r);
     this.feed.push(r);
     const action = {
+      owner,
       r,
       p,
       attemptId: this.world.attemptId,
@@ -315,6 +333,14 @@ export class Game {
     a.r.status = status;
     if (reason) a.r.reason = reason;
     this.onEvent({ type: "result", command: a.r });
+  }
+  cancelPendingOwners(owners) {
+    for (const list of [this.queue, this.instant])
+      for (const a of list)
+        if (owners.has(a.owner) && a.r.status === "accepted")
+          this.outcome(a, "cancelled", "mobile_session_revoked");
+    this.queue = this.queue.filter((a) => a.r.status === "accepted");
+    this.instant = this.instant.filter((a) => a.r.status === "accepted");
   }
   cancel(reason, before = Infinity) {
     if (this.active && this.active.r.sequence < before) {

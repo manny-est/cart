@@ -1,6 +1,6 @@
 # HTTPS reverse proxies and Docker Swarm
 
-Version 1.1.0 includes the canonical-origin fix and is published as a ready-to-run image; no source build is needed. Upgrade the service image to `mannyest/cart:1.1.1`. Older 1.0.x images do not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
+Version 1.1.0 includes the canonical-origin fix and is published as a ready-to-run image; no source build is needed. Upgrade the service image to `mannyest/cart:1.2.0`. Older 1.0.x images do not recognize PUBLIC_ORIGIN. Numbered images are never overwritten.
 
 ## Nginx Proxy Manager: recommended setup
 
@@ -9,7 +9,7 @@ Use one canonical browser origin, for example `https://cart.example.test`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:1.1.1
+    image: mannyest/cart:1.2.0
     environment:
       PUBLIC_ORIGIN: "https://cart.example.test"
       TRUSTED_PROXY_CIDRS: ""
@@ -71,3 +71,7 @@ CART_VERIFY_NGINX=1 CART_VERIFY_HTTPS_BROWSER=1 node --test test/proxy.test.mjs
 Tests generate independent credentials, certificates, in-memory databases, temporary ports and uniquely named proxy containers. They check initial state, sustained updates and command effects, normal closure/reconnection, browser automatic recovery, Secure cookies, origin/CSRF rejection, API authentication and untrusted-header spoofing. The Nginx fixture rewrites Host and omits X-Forwarded-Host in canonical-origin mode, modelling common NPM behavior. It binds only loopback and removes its own container/files.
 
 The reported private deployment was unreachable from the development environment (DNS and backend connectivity unavailable). The failure mechanism was reproduced locally before the fix; the fix is validated with disposable TLS proxies. Actual NPM/physical multi-node Swarm deployment verification remains an operator check. No live deployment, proxy configuration or player data was modified.
+
+## Mobile joins through the proxy
+
+Use the same canonical PUBLIC_ORIGIN for the viewer, admin and `/join`, including any nonstandard public port. Mobile guest cookies follow the same Secure-cookie and origin policy, independently of administrator sessions. No new exposed port or WebSocket endpoint is required: controllers poll compact authenticated state about once per second; the shared viewer retains its existing WSS connection. The QR library is bundled locally. Runtime joining is initially off unless MOBILE_JOIN_ENABLED=true; enable it in the admin Mobile pane. If PUBLIC_ORIGIN is unset, QR generation validates the browser's actual origin, never an application bind address or rewritten backend Host. Loopback/wildcard origins show a warning.

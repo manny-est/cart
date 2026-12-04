@@ -1,0 +1,386 @@
+import {
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+  createHash,
+} from "node:crypto";
+import { ApiError, displayName } from "./game.mjs";
+
+const token = () => randomBytes(32).toString("hex");
+const same = (a, b) =>
+  typeof a === "string" &&
+  timingSafeEqual(
+    createHash("sha256").update(a).digest(),
+    createHash("sha256").update(b).digest(),
+  );
+const cookie = (req, name) =>
+  req.headers.cookie
+    ?.split(";")
+    .map((x) => x.trim())
+    .find((x) => x.startsWith(name + "="))
+    ?.slice(name.length + 1);
+const object = (x) => x && typeof x === "object" && !Array.isArray(x);
+const exact = (body, keys) =>
+  object(body) && Object.keys(body).every((k) => keys.includes(k));
+const fail = (status, error, message, extra) => {
+  throw new ApiError(status, error, message, extra);
+};
+
+export function registerMobile(
+  app,
+  {
+    game,
+    store,
+    config,
+    origin,
+    adminSession,
+    changed,
+    now = () => Date.now(),
+  },
+) {
+  let enabled = config.mobileEnabled ?? false;
+  let runId = game.world.runId;
+  const identities = new Map(
+    store.mobileIdentities(runId).map((x) => [x.key, x]),
+  );
+  const sessions = new Map(),
+    bootstraps = new Map(),
+    attempts = new Map();
+  const limit = config.mobileMaxPlayers ?? 50,
+    lifetime = config.mobileSessionMs ?? 8 * 3600000;
+  function expire(ids) {
+    if (!ids.length) return;
+    game.cancelPendingOwners(new Set(ids.map((s) => s.id)));
+    for (const s of ids) sessions.delete(s.sid);
+  }
+  function cleanup() {
+    expire([...sessions.values()].filter((s) => s.expiresAt <= now()));
+    for (const [id, b] of bootstraps)
+      if (b.expiresAt <= now()) bootstraps.delete(id);
+    for (const [ip, a] of attempts)
+      if (now() - a.at >= 60000) attempts.delete(ip);
+    if (runId !== game.world.runId) {
+      const active = [...sessions.values()].map((s) => s.identity);
+      store.resetMobileIdentities(active, game.world.runId);
+      identities.clear();
+      for (const identity of active) identities.set(identity.key, identity);
+      for (const s of sessions.values()) {
+        s.lastId = null;
+        s.lastRequestId = null;
+      }
+      runId = game.world.runId;
+    }
+  }
+  function publicState() {
+    cleanup();
+    return {
+      enabled,
+      count: sessions.size,
+      capacity: limit,
+      publicOrigin: config.publicOrigin ?? null,
+    };
+  }
+  function setCookie(req, reply, name, value, seconds) {
+    const secure = config.publicOrigin
+      ? config.publicOrigin.startsWith("https:")
+      : req.protocol === "https";
+    const entry = `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, Math.floor(seconds))}${secure ? "; Secure" : ""}`;
+    const old = reply.getHeader("set-cookie");
+    reply.header("Set-Cookie", [
+      ...(old ? (Array.isArray(old) ? old : [old]) : []),
+      entry,
+    ]);
+  }
+  function assertEnabled() {
+    if (!enabled)
+      fail(
+        403,
+        "MOBILE_DISABLED",
+        "Mobile participation is disabled. Ask the operator to enable it.",
+      );
+  }
+  function authenticate(req, csrf = false) {
+    cleanup();
+    assertEnabled();
+    const s = sessions.get(cookie(req, "cart_guest"));
+    if (!s)
+      fail(
+        401,
+        "GUEST_REQUIRED",
+        "Your guest session ended. Join again to play.",
+      );
+    origin(req);
+    if (csrf && !same(req.headers["x-csrf-token"], s.csrf))
+      fail(403, "CSRF_REQUIRED", "Refresh the controller and try again.");
+    s.lastSeen = now();
+    return s;
+  }
+  function player(s) {
+    return game.players.get(
+      config.useUserGuid ? `guid:${s.identity.guid}` : `name:${s.identity.key}`,
+    );
+  }
+  function controllerState(s) {
+    game.cleanup();
+    const p = player(s),
+      result = game.results.get(s.lastId);
+    return {
+      serverTime: game.now(),
+      name: s.identity.name,
+      nextAllowedAt: p?.nextAllowedAt ?? 0,
+      cooldownMs: config.cooldownMs,
+      acceptedCount: p?.acceptedCount ?? 0,
+      phase: game.world.phase,
+      level: game.world.level,
+      lights: game.world.lights,
+      steering: game.world.cart.steering,
+      battery: game.state().battery,
+      runId: game.world.runId,
+      levelInstanceId: game.world.levelInstanceId,
+      attemptId: game.world.attemptId,
+      lastRequestId: s.lastRequestId ?? null,
+      lastCommand: result
+        ? {
+            id: result.id,
+            command: result.command,
+            status: result.status,
+            reason: result.reason,
+            actualDistance: result.actualDistance,
+          }
+        : null,
+      settings: {
+        moveDistance: game.settings().moveDistance,
+        steering: game.settings().steering,
+      },
+    };
+  }
+  function challenge(req, reply) {
+    let id = cookie(req, "cart_join"),
+      b = bootstraps.get(id);
+    if (!b) {
+      if (bootstraps.size >= 1000)
+        fail(429, "JOIN_BUSY", "Joining is busy; try again shortly.", {
+          retryAfterMs: 10000,
+        });
+      id = token();
+      b = { csrf: token(), expiresAt: now() + 15 * 60000 };
+      bootstraps.set(id, b);
+      setCookie(req, reply, "cart_join", id, 900);
+    }
+    return b.csrf;
+  }
+  app.get("/api/v1/mobile/session", (req, reply) => {
+    cleanup();
+    origin(req);
+    const s = enabled && sessions.get(cookie(req, "cart_guest"));
+    if (s)
+      return {
+        joined: true,
+        enabled,
+        csrfToken: s.csrf,
+        state: controllerState(s),
+      };
+    return {
+      joined: false,
+      ...publicState(),
+      ...(enabled ? { csrfToken: challenge(req, reply) } : {}),
+    };
+  });
+  app.get("/api/v1/mobile/state", (req) => controllerState(authenticate(req)));
+  app.post("/api/v1/mobile/join", (req, reply) => {
+    cleanup();
+    assertEnabled();
+    origin(req);
+    game.ensureReady();
+    if (!exact(req.body, ["name"]))
+      fail(400, "INVALID_JOIN", "Supply one display name.");
+    const existing = sessions.get(cookie(req, "cart_guest"));
+    if (existing) {
+      authenticate(req, true);
+      if (displayName(req.body.name).key !== existing.identity.key)
+        fail(
+          409,
+          "ALREADY_JOINED",
+          "Leave your current session before choosing a name.",
+        );
+      return {
+        joined: true,
+        csrfToken: existing.csrf,
+        state: controllerState(existing),
+      };
+    }
+    const b = bootstraps.get(cookie(req, "cart_join"));
+    if (!b || !same(req.headers["x-csrf-token"], b.csrf))
+      fail(403, "CSRF_REQUIRED", "Open the join page before registering.");
+    const a = attempts.get(req.ip) ?? { at: now(), n: 0 };
+    attempts.set(req.ip, a);
+    if (++a.n > 90)
+      fail(
+        429,
+        "JOIN_THROTTLED",
+        "Too many registration attempts. Try again shortly.",
+        { retryAfterMs: Math.max(1, a.at + 60000 - now()) },
+      );
+    const name = displayName(req.body.name);
+    if (
+      [
+        "admin",
+        "administrator",
+        "admin test driver",
+        "system",
+        "cart",
+      ].includes(name.key)
+    )
+      fail(
+        409,
+        "NAME_UNAVAILABLE",
+        "That name is reserved. Choose another display name.",
+      );
+    if (
+      [config.apiToken, config.adminPassword].some((secret) =>
+        name.name.includes(secret),
+      )
+    )
+      fail(400, "INVALID_USER", "Choose a display name without credentials.");
+    let identity = identities.get(name.key);
+    const conflict = [...game.players.values()].some(
+      (p) =>
+        String(p.name ?? "")
+          .trim()
+          .normalize("NFKC")
+          .toLocaleLowerCase("en-US") === name.key &&
+        (!identity || (config.useUserGuid && p.guid !== identity.guid)),
+    );
+    if (
+      conflict ||
+      [...sessions.values()].some((s) => s.identity.key === name.key)
+    )
+      fail(
+        409,
+        "NAME_UNAVAILABLE",
+        "That display name is already in use. Choose another.",
+      );
+    if (sessions.size >= limit)
+      fail(
+        409,
+        "MOBILE_FULL",
+        "The mobile player limit has been reached. Try again when someone leaves.",
+      );
+    if (!identity && identities.size >= 1000)
+      fail(
+        409,
+        "REGISTRY_FULL",
+        "This run's guest name registry is full. Ask the operator to start a new game.",
+      );
+    identity ??= { ...name, guid: randomUUID() };
+    store.saveMobileIdentity(identity, runId);
+    identities.set(identity.key, identity);
+    const s = {
+      sid: token(),
+      csrf: token(),
+      id: randomUUID(),
+      identity,
+      joinedAt: now(),
+      lastSeen: now(),
+      expiresAt: now() + lifetime,
+      lastId: null,
+    };
+    sessions.set(s.sid, s);
+    bootstraps.delete(cookie(req, "cart_join"));
+    setCookie(req, reply, "cart_join", "", 0);
+    setCookie(req, reply, "cart_guest", s.sid, lifetime / 1000);
+    changed();
+    return { joined: true, csrfToken: s.csrf, state: controllerState(s) };
+  });
+  app.post("/api/v1/mobile/commands", (req, reply) => {
+    const s = authenticate(req, true),
+      b = req.body;
+    if (
+      !exact(b, [
+        "requestId",
+        "expectedLevelInstanceId",
+        "expectedAttemptId",
+        "payload",
+      ]) ||
+      typeof b.requestId !== "string" ||
+      !b.requestId ||
+      !object(b.payload) ||
+      Object.keys(b.payload).some((k) => ["user", "userGuid"].includes(k))
+    )
+      fail(
+        400,
+        "INVALID_BODY",
+        "Supply requestId and command parameters; the server owns your identity.",
+      );
+    const receipt = game.admit(
+      {
+        ...b,
+        payload: {
+          ...b.payload,
+          user: s.identity.name,
+          userGuid: s.identity.guid,
+        },
+      },
+      s.id,
+    );
+    s.lastId = receipt.id;
+    s.lastRequestId = b.requestId;
+    return reply.code(202).send(receipt);
+  });
+  app.post("/api/v1/mobile/leave", (req, reply) => {
+    const s = authenticate(req, true);
+    if (!exact(req.body, []))
+      fail(400, "INVALID_BODY", "Supply an empty object.");
+    expire([s]);
+    setCookie(req, reply, "cart_guest", "", 0);
+    changed();
+    return { ok: true };
+  });
+  function adminState() {
+    return {
+      ...publicState(),
+      sessionHours: lifetime / 3600000,
+      players: [...sessions.values()].map((s) => ({
+        id: s.id,
+        name: s.identity.name,
+        joinedAt: s.joinedAt,
+        lastSeen: s.lastSeen,
+        acceptedCount: player(s)?.acceptedCount ?? 0,
+        retryAfterMs: Math.max(0, (player(s)?.nextAllowedAt ?? 0) - game.now()),
+      })),
+    };
+  }
+  app.post("/api/v1/admin/mobile", (req) => {
+    adminSession(req, true);
+    if (!exact(req.body, ["enabled"]) || typeof req.body.enabled !== "boolean")
+      fail(400, "INVALID_MOBILE", "Supply enabled as a boolean.");
+    if (!req.body.enabled) {
+      expire([...sessions.values()]);
+      bootstraps.clear();
+    }
+    enabled = req.body.enabled;
+    changed();
+    return adminState();
+  });
+  app.post("/api/v1/admin/mobile/kick", (req) => {
+    adminSession(req, true);
+    cleanup();
+    if (!exact(req.body, ["id"]) || typeof req.body.id !== "string")
+      fail(400, "INVALID_MOBILE", "Supply a mobile participant id.");
+    const s = [...sessions.values()].find((s) => s.id === req.body.id);
+    if (!s)
+      fail(
+        404,
+        "PARTICIPANT_NOT_FOUND",
+        "That guest session has already ended.",
+      );
+    expire([s]);
+    changed();
+    return { ok: true };
+  });
+  const protectedSecrets = () => [
+    ...[...sessions.values()].flatMap((s) => [s.sid, s.csrf]),
+    ...[...bootstraps.entries()].flatMap(([sid, b]) => [sid, b.csrf]),
+  ];
+  return { publicState, adminState, cleanup, protectedSecrets };
+}

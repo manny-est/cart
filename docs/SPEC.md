@@ -497,3 +497,7 @@ Platform sections must overlap according to bend angle and deck width so the sta
 ### Approved start-pad correction
 
 Use a complete circular start platform to close the visible slit at the course entrance. Render and collision-check the same regular 64-sided polygon. Repair existing saved entrances on startup as well as new courses; preserve run/level identity, level, falls, route, obstacles, finish, battery and player records. This targeted repair supersedes the earlier preservation of the defective saved entrance. Existing normal safe restart behavior still applies.
+
+## Approved mobile participation release
+
+The complete approved optional QR joining/mobile-controller requirements, acceptance criteria and release/deployment safeguards are maintained in [MOBILE_SPEC.md](MOBILE_SPEC.md). They extend this scope and preserve all existing game features.

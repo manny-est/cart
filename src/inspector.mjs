@@ -11,11 +11,18 @@ export const shellQuote = (s) =>
 export class ApiInspector {
   constructor(config) {
     this.config = config;
+    this.guestSecrets = () => [];
     this.entries = [];
     this.sequence = 0;
   }
   redact(value) {
     let text = String(value);
+    let guestSecrets;
+    const maskGuest = (value) =>
+      value.replace(/[a-f0-9]{64}/g, (candidate) => {
+        guestSecrets ??= new Set(this.guestSecrets());
+        return guestSecrets.has(candidate) ? hidden : candidate;
+      });
     // Decode JSON escapes before checking secret fields/values; ordinary bodies keep
     // their original whitespace. Only bodies needing redaction are reserialized.
     if (/^\s*[\[{]/.test(text)) {
@@ -33,6 +40,7 @@ export class ApiInspector {
             this.config.adminPassword,
           ])
             clean = clean.replaceAll(secret, hidden);
+          clean = maskGuest(clean);
           changed ||= clean !== item;
           return clean;
         });
@@ -49,7 +57,7 @@ export class ApiInspector {
       ]))
         if (form) text = text.replaceAll(form, hidden);
     }
-    return text.replace(
+    return maskGuest(text).replace(
       /("(?:password|api[_-]?token|token|secret|authorization|cookie|csrfToken)"\s*:\s*)(?:"(?:\\.|[^"\\])*(?:"|$)|[^,}\]\r\n]*)/gi,
       '$1"[REDACTED]"',
     );
@@ -57,6 +65,7 @@ export class ApiInspector {
   start(req, validToken) {
     if (
       !req.url.startsWith("/api/v1/") ||
+      req.url.startsWith("/api/v1/mobile/") ||
       (req.url.startsWith("/api/v1/admin/") &&
         req.url.split("?")[0] !== "/api/v1/admin/commands")
     )

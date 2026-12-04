@@ -1,3 +1,4 @@
+import { renderJoinPanel, joinDestination } from "./join-qr.mjs";
 const $ = (id) => document.getElementById(id);
 let csrf = "",
   busy = false;
@@ -104,6 +105,7 @@ async function refresh() {
   try {
     const d = await api("state");
     csrf = d.csrfToken;
+    renderMobile(d.mobile);
     serverOffset = d.state.serverTime - Date.now();
     if (manual && manual.state.runId !== d.state.runId) {
       manualReceipt = null;
@@ -353,7 +355,7 @@ $("api-redact").onchange = () => {
   refreshInspector();
 };
 $("refresh-api").onclick = refreshInspector;
-async function copyText(text, area) {
+async function copyText(text, area, feedback = $("api-feedback")) {
   try {
     if (!text) return;
     if (navigator.clipboard?.writeText)
@@ -369,10 +371,12 @@ async function copyText(text, area) {
       if (!document.execCommand("copy")) throw Error();
       if (!area) field.remove();
     }
-    $("api-feedback").textContent = "Copied. Keep revealed tokens private.";
+    feedback.textContent =
+      feedback.id === "api-feedback"
+        ? "Copied. Keep revealed tokens private."
+        : "Join URL copied.";
   } catch {
-    $("api-feedback").textContent =
-      "Select the example text and copy it using your browser.";
+    feedback.textContent = "Select the text and copy it using your browser.";
   }
 }
 $("copy-example").onclick = () =>
@@ -385,5 +389,82 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (!document.hidden) refreshInspector();
 }, 2000);
+
+let mobileBusy = false,
+  mobileInfo = null;
+function renderMobile(info) {
+  mobileInfo = info;
+  if (!mobileBusy) $("mobile-enabled").checked = info.enabled;
+  const target = renderJoinPanel($("admin-join-preview"), info);
+  // Show address warnings even when participation is disabled, before enabling it.
+  $("admin-join-preview").hidden = false;
+  $("mobile-capacity").textContent =
+    `${info.count} / ${info.capacity} registered mobile players · sessions last ${info.sessionHours} hours`;
+  $("copy-join-url").disabled = !target.url;
+  $("mobile-players").replaceChildren();
+  if (!info.players.length) {
+    const tr = document.createElement("tr"),
+      td = document.createElement("td");
+    td.colSpan = 6;
+    td.textContent = "No mobile players have joined.";
+    tr.append(td);
+    $("mobile-players").append(tr);
+  }
+  for (const p of info.players) {
+    const tr = document.createElement("tr");
+    for (const value of [
+      p.name,
+      new Date(p.joinedAt).toLocaleString(),
+      p.acceptedCount,
+      new Date(p.lastSeen).toLocaleTimeString(),
+      p.retryAfterMs > 0 ? `${(p.retryAfterMs / 1000).toFixed(1)}s` : "Ready",
+    ]) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(td);
+    }
+    const td = document.createElement("td"),
+      kick = document.createElement("button");
+    kick.type = "button";
+    kick.textContent = "Kick";
+    kick.setAttribute("aria-label", `Kick ${p.name}`);
+    kick.onclick = async () => {
+      try {
+        await api("mobile/kick", { id: p.id });
+        $("mobile-feedback").textContent = "Guest session ended.";
+        await refresh();
+      } catch (e) {
+        $("mobile-feedback").textContent = e.message;
+      }
+    };
+    td.append(kick);
+    tr.append(td);
+    $("mobile-players").append(tr);
+  }
+}
+$("mobile-enabled").onchange = async () => {
+  if (mobileBusy) return;
+  mobileBusy = true;
+  $("mobile-enabled").disabled = true;
+  try {
+    await api("mobile", { enabled: $("mobile-enabled").checked });
+    $("mobile-feedback").textContent = $("mobile-enabled").checked
+      ? "Joining enabled."
+      : "Joining disabled; guest sessions revoked.";
+  } catch (e) {
+    $("mobile-feedback").textContent = e.message;
+  } finally {
+    mobileBusy = false;
+    $("mobile-enabled").disabled = false;
+    await refresh();
+  }
+};
+$("copy-join-url").onclick = () =>
+  copyText(
+    joinDestination(mobileInfo?.publicOrigin ?? location.origin).url,
+    null,
+    $("mobile-feedback"),
+  );
+
 refresh();
 setInterval(refresh, 1000);

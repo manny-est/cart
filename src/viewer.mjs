@@ -1,3 +1,4 @@
+import { renderJoinPanel } from "./join-qr.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $ = (id) => document.getElementById(id),
@@ -308,6 +309,10 @@ function setup() {
   animate();
 }
 function receive(next) {
+  renderJoinPanel(
+    $("join-panel"),
+    next.mobile ?? { enabled: false, count: 0, capacity: 50 },
+  );
   previous = state;
   state = next;
   serverOffset = next.serverTime - Date.now();

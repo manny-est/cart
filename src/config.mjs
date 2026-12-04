@@ -1,5 +1,24 @@
 import { isIP } from "node:net";
 export function readConfig(env = process.env) {
+  const mobileEnabled = env.MOBILE_JOIN_ENABLED ?? "false",
+    mobileMaxPlayers = Number(env.MOBILE_MAX_PLAYERS ?? 50),
+    mobileSessionHours = Number(env.MOBILE_SESSION_HOURS ?? 8);
+  if (!["true", "false"].includes(mobileEnabled))
+    throw new Error("MOBILE_JOIN_ENABLED must be true or false");
+  if (
+    !Number.isInteger(mobileMaxPlayers) ||
+    mobileMaxPlayers < 1 ||
+    mobileMaxPlayers > 100
+  )
+    throw new Error("MOBILE_MAX_PLAYERS must be an integer from 1 to 100");
+  if (
+    !Number.isFinite(mobileSessionHours) ||
+    mobileSessionHours < 1 / 60 ||
+    mobileSessionHours > 168
+  )
+    throw new Error(
+      "MOBILE_SESSION_HOURS must be from 1/60 (one minute) to 168 (one week)",
+    );
   let publicOrigin;
   if (env.PUBLIC_ORIGIN?.trim()) {
     try {
@@ -72,6 +91,9 @@ export function readConfig(env = process.env) {
   if (!["true", "false"].includes(env.LOGO_ENABLED ?? "false"))
     throw new Error("LOGO_ENABLED must be true or false");
   return {
+    mobileEnabled: mobileEnabled === "true",
+    mobileMaxPlayers,
+    mobileSessionMs: mobileSessionHours * 3600000,
     logoEnabled: env.LOGO_ENABLED === "true",
     logoFile: env.LOGO_FILE?.trim() || null,
     publicOrigin,

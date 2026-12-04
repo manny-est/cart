@@ -273,3 +273,151 @@ openapi.paths["/api/v1/admin/api-inspector"] = {
 
 openapi.paths["/api/v1/state"].get.description =
   "Includes battery remainingMs/capacityMs, started/running and remainingSeconds at current headlight draw; presentation contains the public banner and roof logo URL. RECHARGING lasts two seconds before same-level respawn without a fall.";
+
+openapi.components.securitySchemes.guestSession = {
+  type: "apiKey",
+  in: "cookie",
+  name: "cart_guest",
+};
+openapi.components.securitySchemes.joinChallenge = {
+  type: "apiKey",
+  in: "cookie",
+  name: "cart_join",
+};
+const guestCsrf = [
+  {
+    name: "X-CSRF-Token",
+    in: "header",
+    required: true,
+    schema: { type: "string" },
+    description:
+      "Session-bound token from /api/v1/mobile/session. Never use the integration token.",
+  },
+];
+const jsonBody = (schema) => ({
+  required: true,
+  content: { "application/json": { schema } },
+});
+const guestCommands = structuredClone(commandSchema);
+guestCommands.required = ["requestId", "payload"];
+for (const choice of guestCommands.properties.payload.oneOf) {
+  choice.required = ["command"];
+  delete choice.properties.user;
+  delete choice.properties.userGuid;
+}
+openapi.paths["/join"] = {
+  get: {
+    summary: "Lightweight phone registration/controller HTML; no 3D bundle",
+    responses: { 200: response("Mobile page; joining is disabled by default") },
+  },
+};
+openapi.paths["/api/v1/mobile/session"] = {
+  get: {
+    summary:
+      "Own guest session or prejoin CSRF challenge; no privileged credentials",
+    description:
+      "Returns joined/enabled, own csrfToken and minimal state when authenticated. Otherwise returns enabled/count/capacity and a challenge while enabled. Responses are no-store; cookies HttpOnly/SameSite/HTTPS-Secure.",
+    responses: {
+      200: response("Session or join challenge"),
+      403: response("Cross-site request rejected"),
+      429: response("Request/challenge capacity exceeded"),
+    },
+  },
+};
+openapi.paths["/api/v1/mobile/join"] = {
+  post: {
+    summary:
+      "Atomically claim a unique normalized name and create a temporary guest session",
+    security: [{ joinChallenge: [] }, { guestSession: [] }],
+    parameters: guestCsrf,
+    requestBody: jsonBody({
+      type: "object",
+      additionalProperties: false,
+      required: ["name"],
+      properties: { name: { type: "string", minLength: 1, maxLength: 48 } },
+    }),
+    responses: {
+      200: response("Registered session and own CSRF/minimal state"),
+      400: response("Invalid name"),
+      403: response("Joining disabled or origin/CSRF rejected"),
+      409: response("Name unavailable, capacity or registry full"),
+      429: response("Registration throttle"),
+    },
+  },
+};
+openapi.paths["/api/v1/mobile/state"] = {
+  get: {
+    summary:
+      "Poll own cooldown/result and compact game status about once per second while visible",
+    security: [{ guestSession: [] }],
+    description:
+      "Contains serverTime, name, nextAllowedAt, cooldownMs, acceptedCount, phase, level, lights, steering, battery, run/level/attempt IDs, lastRequestId, own lastCommand and movement settings. Never includes course geometry, other players, full feed, guest UUID or privileged credentials.",
+    responses: {
+      200: response("Compact authenticated state"),
+      401: response("Session expired/revoked"),
+      403: response("Joining disabled/cross-site"),
+    },
+  },
+};
+openapi.paths["/api/v1/mobile/commands"] = {
+  post: {
+    summary:
+      "Submit one discrete command with server-owned guest identity through normal admission",
+    security: [{ guestSession: [] }],
+    parameters: guestCsrf,
+    requestBody: jsonBody(guestCommands),
+    responses: {
+      ...openapi.paths["/api/v1/commands"].post.responses,
+      401: response("Guest session expired/revoked"),
+      403: response("Disabled/origin/CSRF rejected"),
+    },
+  },
+};
+openapi.paths["/api/v1/mobile/leave"] = {
+  post: {
+    summary:
+      "Revoke own session and cancel only its unstarted work; retain name mapping, statistics and cooldown",
+    security: [{ guestSession: [] }],
+    parameters: guestCsrf,
+    requestBody: jsonBody({ type: "object", additionalProperties: false }),
+    responses: {
+      200: response("Left game"),
+      401: response("Session expired/revoked"),
+      403: response("Disabled/origin/CSRF rejected"),
+    },
+  },
+};
+for (const [path, properties, required, summary] of [
+  [
+    "/api/v1/admin/mobile",
+    { enabled: { type: "boolean" } },
+    ["enabled"],
+    "Toggle mobile participation until restart; disable revokes guests and their unstarted work",
+  ],
+  [
+    "/api/v1/admin/mobile/kick",
+    { id: { type: "string" } },
+    ["id"],
+    "Revoke one participant id from admin/state; does not delete statistics or ban identity",
+  ],
+])
+  openapi.paths[path] = {
+    post: {
+      summary,
+      security: [{ adminSession: [] }],
+      parameters: openapi.paths["/api/v1/admin/actions"].post.parameters,
+      requestBody: jsonBody({
+        type: "object",
+        additionalProperties: false,
+        required,
+        properties,
+      }),
+      responses: {
+        200: response("Updated participation"),
+        400: response("Invalid body"),
+        401: response("Administrator session required"),
+        403: response("Origin/CSRF rejected"),
+        404: response("Guest session already ended"),
+      },
+    },
+  };

@@ -784,3 +784,125 @@ summary {
     top: 12rem;
   }
 }
+
+.join-panel {
+  position: fixed;
+  left: 2.5rem;
+  top: 11rem;
+  width: 280px;
+  padding: 1rem;
+  border: 1px solid #c5d2bd;
+  border-radius: 12px;
+  background: #fffef8;
+  color: #14392d;
+  box-shadow: 0 8px 30px #183b2115;
+  text-align: center;
+  z-index: 2;
+}
+.join-panel h2 {
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.65rem;
+}
+.join-panel img,
+.admin-join-preview img {
+  display: block;
+  width: 240px;
+  height: 240px;
+  max-width: 100%;
+  margin: 0 auto;
+  image-rendering: pixelated;
+  background: white;
+}
+.join-panel p {
+  font-size: 0.8rem;
+  margin: 0.6rem 0;
+}
+.join-panel strong {
+  display: block;
+  font-size: 0.7rem;
+  color: #53664f;
+}
+.join-panel a,
+.admin-join-preview a {
+  display: block;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  margin: 0.6rem 0 0;
+}
+.join-warning {
+  color: #9e3b27;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.admin-join-preview {
+  max-width: 300px;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #c5d2bd;
+  border-radius: 10px;
+  background: #fffef8;
+}
+@media (max-width: 700px) {
+  .join-panel {
+    left: 1rem;
+    top: 12.8rem;
+    width: 170px;
+    padding: 0.6rem;
+    max-height: calc(100dvh - 23rem);
+    overflow: auto;
+  }
+  .join-panel img {
+    width: 148px;
+    height: 148px;
+  }
+  .join-panel h2 {
+    font-size: 0.75rem;
+    margin-bottom: 0.4rem;
+  }
+  .join-panel p,
+  .join-panel a {
+    font-size: 0.65rem;
+  }
+  .join-panel strong {
+    font-size: 0.6rem;
+  }
+  body:has(#message-banner:not([hidden])) .join-panel {
+    top: calc(12rem + 15vh + 1rem);
+    max-height: calc(100dvh - 24rem - 15vh);
+  }
+}
+@media (min-width: 701px) and (max-height: 760px) {
+  .join-panel {
+    width: 220px;
+    padding: 0.8rem;
+    top: 10rem;
+    max-height: calc(100dvh - 19rem);
+    overflow: auto;
+  }
+  .join-panel img {
+    width: 190px;
+    height: 190px;
+  }
+}
+@media (max-width: 380px) {
+  .join-panel {
+    width: calc(100vw - 14rem);
+  }
+  .join-panel img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  body:has(#join-panel:not([hidden])) #message-banner {
+    top: 2rem;
+    left: 15.5rem;
+    right: 21.5rem;
+    transform: none;
+    width: auto;
+    max-width: none;
+    max-height: 15vh;
+  }
+}

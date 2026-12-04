@@ -61,6 +61,36 @@ async function action(action, extra = {}) {
   assert.equal(response.status, 200);
   return response.json();
 }
+async function mobileJoin(name) {
+  const bootstrap = await request("/api/v1/mobile/session");
+  const b = await bootstrap.json();
+  const challenge = bootstrap.headers
+    .getSetCookie()
+    .find((x) => x.startsWith("cart_join="))
+    .split(";")[0];
+  const joined = await request(
+    "/api/v1/mobile/join",
+    { name },
+    { cookie: challenge, "X-CSRF-Token": b.csrfToken },
+  );
+  assert.equal(joined.status, 200);
+  const data = await joined.json();
+  return {
+    cookie: joined.headers
+      .getSetCookie()
+      .find((x) => x.startsWith("cart_guest="))
+      .split(";")[0],
+    "X-CSRF-Token": data.csrfToken,
+  };
+}
+async function mobileEnable(enabled) {
+  const r = await request(
+    "/api/v1/admin/mobile",
+    { enabled },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  assert.equal(r.status, 200);
+}
 async function command(
   command,
   user = randomUUID(),
@@ -124,7 +154,7 @@ async function start(settings = {}) {
     "LOGO_ENABLED=true",
     "-e",
     `USER_COMMAND_COOLDOWN_SECONDS=${settings.cooldown ?? 60}`,
-    image,
+    settings.image ?? image,
   ]);
   locate();
   await until(async () => {
@@ -168,6 +198,33 @@ try {
   ]);
   stage = "initial startup";
   docker(["volume", "create", volume]);
+  if (process.env.CART_UPGRADE_FROM) {
+    stage = "upgrade from previous published version";
+    await start({ image: process.env.CART_UPGRADE_FROM });
+    await login();
+    await action("newRun", { seed: "upgrade-fixture" });
+    assert.equal((await command("honk", "Upgrade player")).status, 202);
+    const old = await state();
+    const savedBanner = await request(
+      "/api/v1/admin/banner",
+      { enabled: true, text: "Upgrade fixture" },
+      { cookie, "X-CSRF-Token": csrf },
+    );
+    assert.equal(savedBanner.status, 200);
+    await start();
+    const upgraded = await state();
+    assert.equal(upgraded.runId, old.runId);
+    assert.deepEqual(upgraded.course, old.course);
+    assert.equal(upgraded.falls, old.falls);
+    assert.equal(upgraded.presentation.banner.text, "Upgrade fixture");
+    const admin = await login();
+    assert.equal(
+      admin.players.find((p) => p.name === "Upgrade player").acceptedCount,
+      1,
+    );
+    assert.equal((await command("honk", "Upgrade player")).status, 429);
+    assert.equal(upgraded.mobile.enabled, false);
+  }
   await start();
   await login();
   await action("newRun", { seed: "release-verification" });
@@ -193,6 +250,32 @@ try {
   assert.equal(
     (await command("forward", "invalid", { distance: 21 })).status,
     400,
+  );
+  stage = "mobile participation and volume identity";
+  assert.equal((await state()).mobile.enabled, false);
+  await mobileEnable(true);
+  const mobile = await mobileJoin("Mobile persistence player");
+  const mobileIntent = {
+    requestId: randomUUID(),
+    payload: { command: "honk" },
+  };
+  const mobileAccepted = await request(
+    "/api/v1/mobile/commands",
+    mobileIntent,
+    mobile,
+  );
+  assert.equal(mobileAccepted.status, 202);
+  const again = await request("/api/v1/mobile/commands", mobileIntent, mobile);
+  assert.equal((await mobileAccepted.json()).id, (await again.json()).id);
+  assert.equal(
+    (
+      await request(
+        "/api/v1/mobile/commands",
+        { ...mobileIntent, requestId: randomUUID() },
+        mobile,
+      )
+    ).status,
+    429,
   );
   stage = "movement and falls";
   const steer = await command("steerRight");
@@ -258,6 +341,29 @@ try {
   );
   const restored = await login();
   assert.equal(
+    (await state()).mobile.enabled,
+    false,
+    "Runtime toggle resets to environment at startup",
+  );
+  await mobileEnable(true);
+  const rejoined = await mobileJoin("Mobile persistence player");
+  assert.equal(
+    (
+      await request(
+        "/api/v1/mobile/commands",
+        { requestId: randomUUID(), payload: { command: "honk" } },
+        rejoined,
+      )
+    ).status,
+    429,
+    "Restart/rejoin retains player cooldown",
+  );
+  assert.equal(
+    (await request("/api/v1/mobile/commands", mobileIntent, mobile)).status,
+    401,
+    "Old authentication expired",
+  );
+  assert.equal(
     restored.players.find((p) => p.name === "Persistence player").acceptedCount,
     1,
   );
@@ -289,6 +395,23 @@ try {
     { cookie, "X-CSRF-Token": csrf },
   );
   assert.equal(manual.status, 202);
+  await mobileEnable(true);
+  const guidGuest = await mobileJoin("Mobile GUID player");
+  assert.equal(
+    (
+      await request(
+        "/api/v1/mobile/commands",
+        { requestId: randomUUID(), payload: { command: "honk" } },
+        guidGuest,
+      )
+    ).status,
+    202,
+  );
+  const withGuest = await login();
+  assert.match(
+    withGuest.players.find((p) => p.name === "Mobile GUID player").guid,
+    /^[a-f0-9-]{36}$/,
+  );
   await start({ cooldown: 0 });
   await login();
   await action("newRun", { seed: "release-browser" });
@@ -299,6 +422,24 @@ try {
     });
     execFileSync(process.execPath, ["test/browser.mjs"], {
       env: { ...env, CART_TEST_URL: url },
+      stdio: "inherit",
+    });
+  }
+  if (
+    process.env.CART_VERIFY_BROWSER === "1" ||
+    process.env.CART_VERIFY_MOBILE_BROWSER === "1"
+  ) {
+    await start({ cooldown: 5 });
+    await login();
+    await action("newRun", { seed: "release-mobile" });
+    execFileSync(process.execPath, ["test/mobile-browser.mjs"], {
+      env: {
+        ...env,
+        CART_TEST_URL: url,
+        CART_TEST_ISOLATED: "1",
+        CART_MOBILE_TEST_OUTPUT:
+          process.env.CART_MOBILE_TEST_OUTPUT ?? join(backup, "mobile-browser"),
+      },
       stdio: "inherit",
     });
   }
@@ -366,9 +507,11 @@ try {
     "ADMIN_PASSWORD",
     "-e",
     "API_TOKEN",
+    "-e",
+    "MOBILE_JOIN_ENABLED=true",
     image,
   ]);
-  const offline = `import assert from 'node:assert/strict';let ready=false;for(let i=0;i<60;i++){try{ready=(await fetch('http://127.0.0.1:3000/readyz')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,50));}assert.ok(ready);for(const path of ['/','/admin','/docs','/assets/viewer.js','/api/v1/state'])assert.equal((await fetch('http://127.0.0.1:3000'+path)).status,200);let blocked=false;try{await fetch('https://example.com',{signal:AbortSignal.timeout(1200)});}catch{blocked=true;}assert.ok(blocked);`;
+  const offline = `import assert from 'node:assert/strict';let ready=false;for(let i=0;i<60;i++){try{ready=(await fetch('http://127.0.0.1:3000/readyz')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,50));}assert.ok(ready);for(const path of ['/','/admin','/docs','/assets/viewer.js','/api/v1/state'])assert.equal((await fetch('http://127.0.0.1:3000'+path)).status,200);const b=await fetch('http://127.0.0.1:3000/api/v1/mobile/session');const j=await b.json();const ck=b.headers.getSetCookie()[0].split(';')[0];const r=await fetch('http://127.0.0.1:3000/api/v1/mobile/join',{method:'POST',headers:{'Content-Type':'application/json',cookie:ck,'X-CSRF-Token':j.csrfToken},body:JSON.stringify({name:'Offline phone'})});assert.equal(r.status,200);const g=await r.json();const gc=r.headers.getSetCookie().find(x=>x.startsWith('cart_guest=')).split(';')[0];assert.equal((await fetch('http://127.0.0.1:3000/api/v1/mobile/commands',{method:'POST',headers:{'Content-Type':'application/json',cookie:gc,'X-CSRF-Token':g.csrfToken},body:JSON.stringify({requestId:'offline-mobile',payload:{command:'honk'}})})).status,202);let blocked=false;try{await fetch('https://example.com',{signal:AbortSignal.timeout(1200)});}catch{blocked=true;}assert.ok(blocked);`;
   docker(["exec", name, "node", "--input-type=module", "-e", offline]);
   const result = {
     image,
@@ -384,6 +527,7 @@ try {
     revision: labels["org.opencontainers.image.revision"],
     checks: [
       "image privacy",
+      "mobile sessions, shared retries/cooldown, volume identity and offline guest commands",
       "persistent banner, roof logo and protected API inspector",
       "battery admission, restart preservation and level recharge",
       "non-root startup",

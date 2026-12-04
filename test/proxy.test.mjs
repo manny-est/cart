@@ -381,6 +381,59 @@ for (const canonical of [false, true])
         ).status,
         200,
       );
+      const adminHeaders = {
+        cookie,
+        origin: base,
+        "X-CSRF-Token": state.body.csrfToken,
+      };
+      assert.equal(
+        (await request("/api/v1/admin/mobile", { enabled: true }, adminHeaders))
+          .status,
+        200,
+      );
+      const challenge = await request("/api/v1/mobile/session");
+      assert.ok(challenge.headers["set-cookie"][0].includes("; Secure"));
+      const phoneJoin = await request(
+        "/api/v1/mobile/join",
+        { name: "TLS guest" },
+        {
+          cookie: challenge.headers["set-cookie"][0].split(";")[0],
+          origin: base,
+          "X-CSRF-Token": challenge.body.csrfToken,
+        },
+      );
+      assert.equal(phoneJoin.status, 200);
+      const guestCookie = phoneJoin.headers["set-cookie"].find((x) =>
+        x.startsWith("cart_guest="),
+      );
+      assert.ok(guestCookie.includes("; Secure"));
+      const guestHeaders = {
+        cookie: guestCookie.split(";")[0],
+        origin: base,
+        "X-CSRF-Token": phoneJoin.body.csrfToken,
+      };
+      const guestCommand = {
+        requestId: "proxy-mobile",
+        payload: { command: "honk" },
+      };
+      assert.equal(
+        (
+          await request("/api/v1/mobile/commands", guestCommand, {
+            ...guestHeaders,
+            origin: "https://other.example.test",
+          })
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await request("/api/v1/mobile/commands", guestCommand, guestHeaders))
+          .status,
+        202,
+      );
+      assert.equal(
+        (await request("/api/v1/admin/state", null, guestHeaders)).status,
+        401,
+      );
       const ws = new WebSocket(base.replace("https:", "wss:") + "/ws", {
         rejectUnauthorized: false,
         origin: base,
@@ -471,6 +524,42 @@ for (const canonical of [false, true])
             .getByRole("button", { name: "Resume", exact: true })
             .click();
           assert.equal(app.game.world.phase, "ACTIVE");
+          const phoneContext = await browser.newContext({
+            ignoreHTTPSErrors: true,
+            viewport: { width: 390, height: 844 },
+            isMobile: true,
+            hasTouch: true,
+          });
+          const phone = await phoneContext.newPage();
+          await phone.goto(base + "/join");
+          await phone.locator("#guest-name").fill("TLS browser");
+          await phone
+            .getByRole("button", { name: "Join game", exact: true })
+            .click();
+          await phone
+            .getByRole("heading", { name: "Ready to drive", exact: true })
+            .waitFor();
+          const guestSession = (await phoneContext.cookies()).find(
+            (c) => c.name === "cart_guest",
+          );
+          assert.ok(
+            guestSession?.secure &&
+              guestSession.httpOnly &&
+              guestSession.sameSite === "Strict",
+          );
+          assert.ok(
+            !(await phoneContext.cookies()).some(
+              (c) => c.name === "cart_session",
+            ),
+          );
+          await phone
+            .getByRole("button", { name: "Honk", exact: true })
+            .click();
+          await phone
+            .locator("#guest-outcome")
+            .filter({ hasText: "honk:" })
+            .waitFor();
+          await phoneContext.close();
           const viewer = await context.newPage();
           await viewer.goto(base + "/");
           await viewer.waitForFunction(
