@@ -4,9 +4,9 @@ One cart. Everyone drives. A lightweight shared-screen department game with **op
 
 ![Actual game with QR joining](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/mobile-game-qr.png)
 
-One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.3.1**; also available as **latest** for linux/amd64 and linux/arm64.
+One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.4.0**; also available as **latest** for linux/amd64 and linux/arm64.
 
-Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.3.1), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
+Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.4.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
 
 ## Install without a source build
 
@@ -15,7 +15,7 @@ Create a directory with this `compose.yaml`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:1.3.1
+    image: mannyest/cart:1.4.0
     ports:
       - "3000:3000"
     environment:
@@ -58,7 +58,7 @@ docker compose up -d --wait
 
 Open `http://YOUR_HOST:3000`, administration at `/admin`, and phone joining at `/join`. Change the left port to publish another host port, such as `8085:3000`; the right port stays 3000. The published volume preserves your game when containers are replaced. Do not run multiple application instances against the same world volume.
 
-You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.3.1/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.3.1/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
+You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.4.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.4.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
 
 For `docker run`, use a plain unquoted environment file with generated hex/URL-safe values:
 
@@ -66,7 +66,7 @@ For `docker run`, use a plain unquoted environment file with generated hex/URL-s
 docker run -d --name golf-cart -p 3000:3000 --env-file .env \
   -v cart-data:/data --init --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
-  --restart unless-stopped mannyest/cart:1.3.1
+  --restart unless-stopped mannyest/cart:1.4.0
 ```
 
 ## Invite phones
@@ -83,19 +83,19 @@ Admin can copy/preview the QR/link, inspect participants/cooldowns and kick a se
 
 ## Settings
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| ADMIN_PASSWORD | Required | Shared admin password; no username or default credential. |
-| API_TOKEN | Required | Separate controller integration Bearer token; never sent to guests. |
-| MOBILE_JOIN_ENABLED | false | Initial joining state at each startup; admin can toggle until restart. |
-| MOBILE_MAX_PLAYERS | 50 | Concurrent registered guests; integer 1–100. |
-| MOBILE_SESSION_HOURS | 8 | Absolute guest lifetime; one minute through one week. |
-| PUBLIC_ORIGIN | Empty | Canonical browser origin, e.g. https://cart.example.test, for HTTPS proxies and joining. |
-| TRUSTED_PROXY_CIDRS | Empty | Explicit trusted proxy peers only; arbitrary forwarding headers stay untrusted. |
-| USE_USER_GUID | false | Name identity by default; true requires stable UUIDs from API callers. Mobile UUIDs are assigned by the server. |
-| USER_COMMAND_COOLDOWN_SECONDS | 5 | Independent player cooldown; zero disables this gameplay gate. |
-| LOGO_ENABLED | false | Optional original MIT golf-ball roof graphic. |
-| LOGO_FILE | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB; see full guide. |
+| Variable                      | Default  | Meaning                                                                                                         |
+| ----------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| ADMIN_PASSWORD                | Required | Shared admin password; no username or default credential.                                                       |
+| API_TOKEN                     | Required | Separate controller integration Bearer token; never sent to guests.                                             |
+| MOBILE_JOIN_ENABLED           | false    | Initial joining state at each startup; admin can toggle until restart.                                          |
+| MOBILE_MAX_PLAYERS            | 50       | Concurrent registered guests; integer 1–100.                                                                    |
+| MOBILE_SESSION_HOURS          | 8        | Absolute guest lifetime; one minute through one week.                                                           |
+| PUBLIC_ORIGIN                 | Empty    | Canonical browser origin, e.g. https://cart.example.test, for HTTPS proxies and joining.                        |
+| TRUSTED_PROXY_CIDRS           | Empty    | Explicit trusted proxy peers only; arbitrary forwarding headers stay untrusted.                                 |
+| USE_USER_GUID                 | false    | Name identity by default; true requires stable UUIDs from API callers. Mobile UUIDs are assigned by the server. |
+| USER_COMMAND_COOLDOWN_SECONDS | 5        | Independent player cooldown; zero disables this gameplay gate.                                                  |
+| LOGO_ENABLED                  | false    | Optional original MIT golf-ball roof graphic.                                                                   |
+| LOGO_FILE                     | Empty    | Optional mounted PNG/JPEG/WebP up to 2 MiB; see full guide.                                                     |
 
 Set `PUBLIC_ORIGIN` to your public HTTPS origin and use that origin for viewer/admin/join. Configure the reverse proxy for WebSockets and HTTPS → HTTP forwarding. You do not need proxy IP discovery just to validate canonical origins. Trusted forwarding CIDRs are a separate choice; never enable arbitrary forwarded-header trust. [Nginx/NPM/Swarm guide](https://github.com/manny-est/cart/blob/main/docs/REVERSE_PROXY.md).
 
@@ -117,11 +117,11 @@ For Node-RED, set the HTTP Request node to POST, keep the outer payload envelope
 ```javascript
 msg.headers = {
   "Content-Type": "application/json",
-  "Authorization": "Bearer " + env.get("CART_API_TOKEN")
+  Authorization: "Bearer " + env.get("CART_API_TOKEN"),
 };
 msg.payload = {
   requestId: msg.commandRequestId,
-  payload: { command: "forward", user: msg.playerName, distance: 5 }
+  payload: { command: "forward", user: msg.playerName, distance: 5 },
 };
 return msg;
 ```
@@ -139,18 +139,22 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-Retain the same volume and private configuration. Refresh viewers/admin after updating. Stop with `docker compose down`; **do not add -v** unless intentionally deleting game data. For rollback, pin the previous working numbered image (1.1.1 before this feature), recreate with its existing volume, and retain a stopped-container database/config backup before upgrading. No numbered release is overwritten. `latest` advances only after stable-release checks and fresh-pull verification pass.
+Retain the same volume and private configuration. Refresh viewers/admin after updating. Stop with `docker compose down`; **do not add -v** unless intentionally deleting game data. For rollback, pin the previous working numbered image (1.3.1 before this release), recreate with its existing volume, and retain a stopped-container database/config backup before upgrading. No numbered release is overwritten. `latest` advances only after stable-release checks and fresh-pull verification pass.
 
 Original code/procedural assets are MIT licensed. [License](https://github.com/manny-est/cart/blob/main/LICENSE), [dependency notices](https://github.com/manny-est/cart/blob/main/docs/THIRD_PARTY_NOTICES.md), [security/private reporting](https://github.com/manny-est/cart/blob/main/SECURITY.md), [acceptance evidence](https://github.com/manny-est/cart/blob/main/docs/ACCEPTANCE.md). Automated phone testing uses Chromium mobile profiles and actual QR decoding; physical iPhone/Android cameras and iOS Safari are not claimed.
 
 ## New in 1.3
 
-Dark night HUD/cards, mobile reactions (👍 🤬 😂 🪿), authenticated Test drive cooldown exemption, loose falling bags and battery depletion shudder/flicker. Battery falls gradually from seven minutes on level 1 to five on level 10, with headlights taking 25% more power (5:36 to 4:00). Twenty executed, unsuppressed honks in one level summon a once-per-run goose rescue. It walks aboard and collision-checks its forward/reverse drive to the finish. A successful rescue permanently unlocks a goose club-head cover. New game restores rescue availability; the cosmetic survives resets. Normal controls and admission rules remain available outside rescue; stop/pause can interrupt it.
+Dark night HUD/cards, mobile reactions (👍 🤬 😂 🪿), authenticated Test drive cooldown exemption, loose falling bags and battery depletion shudder/flicker. Battery falls gradually from seven minutes on level 1 to five on level 10, with headlights taking 25% more power (5:36 to 4:00). Twenty executed, unsuppressed honks in one level summon a goose rescue, available once per ten-level band from 1.4.0. It walks aboard and collision-checks its forward/reverse drive to the finish. A successful rescue permanently unlocks a goose club-head cover. New game restores rescue availability; the cosmetic survives resets. Normal controls and admission rules remain available outside rescue; stop/pause can interrupt it.
 
 ### Visibility corrections introduced in 1.3.1
 
 The larger goose now approaches on the visible side for 4.5 seconds and boards for two seconds, keeping its head visible while driving. Existing earned cosmetics are shown as a distinct plush head cover behind the roof and an earned badge. All clubs are shorter and clear the roof while swaying. Mobile reactions now rise from the cart's world position, grow slightly and fade over four seconds; reduced-motion mode uses a stationary fade. Progress and earned awards are preserved on upgrade. Refresh old viewer tabs after replacing the container.
 
-### 1.3.1 documentation maintenance
+### Documentation maintenance
 
 Current proxy/image examples, battery/mobile/goose help, environment recreation and viewer refresh troubleshooting, refreshed screenshots, developer verification instructions and clarified public reaction metadata. Backup guidance uses a fresh private directory and clears old database journals before restoring a complete snapshot. Gameplay and configuration defaults are unchanged.
+
+## New in 1.4.0
+
+Seeded courses mix boxes, solid bushes and flagged cups. Irregular sand is crossable at one-quarter forward speed or one-half reverse speed, with a protected grass route. Existing saved courses remain intact until progression. Goose availability renews each ten-level band without stacking; Admin shows status and can reset availability without resetting progress. Compact desktop controls keep driving beside game/goose tools; phone layouts stack, with player history/settings in expandable sections. Water hazards are deferred.

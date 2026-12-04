@@ -4,7 +4,7 @@
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
-> Development worktree: **unreleased 1.4.0** includes the goose-band/hazard preview described below. Publication/deployment is on hold; installation links still target the published **1.3.1**.
+> **1.4.0:** mixed course hazards, crossable sand, a goose rescue per ten-level band, and compact admin controls.
 
 One cart. Everyone drives. Coworkers join by phone or send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
@@ -32,8 +32,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.3.1/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.3.1/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v1.4.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v1.4.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -49,7 +49,7 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.3.1}"
+    image: "${CART_IMAGE:-mannyest/cart:1.4.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -91,7 +91,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.3.1
+  mannyest/cart:1.4.0
 ```
 
 ## Join and drive from a phone
@@ -128,23 +128,23 @@ USER_COMMAND_COOLDOWN_SECONDS=5
 CART_PORT=3000
 ```
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `ADMIN_PASSWORD` | Required | Shared password for `/admin`; no username. Changing it requires container recreation and invalidates sessions. |
-| `API_TOKEN` | Required | Separate Bearer token for controller integrations. Keep it out of frontend code. |
-| `USE_USER_GUID` | `false` | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command. |
-| `USER_COMMAND_COOLDOWN_SECONDS` | `5` | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject. |
-| `MOBILE_JOIN_ENABLED` | `false` | Initial joining state on each startup. Admin can toggle it until the next restart. |
-| `MOBILE_MAX_PLAYERS` | `50` | Maximum concurrently registered guest sessions; integer 1–100. |
-| `MOBILE_SESSION_HOURS` | `8` | Absolute guest session lifetime; from 1/60 hour (one minute) through 168 hours. |
-| `PUBLIC_ORIGIN` | Empty | Canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. See the proxy guide. |
-| `LOGO_ENABLED` | `false` | Show the bundled original MIT golf-ball roof graphic. |
-| `LOGO_FILE` | Empty | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled. |
-| `TRUSTED_PROXY_CIDRS` | Empty | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust. |
-| `CART_PORT` | `3000` | Compose host port (or `IP:PORT` binding); container port stays 3000. |
-| `CART_IMAGE` | `mannyest/cart:1.3.1` | Optional portable Compose image override, such as `mannyest/cart:latest`. |
-| `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
-| `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
+| Variable                        | Default               | Purpose                                                                                                                      |
+| ------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_PASSWORD`                | Required              | Shared password for `/admin`; no username. Changing it requires container recreation and invalidates sessions.               |
+| `API_TOKEN`                     | Required              | Separate Bearer token for controller integrations. Keep it out of frontend code.                                             |
+| `USE_USER_GUID`                 | `false`               | `false`: normalized, trimmed, case-insensitive names identify players. `true`: require a stable UUID on every command.       |
+| `USER_COMMAND_COOLDOWN_SECONDS` | `5`                   | Independent non-negative cooldown per player; `0` disables it. Blank/non-finite values reject.                               |
+| `MOBILE_JOIN_ENABLED`           | `false`               | Initial joining state on each startup. Admin can toggle it until the next restart.                                           |
+| `MOBILE_MAX_PLAYERS`            | `50`                  | Maximum concurrently registered guest sessions; integer 1–100.                                                               |
+| `MOBILE_SESSION_HOURS`          | `8`                   | Absolute guest session lifetime; from 1/60 hour (one minute) through 168 hours.                                              |
+| `PUBLIC_ORIGIN`                 | Empty                 | Canonical browser origin, e.g. `https://cart.example.test`, for TLS proxies without proxy IP discovery. See the proxy guide. |
+| `LOGO_ENABLED`                  | `false`               | Show the bundled original MIT golf-ball roof graphic.                                                                        |
+| `LOGO_FILE`                     | Empty                 | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled.                                            |
+| `TRUSTED_PROXY_CIDRS`           | Empty                 | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust.   |
+| `CART_PORT`                     | `3000`                | Compose host port (or `IP:PORT` binding); container port stays 3000.                                                         |
+| `CART_IMAGE`                    | `mannyest/cart:1.4.0` | Optional portable Compose image override, such as `mannyest/cart:latest`.                                                    |
+| `PORT`                          | `3000`                | Advanced direct-container application port; update the published container port and health check if changing this.           |
+| `DATA_PATH`                     | `/data/cart.sqlite`   | Advanced SQLite path. Keep it in the persistent `/data` mount.                                                               |
 
 No separate browser steering settings or controller token are needed for the admin Test drive controls. Distance and steering increments are chosen in the Test drive panel. The player cooldown and GUID mode are deployment settings; the authenticated admin-only cooldown exemption is a persistent Test drive toggle.
 
@@ -183,16 +183,16 @@ In `/admin`, select **Appearance** to edit the message banner and toggle it on/o
 Set `LOGO_ENABLED=true` to put the included original MIT golf-ball graphic on the roof. To use your own image, add a read-only mount and point `LOGO_FILE` at the container path, for example:
 
 ```yaml
-    environment:
-      MOBILE_JOIN_ENABLED: "${MOBILE_JOIN_ENABLED:-false}"
-      MOBILE_MAX_PLAYERS: "${MOBILE_MAX_PLAYERS:-50}"
-      MOBILE_SESSION_HOURS: "${MOBILE_SESSION_HOURS:-8}"
-      LOGO_ENABLED: "true"
-      LOGO_FILE: "/branding/roof.png"
-      # Retain your existing secrets and other settings.
-    volumes:
-      - cart-data:/data
-      - ./roof.png:/branding/roof.png:ro
+environment:
+  MOBILE_JOIN_ENABLED: "${MOBILE_JOIN_ENABLED:-false}"
+  MOBILE_MAX_PLAYERS: "${MOBILE_MAX_PLAYERS:-50}"
+  MOBILE_SESSION_HOURS: "${MOBILE_SESSION_HOURS:-8}"
+  LOGO_ENABLED: "true"
+  LOGO_FILE: "/branding/roof.png"
+  # Retain your existing secrets and other settings.
+volumes:
+  - cart-data:/data
+  - ./roof.png:/branding/roof.png:ro
 ```
 
 Custom files must be readable by the non-root runtime and be PNG, JPEG or WebP, at most 2 MiB; a square transparent image around 256–512 px works well. A missing/unsupported file rejects startup. Custom SVG/remote URLs are not accepted; the safe bundled SVG remains the default. Recreate the container after changing logo configuration. For Swarm, make the mounted image/config available on the service’s node. No remote asset downloads or upload service are required.
@@ -205,7 +205,7 @@ Choose a command and use **Copy command** for the exact current URL/token/GUID s
 
 ![Actual admin API pane with redacted synthetic test traffic](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-api.png)
 
-New courses use seeded template generator v2: obstacles vary across the platform, including the center, with a smooth protected route reserving a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units between obstacle edges. Version 1.1.1 adds a circular start pad with matching collision support. Existing saved courses automatically receive this entrance repair without resetting progress, obstacles or player data. The remainder of saved geometry stays intact; generator changes apply as levels advance or a new game is intentionally started. Dark-level completion text has an opaque high-contrast card, and headlights reset off on each level advance.
+New courses use seeded template generator v3: obstacles vary across the platform, including the center, with a smooth protected route reserving a 1.5-scaled cart footprint (10.5 × 6 units) and at least 10.5 units between obstacle edges. Version 1.1.1 adds a circular start pad with matching collision support. Existing saved courses automatically receive this entrance repair without resetting progress, obstacles or player data. The remainder of saved geometry stays intact; generator changes apply as levels advance or a new game is intentionally started. Dark-level completion text has an opaque high-contrast card, and headlights reset off on each level advance.
 
 ## Battery and course challenge
 
@@ -219,13 +219,13 @@ From level 6 onward, generated courses are checked to prevent a supported, colli
 
 Night levels use dark HUD, activity, message and transition cards with light text. Clubs are short enough to clear the roof even while swaying; the earned cover sits behind the roof edge. During a fall the bags tumble free cosmetically, then return to the rack with their clubs on respawn.
 
-The unreleased 1.4.0 admin layout places driving beside game/goose controls on desktop, stacks controls on phones, and keeps player history and effective settings in expandable sections.
+The admin layout places driving beside game/goose controls on desktop, stacks controls on phones, and keeps player history and effective settings in expandable sections.
 
 In **Admin → Game → Test drive**, check **Disable cooldown for Admin test driver** for rapid testing. This setting persists and affects only authenticated manual commands. Public API and mobile players retain their configured cooldown, even if an API caller supplies the admin display name. Queue, retry, validation and phase rules still apply.
 
 Phone controllers include **👍 🤬 😂 🪿** reactions. They spawn beside the cart with the registered name, float upward, grow slightly and fade away over four seconds. Reduced-motion mode uses fading without movement/growth. A separate two-second per-session anti-spam timer keeps reactions usable during driving cooldowns; reactions do not drive, count as commands or consume a driving turn.
 
-**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. A larger bird walks in from beside the cart for 4.5 seconds, visibly boards for two seconds and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. In the unreleased 1.4.0 candidate, one rescue is available in each ten-level band (1–10, 11–20, etc.); unused availability expires without stacking. Twenty actual honks in a single level still summon it. Admin → Game → Goose helper shows the band, status and honk count and can reset availability for testing without resetting progress, cooldowns or the earned cover. Stop an active rescue before resetting its availability. A successful goose finish permanently unlocks a visible plush goose-head protector on the near-side rear club and a small Goose Club badge, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
+**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. A larger bird walks in from beside the cart for 4.5 seconds, visibly boards for two seconds and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. From 1.4.0, one rescue is available in each ten-level band (1–10, 11–20, etc.); unused availability expires without stacking. Twenty actual honks in a single level still summon it. Admin → Game → Goose helper shows the band, status and honk count and can reset availability for testing without resetting progress, cooldowns or the earned cover. Stop an active rescue before resetting its availability. A successful goose finish permanently unlocks a visible plush goose-head protector on the near-side rear club and a small Goose Club badge, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
 
 ![Night UI](docs/images/playtest-dark-ui.png)
 ![Mobile reactions](docs/images/playtest-mobile-reactions.png)
@@ -253,14 +253,14 @@ curl -X POST "$CART_URL/api/v1/commands" \
   }}'
 ```
 
-| Command | Parameter and effect |
-| --- | --- |
-| `forward`, `reverse` | `distance`: 1–20, default 5. Move at 20 units/s along the current steering arc, then stop. |
-| `steerLeft`, `steerRight` | `angleDeg`: 1–10, default 10. Persistent steering clamped to ±30°; stationary steering does not rotate the chassis. |
-| `steerCenter` | Straighten the front wheels. |
-| `stop` | Cancel earlier unfinished commands after normal player admission. |
-| `honk` | `durationMs`: 100–1000, default 300. Shared one-second horn cooldown; suppression still consumes the player's turn. |
-| `lights` | `enabled`: boolean, or omit to toggle. Shared headlights survive falls and same-level restarts, and switch off when a finish or admin skip advances the level. |
+| Command                   | Parameter and effect                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forward`, `reverse`      | `distance`: 1–20, default 5. Move at 20 units/s along the current steering arc, then stop.                                                                     |
+| `steerLeft`, `steerRight` | `angleDeg`: 1–10, default 10. Persistent steering clamped to ±30°; stationary steering does not rotate the chassis.                                            |
+| `steerCenter`             | Straighten the front wheels.                                                                                                                                   |
+| `stop`                    | Cancel earlier unfinished commands after normal player admission.                                                                                              |
+| `honk`                    | `durationMs`: 100–1000, default 300. Shared one-second horn cooldown; suppression still consumes the player's turn.                                            |
+| `lights`                  | `enabled`: boolean, or omit to toggle. Shared headlights survive falls and same-level restarts, and switch off when a finish or admin skip advances the level. |
 
 A `202` receipt includes command ID, acceptance time, next allowed time, run/level/attempt identifiers. Read `GET /api/v1/commands/{id}` for completion, blocked/cancelled/suppressed outcomes and actual distance. Read `/api/v1/state`, `/api/v1/level`, `/api/v1/config` or `/ws` for shared state. Full schemas/examples are bundled at `/docs` and `/api/v1/openapi.json`.
 
@@ -284,7 +284,7 @@ Configure an HTTP Request node for POST to the command endpoint. Supply the pers
 ```js
 msg.headers = {
   "Content-Type": "application/json",
-  "Authorization": "Bearer " + env.get("CART_API_TOKEN")
+  Authorization: "Bearer " + env.get("CART_API_TOKEN"),
 };
 msg.payload = {
   requestId: msg.commandRequestId,
@@ -292,8 +292,8 @@ msg.payload = {
     command: "forward",
     user: msg.playerName,
     userGuid: msg.playerGuid,
-    distance: 5
-  }
+    distance: 5,
+  },
 };
 return msg;
 ```
@@ -351,7 +351,7 @@ Use a fresh backup directory per backup and protect player identifiers. Back up 
 - **Password or configuration change did not apply:** recreate with `docker compose up -d --force-recreate --wait`. A restart does not reread `.env`. Existing guest/admin sessions end on recreation; sign in or join again. Keep the same data volume.
 - **Viewer still shows the old models/UI after an upgrade:** hard-refresh the shared-screen tab (Ctrl+F5 or the browser's equivalent). Reload/rejoin phone controllers. Reconnecting a WebSocket alone does not replace already loaded JavaScript.
 - **Phones cannot join the QR URL:** open the viewer using the reachable LAN address, or configure `PUBLIC_ORIGIN` for the canonical HTTPS origin. Phones must reach the same address and port; see [proxy setup](docs/REVERSE_PROXY.md).
-- **A goose will not spawn again:** rescue is once per run, with 20 actual, unsuppressed honks in one level. The shared one-second horn limit still applies when admin driving cooldown is disabled. The upcoming 1.4.0 candidate renews rescue availability each ten-level band and has an admin-only availability reset. The published 1.3.1 uses one rescue per run; a new game restores it and retains the earned cover.
+- **A goose will not spawn again:** twenty actual, unsuppressed honks in one level summon one rescue per ten-level band (1–10, 11–20, etc.). Availability does not stack. The shared one-second horn limit still applies with admin cooldown disabled. Check Admin → Game → Goose helper for status or reset availability; stop an active rescue first. Earned cosmetics persist.
 - **Mobile participation closed after a restart:** the startup value is `MOBILE_JOIN_ENABLED`. Enable it in Admin → Mobile, or set the environment flag to make it the next startup default.
 - **Reactions fade without moving:** reduced-motion preferences intentionally suppress particle movement and growth.
 
