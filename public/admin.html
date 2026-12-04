@@ -147,7 +147,8 @@
             </div>
             <p class="hint">
               Send real API commands as Admin test driver. Steering stays where
-              you leave it. The configured player cooldown applies.
+              you leave it. The configured player cooldown applies unless
+              disabled below.
             </p>
             <div class="manual-layout">
               <div
@@ -234,6 +235,14 @@
                 </div>
               </div>
             </div>
+            <label
+              ><input type="checkbox" id="admin-cooldown-disabled" /> Disable
+              cooldown for Admin test driver</label
+            >
+            <p class="hint">
+              Authenticated test driving only; API and mobile cooldowns remain
+              unchanged.
+            </p>
             <p id="manual-status" class="hint">Loading controls…</p>
             <p id="manual-feedback" role="status" aria-live="polite"></p>
             <button type="button" id="manual-emergency-stop" class="danger">

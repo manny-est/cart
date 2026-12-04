@@ -4,9 +4,9 @@ One cart. Everyone drives. A lightweight shared-screen department game with **op
 
 ![Actual game with QR joining](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/mobile-game-qr.png)
 
-One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.2.0**; also available as **latest** for linux/amd64 and linux/arm64.
+One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:1.3.0**; also available as **latest** for linux/amd64 and linux/arm64.
 
-Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.2.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
+Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v1.3.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
 
 ## Install without a source build
 
@@ -15,7 +15,7 @@ Create a directory with this `compose.yaml`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:1.2.0
+    image: mannyest/cart:1.3.0
     ports:
       - "3000:3000"
     environment:
@@ -58,7 +58,7 @@ docker compose up -d --wait
 
 Open `http://YOUR_HOST:3000`, administration at `/admin`, and phone joining at `/join`. Change the left port to publish another host port, such as `8085:3000`; the right port stays 3000. The published volume preserves your game when containers are replaced. Do not run multiple application instances against the same world volume.
 
-You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.2.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.2.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
+You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v1.3.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v1.3.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
 
 For `docker run`, use a plain unquoted environment file with generated hex/URL-safe values:
 
@@ -66,7 +66,7 @@ For `docker run`, use a plain unquoted environment file with generated hex/URL-s
 docker run -d --name golf-cart -p 3000:3000 --env-file .env \
   -v cart-data:/data --init --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
-  --restart unless-stopped mannyest/cart:1.2.0
+  --restart unless-stopped mannyest/cart:1.3.0
 ```
 
 ## Invite phones
@@ -130,7 +130,7 @@ Reuse a stable msg.playerGuid as payload.userGuid when GUID mode is enabled. [Co
 
 ## Progress, upgrades and rollback
 
-A level battery starts draining on actual movement: ten minutes normally, about 8.5 with headlights. Empty battery recharges/respawns at the same level without a fall; administrator pause freezes drain. Course/platform, falls, player participation and presentation settings persist. Current courses have a circular starting pad; headlight state resets off on advancement. QR joining does not alter vehicle physics.
+A level battery starts draining on actual movement: seven minutes at level 1, gradually decreasing to a five-minute floor from level 10 (5:36 down to 4:00 with headlights). Empty battery recharges/respawns at the same level without a fall; administrator pause freezes drain. Course/platform, falls, player participation and presentation settings persist. Current courses have a circular starting pad; headlight state resets off on advancement. QR joining does not alter vehicle physics.
 
 Update the selected numbered image, then:
 
@@ -142,3 +142,7 @@ docker compose up -d --wait
 Retain the same volume and private configuration. Refresh viewers/admin after updating. Stop with `docker compose down`; **do not add -v** unless intentionally deleting game data. For rollback, pin the previous working numbered image (1.1.1 before this feature), recreate with its existing volume, and retain a stopped-container database/config backup before upgrading. No numbered release is overwritten. `latest` advances only after stable-release checks and fresh-pull verification pass.
 
 Original code/procedural assets are MIT licensed. [License](https://github.com/manny-est/cart/blob/main/LICENSE), [dependency notices](https://github.com/manny-est/cart/blob/main/docs/THIRD_PARTY_NOTICES.md), [security/private reporting](https://github.com/manny-est/cart/blob/main/SECURITY.md), [acceptance evidence](https://github.com/manny-est/cart/blob/main/docs/ACCEPTANCE.md). Automated phone testing uses Chromium mobile profiles and actual QR decoding; physical iPhone/Android cameras and iOS Safari are not claimed.
+
+## New in 1.3
+
+Dark night HUD/cards, mobile reactions (👍 🤬 😂 🪿), authenticated Test drive cooldown exemption, loose falling bags and battery depletion shudder/flicker. Battery falls gradually from seven minutes on level 1 to five on level 10, with headlights taking 25% more power (5:36 to 4:00). Twenty executed, unsuppressed honks in one level summon a once-per-run goose rescue. It walks aboard and collision-checks its forward/reverse drive to the finish. A successful rescue permanently unlocks a goose club-head cover. New game restores rescue availability; the cosmetic survives resets. Normal controls and admission rules remain available outside rescue; stop/pause can interrupt it.

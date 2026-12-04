@@ -587,3 +587,129 @@ test("identity mode changes retain registered aliases without merging player nam
     }
   }
 });
+
+test("mobile reactions are allowlisted, session/CSRF bound, transient and independent of driving cooldown", async (t) => {
+  const { app, advance } = await fixture(t);
+  const a = await guest(app, "Reaction tester"),
+    b = await guest(app, "Another reactor");
+  assert.equal(
+    (await post(app, "mobile/reactions", {}, { reaction: "👍" })).statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "mobile/reactions",
+        { cookie: a.headers.cookie },
+        { reaction: "👍" },
+      )
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (await post(app, "mobile/reactions", a.headers, { reaction: "<script>" }))
+      .statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await post(app, "mobile/reactions", a.headers, {
+        reaction: "👍",
+        name: "Fake",
+      })
+    ).statusCode,
+    400,
+  );
+  assert.equal((await press(app, a)).statusCode, 202);
+  assert.equal(
+    (await post(app, "mobile/reactions", a.headers, { reaction: "👍" }))
+      .statusCode,
+    200,
+  );
+  assert.equal(
+    (await post(app, "mobile/reactions", a.headers, { reaction: "🤬" }))
+      .statusCode,
+    429,
+  );
+  assert.equal(
+    (await post(app, "mobile/reactions", b.headers, { reaction: "😂" }))
+      .statusCode,
+    200,
+  );
+  let publicState = (await app.inject("/api/v1/state")).json();
+  assert.equal(publicState.mobile.reactions.length, 2);
+  assert.equal(publicState.mobile.reactions[0].name, "Reaction tester");
+  advance(5100);
+  publicState = (await app.inject("/api/v1/state")).json();
+  assert.equal(publicState.mobile.reactions.length, 0);
+  const auth = await admin(app);
+  await post(app, "admin/mobile", auth, { enabled: false });
+  assert.equal(
+    (await post(app, "mobile/reactions", a.headers, { reaction: "👍" }))
+      .statusCode,
+    403,
+  );
+});
+
+test("admin-only cooldown exemption persists, cannot be claimed by API names, and retains shared validation", async (t) => {
+  const { app } = await fixture(t);
+  const auth = await admin(app);
+  let d = (
+    await app.inject({ url: "/api/v1/admin/state", headers: auth })
+  ).json();
+  const body = { payload: { ...d.manualControls.identity, command: "honk" } };
+  assert.equal(
+    (await post(app, "admin/cooldown", {}, { disabled: true })).statusCode,
+    401,
+  );
+  assert.equal(
+    (await post(app, "admin/cooldown", auth, { disabled: "true" })).statusCode,
+    400,
+  );
+  assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 202);
+  assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 429);
+  await post(app, "admin/cooldown", auth, { disabled: true });
+  assert.equal(app.game.store.setting("adminCooldownDisabled", false), true);
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (await post(app, "admin/commands", auth, body)).statusCode,
+      202,
+    );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/commands",
+        headers: { authorization: `Bearer ${secrets.API_TOKEN}` },
+        payload: body,
+      })
+    ).statusCode,
+    202,
+  );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/commands",
+        headers: { authorization: `Bearer ${secrets.API_TOKEN}` },
+        payload: body,
+      })
+    ).statusCode,
+    429,
+  );
+  assert.equal(
+    (
+      await post(app, "admin/commands", auth, {
+        payload: {
+          ...d.manualControls.identity,
+          command: "forward",
+          distance: 200,
+        },
+      })
+    ).statusCode,
+    400,
+  );
+  await post(app, "admin/cooldown", auth, { disabled: false });
+  assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 429);
+});

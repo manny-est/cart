@@ -118,3 +118,18 @@ Limits: these are mobile-sized Chromium browser tests, not physical iPhone/Andro
 Independent host pull of the published image passed the actual mobile browser/QR/controls/retry/revocation walkthrough plus previous 1.1.1 upgrade, mobile identity/cooldown persistence, backup and offline guest commands. Actual-credential whole-image/frontend comparison found no matches; the published image has zero fixable HIGH/CRITICAL findings. The prior numbered image remains unchanged. Final LAN upgrade used a private stopped-volume/config backup with SQLite integrity check, preserving the original course, run/level/falls, players, credentials/configuration, network/port/volume and hardening. Container is healthy on published 1.2.0; mobile remains disabled. Read-only real LAN browser verification confirmed the rendered game/live WebSocket, shipped Mobile admin interface, disabled join state and correctly decoded actual LAN QR without production-credential login or test-player/command pollution. Physical-device limits remain as stated.
 
 The full README exceeded Docker Hub's 25,000-character limit; a compact guide was synchronized through [trusted documentation-only workflow 47272737812](https://github.com/manny-est/cart/actions/runs/47272737812) and verified from the public Hub metadata. App images/tags were not rebuilt or overwritten for that documentation correction. All MC-01…22 requirements are complete.
+
+
+## 1.3.0 playtest feature candidate
+
+73 automated tests pass, including battery floor/headlight draw, executed/suppressed/retried horn counting and persistence, safe goose finishes on levels 1/4/6/10/12, reverse-heading escape, pause/stop, once-per-run and permanent-cosmetic behavior. New authenticated admin cooldown exemption and guest reaction identity/CSRF/allowlist/independent throttle are covered. Existing game, admin, feature and mobile browser suites pass; all ten real Nginx HTTPS/browser proxy cases pass. No additional dependencies or required configuration.
+
+The dedicated real-browser playtest exercises dark HUD colors, successive exempt admin commands, phone reactions during driving cooldown, shared bubbles, walking/boarding/driving goose and real finish, permanent cover after new game, depletion shudder/headlight flicker, detached bags and reattachment. Screenshot evidence is inspected, not substituted for server collision/finish assertions. Physics tests use generated courses and the same footprint checks; the fall-animation browser fixture accelerates a fall transition directly while the full existing browser suite verifies an actual driven fall. Phone testing is Chromium emulation; physical devices/iOS Safari are not claimed. A first local proxy harness attempt ran as container root without capabilities and could not start Nginx workers; running the harness under the host user's UID resolved it without changing the application or server configuration.
+
+- [Dark UI](images/playtest-dark-ui.png)
+- [Phone reactions during cooldown](images/playtest-mobile-reactions.png)
+- [Goose driving](images/playtest-goose-driving.png)
+- [Goose achievement](images/playtest-goose-achievement.png)
+- [Detached bags](images/playtest-loose-bags.png)
+
+Candidate native image passes upgrade from 1.2.0, persisted settings and player identity/cooldown, real twenty-honk goose finish/award, mobile reactions, normal API/GUID physics, offline gameplay and backup/restore. Publication and final LAN reset evidence will be appended after the gated release/fresh pull. The authorized live reset is separate from tests and occurs only after a private backup.

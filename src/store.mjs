@@ -56,6 +56,19 @@ export class Store {
       )
       .run(JSON.stringify(banner));
   }
+  setting(key, fallback = null) {
+    const row = this.db
+      .prepare("SELECT value FROM settings WHERE key=?")
+      .get(key);
+    return row ? JSON.parse(row.value) : fallback;
+  }
+  saveSetting(key, value) {
+    this.db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(key, JSON.stringify(value));
+  }
   close() {
     this.db.close();
   }

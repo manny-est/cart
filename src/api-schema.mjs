@@ -421,3 +421,47 @@ for (const [path, properties, required, summary] of [
       },
     },
   };
+
+openapi.paths["/api/v1/mobile/reactions"] = {
+  post: {
+    summary: "Send an allowlisted transient reaction to shared viewers",
+    description:
+      "Independent two-second per-session reaction throttle; no driving cooldown or gameplay statistics. Names are session-bound. Reactions are transient, bounded and disappear after five seconds.",
+    security: [{ guestSession: [] }],
+    parameters: guestCsrf,
+    requestBody: jsonBody({
+      type: "object",
+      additionalProperties: false,
+      required: ["reaction"],
+      properties: { reaction: { enum: ["👍", "🤬", "😂", "🪿"] } },
+    }),
+    responses: {
+      200: response("Sent"),
+      400: response("Invalid reaction"),
+      401: response("Session required"),
+      403: response("Disabled/origin/CSRF rejected"),
+      429: response("Reaction throttle"),
+    },
+  },
+};
+openapi.paths["/api/v1/admin/cooldown"] = {
+  post: {
+    summary: "Persist the authenticated Admin test driver cooldown exemption",
+    description:
+      "Does not exempt public API callers or mobile players, even if they supply the same name. Defaults off; normal validation and queue limits remain.",
+    security: [{ adminSession: [] }],
+    parameters: openapi.paths["/api/v1/admin/actions"].post.parameters,
+    requestBody: jsonBody({
+      type: "object",
+      additionalProperties: false,
+      required: ["disabled"],
+      properties: { disabled: { type: "boolean" } },
+    }),
+    responses: {
+      200: response("Saved"),
+      400: response("Invalid setting"),
+      401: response("Admin required"),
+      403: response("Origin/CSRF rejected"),
+    },
+  },
+};

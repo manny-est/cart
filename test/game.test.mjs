@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Game, validate } from "../src/game.mjs";
+import { Game, validate, batteryCapacity } from "../src/game.mjs";
 import { Store } from "../src/store.mjs";
 import {
   CART,
@@ -585,7 +585,7 @@ test("battery starts only on actual movement, drains while stopped, and pauses w
   flat(g);
   g.world.lights = true;
   g.step(600);
-  assert.equal(g.world.battery.remainingMs, 600000);
+  assert.equal(g.world.battery.remainingMs, 420000);
   assert.equal(g.world.battery.started, false);
   g.admit(body("steerLeft"));
   ticks(1);
@@ -596,8 +596,7 @@ test("battery starts only on actual movement, drains while stopped, and pauses w
   const before = g.world.battery.remainingMs;
   g.step(60);
   assert.ok(
-    Math.abs(before - g.world.battery.remainingMs - (60000 * 600) / 510) <
-      0.001,
+    Math.abs(before - g.world.battery.remainingMs - 60000 * 1.25) < 0.001,
   );
   const paused = g.world.battery.remainingMs;
   g.admin("pause");
@@ -609,10 +608,10 @@ test("battery starts only on actual movement, drains while stopped, and pauses w
   assert.equal(g.world.battery.remainingMs, paused - 1000);
 });
 
-test("battery provides 10 minutes or 8.5 with lights, then recharges/respawns without a fall or stale drive", () => {
+test("battery provides seven minutes or 5.6 with lights, then recharges/respawns without a fall or stale drive", () => {
   for (const [lights, seconds] of [
-    [false, 600],
-    [true, 510],
+    [false, 420],
+    [true, 336],
   ]) {
     const { g, advance, ticks } = fixture();
     flat(g);
@@ -636,7 +635,7 @@ test("battery provides 10 minutes or 8.5 with lights, then recharges/respawns wi
     assert.equal(g.world.falls, falls);
     assert.notEqual(g.world.attemptId, attempt);
     assert.equal(g.world.cart.x, g.world.course.spawn.x);
-    assert.deepEqual(g.world.battery, { started: false, remainingMs: 600000 });
+    assert.deepEqual(g.world.battery, { started: false, remainingMs: 420000 });
   }
 });
 
@@ -651,7 +650,10 @@ test("blocked movement does not start the battery; level advancement recharges i
   assert.equal(g.world.battery.started, false);
   g.world.battery = { started: true, remainingMs: 120000 };
   g.admin("skip");
-  assert.deepEqual(g.world.battery, { started: false, remainingMs: 600000 });
+  assert.deepEqual(g.world.battery, {
+    started: false,
+    remainingMs: batteryCapacity(2),
+  });
 });
 
 test("battery checkpoints and process replacement preserve remaining charge; old saved worlds upgrade safely", () => {
@@ -660,16 +662,16 @@ test("battery checkpoints and process replacement preserve remaining charge; old
   g.world.battery.started = true;
   advance(5001);
   g.step(5);
-  assert.equal(store.load().battery.remainingMs, 595000);
+  assert.equal(store.load().battery.remainingMs, 415000);
   const restored = new Game(store, config());
   assert.equal(restored.world.battery.started, true);
-  assert.equal(restored.world.battery.remainingMs, 595000);
+  assert.equal(restored.world.battery.remainingMs, 415000);
   delete restored.world.battery;
   restored.persist();
   const legacy = new Game(store, config());
   assert.deepEqual(legacy.world.battery, {
     started: false,
-    remainingMs: 600000,
+    remainingMs: 420000,
   });
 });
 
@@ -758,7 +760,7 @@ test("circular start pad repairs saved entrance gaps with matching polygon suppo
   assert.deepEqual(restored.world.course.finish, legacy.course.finish);
   assert.equal(restored.players.get("name:driver").acceptedCount, 8);
   // Check vertices and edge midpoints of the exact 64-sided rendered polygon.
-  const step = 2 * Math.PI / pad.segments;
+  const step = (2 * Math.PI) / pad.segments;
   for (let i = 0; i < pad.segments; i++) {
     for (const fraction of [0, 0.5]) {
       const angle = (i + fraction) * step;
@@ -777,4 +779,116 @@ test("circular start pad repairs saved entrance gaps with matching polygon suppo
   const restarted = new Game(store, config());
   assert.deepEqual(restarted.world.course, repaired);
   store.close();
+});
+
+test("battery decreases by level to a five-minute floor, four minutes with lights", () => {
+  assert.equal(batteryCapacity(1), 420000);
+  assert.equal(batteryCapacity(10), 300000);
+  assert.equal(batteryCapacity(100), 300000);
+  const { g, advance } = fixture();
+  g.world.level = 10;
+  g.world.battery = { remainingMs: 300000, started: true };
+  g.world.lights = true;
+  g.step(239);
+  assert.equal(g.world.phase, "ACTIVE");
+  g.step(1);
+  assert.equal(g.world.phase, "RECHARGING");
+  advance(2001);
+  g.step();
+  assert.equal(g.world.battery.remainingMs, 300000);
+});
+
+test("goose counts executed honks per level, survives restarts as consumed, and remains once per run", () => {
+  const { g, advance, ticks, store } = fixture();
+  for (let i = 0; i < 19; i++) {
+    g.admit(body("honk"));
+    ticks(1);
+    advance(1100);
+  }
+  assert.equal(g.world.goose.honks, 19);
+  const retry = body("honk");
+  retry.requestId = "twentieth-honk";
+  g.admit(retry);
+  g.admit(retry);
+  ticks(1);
+  assert.equal(g.world.goose.used, true);
+  assert.equal(g.world.goose.stage, "walking");
+  assert.equal(g.world.goose.honks, 20);
+  err(() => g.admit(body("forward")), 409, "GOOSE_DRIVING");
+  const restored = new Game(store, config());
+  assert.equal(restored.world.goose.used, true);
+  assert.equal(restored.world.goose.stage, "idle");
+  g.admin("stop");
+  g.admin("skip");
+  assert.equal(g.world.goose.honks, 0);
+  assert.equal(g.world.goose.used, true);
+  g.admin("newRun");
+  assert.equal(g.world.goose.used, false);
+});
+
+test("goose rescue drives the real cart safely through obstacle courses and persists its award across new games", () => {
+  for (const level of [1, 4, 6, 10, 12]) {
+    const { g, advance, store } = fixture();
+    g.world.level = level;
+    g.world.course = generateCourse("department", level);
+    g.respawn();
+    g.summonGoose();
+    const start = g.world.cart.x;
+    for (let i = 0; i < 6000 && g.world.phase !== "SUCCESS"; i++) {
+      advance(1000 / 60);
+      g.step();
+      assert.equal(g.world.falls, 0);
+      assert.equal(blocked(g.world.course, g.world.cart), false);
+    }
+    assert.equal(g.world.phase, "SUCCESS", `goose finishes level ${level}`);
+    assert.ok(g.world.cart.x > start);
+    assert.equal(g.state().gooseAchievement, true);
+    g.admin("newRun");
+    assert.equal(g.world.goose.used, false);
+    assert.equal(g.state().gooseAchievement, true);
+    const restored = new Game(store, config());
+    assert.equal(restored.state().gooseAchievement, true);
+  }
+});
+
+test("goose backs up from a reversed heading, pauses safely, and respects emergency stop", async () => {
+  const { gooseRoute } = await import("../src/goose.mjs");
+  const course = generateCourse("alpha", 6),
+    gen = gooseRoute(course, { ...course.spawn, heading: Math.PI });
+  let result;
+  do {
+    result = gen.next();
+  } while (!result.done);
+  assert.ok(result.value.length);
+  assert.ok(result.value.some((p) => p.travel < 0));
+  assert.ok(
+    result.value.every(
+      (p) => footprintSupported(course, p) && !blocked(course, p),
+    ),
+  );
+  const { g, advance } = fixture();
+  g.summonGoose();
+  g.admin("pause");
+  advance(60000);
+  g.step();
+  assert.equal(g.world.goose.stage, "walking");
+  g.admin("resume");
+  g.admin("stop");
+  assert.equal(g.world.goose.stage, "idle");
+  assert.equal(g.world.goose.used, true);
+});
+
+test("suppressed horns and cancelled horn presses do not advance the goose counter", () => {
+  const { g, ticks, store } = fixture();
+  const a = g.admit(body("honk", "A")),
+    b = g.admit(body("honk", "B"));
+  ticks(1);
+  assert.equal(g.results.get(a.id).status, "completed");
+  assert.equal(g.results.get(b.id).status, "suppressed");
+  assert.equal(g.world.goose.honks, 1);
+  assert.equal(store.load().goose.honks, 1);
+  g.admit(body("honk", "C"));
+  g.admit(body("stop", "D"));
+  ticks(1);
+  assert.equal(g.world.goose.honks, 1);
 });

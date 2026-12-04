@@ -77,6 +77,7 @@ export function registerMobile(
       enabled,
       count: sessions.size,
       capacity: limit,
+      reactions: reactions.filter((r) => game.now() - r.at < 5000),
       publicOrigin: config.publicOrigin ?? null,
     };
   }
@@ -120,6 +121,7 @@ export function registerMobile(
       config.useUserGuid ? `guid:${s.identity.guid}` : `name:${s.identity.key}`,
     );
   }
+  const reactions = [];
   function controllerState(s) {
     game.cleanup();
     const p = player(s),
@@ -131,6 +133,7 @@ export function registerMobile(
       cooldownMs: config.cooldownMs,
       acceptedCount: p?.acceptedCount ?? 0,
       phase: game.world.phase,
+      gooseDriving: game.world.goose.stage !== "idle",
       level: game.world.level,
       lights: game.world.lights,
       steering: game.world.cart.steering,
@@ -327,6 +330,29 @@ export function registerMobile(
     s.lastId = receipt.id;
     s.lastRequestId = b.requestId;
     return reply.code(202).send(receipt);
+  });
+  app.post("/api/v1/mobile/reactions", (req) => {
+    const s = authenticate(req, true);
+    if (
+      !exact(req.body, ["reaction"]) ||
+      !["👍", "🤬", "😂", "🪿"].includes(req.body.reaction)
+    )
+      fail(400, "INVALID_REACTION", "Choose one of the available reactions.");
+    if (game.now() < (s.nextReactionAt ?? 0))
+      fail(429, "REACTION_COOLDOWN", "Wait two seconds between reactions.", {
+        retryAfterMs: s.nextReactionAt - game.now(),
+      });
+    s.nextReactionAt = game.now() + 2000;
+    const reaction = {
+      name: s.identity.name,
+      emoji: req.body.reaction,
+      at: game.now(),
+      id: randomUUID(),
+    };
+    reactions.push(reaction);
+    if (reactions.length > 100) reactions.shift();
+    changed({ type: "reaction", ...reaction });
+    return { ok: true, nextAllowedAt: s.nextReactionAt };
   });
   app.post("/api/v1/mobile/leave", (req, reply) => {
     const s = authenticate(req, true);

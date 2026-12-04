@@ -103,8 +103,8 @@ async function command(
   });
   return { status: response.status, data: await response.json(), body };
 }
-async function until(check) {
-  for (let i = 0; i < 200; i++) {
+async function until(check, timeoutMs = 6000) {
+  for (let i = 0; i < Math.ceil(timeoutMs / 30); i++) {
     if (await check()) return;
     await delay(30);
   }
@@ -229,7 +229,7 @@ try {
   await login();
   await action("newRun", { seed: "release-verification" });
   stage = "banner, branding and inspector";
-  assert.equal((await state()).battery.remainingSeconds, 600);
+  assert.equal((await state()).battery.remainingSeconds, 420);
   assert.equal((await state()).battery.started, false);
   assert.equal((await request("/branding/roof-logo")).status, 200);
   let bannerSaved = await request(
@@ -415,6 +415,66 @@ try {
   await start({ cooldown: 0 });
   await login();
   await action("newRun", { seed: "release-browser" });
+  stage = "playtest release features";
+  let a = await login();
+  assert.equal(a.manualControls.cooldownDisabled, false);
+  assert.equal(
+    (
+      await request(
+        "/api/v1/admin/cooldown",
+        { disabled: true },
+        { cookie, "X-CSRF-Token": csrf },
+      )
+    ).status,
+    200,
+  );
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (
+        await request(
+          "/api/v1/admin/commands",
+          { payload: { ...a.manualControls.identity, command: "steerCenter" } },
+          { cookie, "X-CSRF-Token": csrf },
+        )
+      ).status,
+      202,
+    );
+  assert.equal((await login()).manualControls.cooldownDisabled, true);
+  await request(
+    "/api/v1/admin/cooldown",
+    { disabled: false },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  await action("newRun", { seed: "goose-release" });
+  for (let i = 0; i < 20; i++) {
+    assert.equal(
+      (await command("honk", `Goose image tester ${i}`)).status,
+      202,
+    );
+    await delay(1100);
+  }
+  await until(async () => (await state()).gooseAchievement === true, 60000);
+  assert.equal((await state()).falls, 0);
+  await action("newRun", { seed: "release-browser" });
+  assert.equal((await state()).gooseAchievement, true);
+  await request(
+    "/api/v1/admin/mobile",
+    { enabled: true },
+    { cookie, "X-CSRF-Token": csrf },
+  );
+  const reactor = await mobileJoin("Image reactor");
+  const reaction = await request(
+    "/api/v1/mobile/reactions",
+    { reaction: "👍" },
+    reactor,
+  );
+  assert.equal(reaction.status, 200);
+  assert.equal((await state()).mobile.reactions.at(-1).emoji, "👍");
+  await request(
+    "/api/v1/admin/mobile",
+    { enabled: false },
+    { cookie, "X-CSRF-Token": csrf },
+  );
   if (process.env.CART_VERIFY_BROWSER === "1") {
     execFileSync(process.execPath, ["test/features.mjs"], {
       env: { ...env, CART_TEST_URL: url },
@@ -530,6 +590,7 @@ try {
       "mobile sessions, shared retries/cooldown, volume identity and offline guest commands",
       "persistent banner, roof logo and protected API inspector",
       "battery admission, restart preservation and level recharge",
+      "admin cooldown exemption, mobile reactions and safe goose finish/permanent award",
       "non-root startup",
       "API/steering/movement",
       "fall/respawn/night/headlights",

@@ -94,9 +94,11 @@ function render() {
       ? "Connection lost"
       : wait > 0
         ? `Next move in ${(wait / 1000).toFixed(1)}s`
-        : state?.phase !== "ACTIVE"
-          ? `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
-          : "Ready to drive";
+        : state?.gooseDriving
+          ? "The goose has the wheel"
+          : state?.phase !== "ACTIVE"
+            ? `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
+            : "Ready to drive";
   $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
   $("guest-cooldown").value = wait;
   for (const b of document.querySelectorAll("[data-guest-command]"))
@@ -105,7 +107,8 @@ function render() {
       !live ||
       pending ||
       wait > 0 ||
-      (state.phase !== "ACTIVE" && b.dataset.guestCommand !== "stop");
+      ((state.phase !== "ACTIVE" || state.gooseDriving) &&
+        b.dataset.guestCommand !== "stop");
   $("guest-retry").hidden = !uncertain;
   $("guest-retry").disabled = !live || pending;
 }
@@ -262,3 +265,31 @@ setInterval(() => {
 }, 100);
 setInterval(poll, 1000);
 await poll();
+
+let reactionUntil = 0,
+  reactionPending = false;
+for (const b of document.querySelectorAll("[data-reaction]")) {
+  b.onkeydown = (e) => {
+    if (e.repeat) e.preventDefault();
+  };
+  b.onclick = async () => {
+    if (!connected || !state || reactionPending || Date.now() < reactionUntil)
+      return;
+    reactionPending = true;
+    try {
+      await api("reactions", { reaction: b.dataset.reaction });
+      reactionUntil = Date.now() + 2000;
+      $("reaction-feedback").textContent = "Reaction sent!";
+    } catch (e) {
+      $("reaction-feedback").textContent = e.message;
+      if (e.retryAfterMs) reactionUntil = Date.now() + e.retryAfterMs;
+    } finally {
+      reactionPending = false;
+    }
+  };
+}
+setInterval(() => {
+  for (const b of document.querySelectorAll("[data-reaction]"))
+    b.disabled =
+      !connected || !state || reactionPending || Date.now() < reactionUntil;
+}, 100);

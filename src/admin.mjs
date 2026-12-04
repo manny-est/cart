@@ -24,13 +24,16 @@ const commandLabels = {
 };
 function renderManual() {
   if (!manual) return;
-  const wait = Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
+  const wait = manual.cooldownDisabled
+    ? 0
+    : Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
   const phase = manual.state.phase;
   for (const button of document.querySelectorAll("[data-command]")) {
     button.disabled =
       manualPending ||
       wait > 0 ||
-      (phase !== "ACTIVE" && button.dataset.command !== "stop");
+      ((phase !== "ACTIVE" || manual.state.goose.stage !== "idle") &&
+        button.dataset.command !== "stop");
   }
   $("manual-status").textContent =
     `${wait > 0 ? `Next command in ${(wait / 1000).toFixed(1)}s` : phase === "ACTIVE" ? "Ready" : `Game is ${phase.toLowerCase()}`} · steering ${manual.state.cart.steering}° · Admin test driver`;
@@ -112,6 +115,7 @@ async function refresh() {
       $("manual-feedback").textContent = "";
     }
     manual = { ...d.manualControls, state: d.state };
+    $("admin-cooldown-disabled").checked = manual.cooldownDisabled;
     if (!bannerDirty) {
       $("banner-enabled").checked = d.presentation.banner.enabled;
       $("banner-text").value = d.presentation.banner.text;
@@ -468,3 +472,17 @@ $("copy-join-url").onclick = () =>
 
 refresh();
 setInterval(refresh, 1000);
+
+$("admin-cooldown-disabled").onchange = async () => {
+  const input = $("admin-cooldown-disabled");
+  input.disabled = true;
+  try {
+    await api("cooldown", { disabled: input.checked });
+    await refresh();
+  } catch (e) {
+    $("manual-feedback").textContent = e.message;
+    await refresh();
+  } finally {
+    input.disabled = false;
+  }
+};

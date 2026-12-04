@@ -24,6 +24,8 @@ let scene,
   controls,
   cart,
   courseGroup,
+  gooseModel,
+  gooseCover,
   ambient,
   sun,
   headlights = [],
@@ -154,6 +156,34 @@ function makeCart() {
     light.target.position.set(40, 0.1, z);
     g.add(light, light.target);
     headlights.push(light);
+  }
+  return g;
+}
+function makeGoose(parent, scale = 1) {
+  const g = new THREE.Group();
+  parent.add(g);
+  g.scale.setScalar(scale);
+  const white = mat("#fff7dd", {
+      emissive: "#fff7dd",
+      emissiveIntensity: 0.07,
+    }),
+    orange = materials.obstacle;
+  const body = mesh(new THREE.SphereGeometry(0.9, 12, 8), white, g, 0, 1.2, 0);
+  body.scale.set(1.35, 0.8, 0.7);
+  box(g, [0.42, 1.7, 0.42], [0.7, 2, 0], white);
+  mesh(new THREE.SphereGeometry(0.44, 12, 8), white, g, 0.78, 2.9, 0);
+  box(g, [0.65, 0.22, 0.3], [1.25, 2.85, 0], orange);
+  for (const z of [-0.35, 0.35]) {
+    box(g, [0.13, 0.65, 0.13], [0, 0.4, z], orange);
+    box(g, [0.55, 0.12, 0.3], [0.15, 0.08, z], orange);
+    mesh(
+      new THREE.SphereGeometry(0.065, 6, 6),
+      materials.tire,
+      g,
+      0.95,
+      3.03,
+      z,
+    );
   }
   return g;
 }
@@ -298,6 +328,11 @@ function setup() {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
   cart = makeCart();
+  gooseModel = makeGoose(scene);
+  gooseModel.visible = false;
+  gooseCover = makeGoose(clubs[0].g, 0.34);
+  gooseCover.position.set(0, 2.05, 0);
+  gooseCover.visible = false;
   addEventListener("resize", () => {
     renderer.setSize(innerWidth, innerHeight);
     const r = innerWidth / innerHeight;
@@ -412,7 +447,32 @@ function receive(next) {
     PAUSED: "Parked for a moment.",
     ERROR: "Storage unavailable. Ask the operator.",
   };
-  writeText($("announcement"), messages[state.phase] ?? "");
+  const gooseMessage =
+    state.goose?.stage !== "idle" && state.goose?.stage
+      ? {
+          walking: "You rang? A goose approaches…",
+          boarding: "The goose takes the wheel…",
+          driving: "Honk if you trust the goose.",
+        }[state.goose.stage]
+      : "";
+  writeText($("announcement"), messages[state.phase] ?? gooseMessage);
+  const reactions = (state.mobile?.reactions ?? [])
+    .filter((r) => state.serverTime - r.at < 4000)
+    .slice(-5);
+  const holder = $("reactions");
+  for (const old of [...holder.children])
+    if (!reactions.some((r) => r.id === old.dataset.id)) old.remove();
+  for (const r of reactions)
+    if (![...holder.children].some((n) => n.dataset.id === r.id)) {
+      const bubble = document.createElement("div"),
+        name = document.createElement("small");
+      bubble.className = "reaction-bubble";
+      bubble.dataset.id = r.id;
+      bubble.append(document.createTextNode(r.emoji));
+      name.textContent = r.name;
+      bubble.append(name);
+      holder.append(bubble);
+    }
   for (const r of state.feed) {
     let node = feedNodes.get(r.id);
     if (!node) {
@@ -551,6 +611,31 @@ function animate() {
     energy +=
       (Math.min(1.3, speed / 20 + impulse) - energy) * (1 - Math.exp(-dt * 7));
     bags.forEach((b, i) => {
+      if (state.phase === "FALLING") {
+        scene.add(b);
+        const t = Math.max(
+            0,
+            (Date.now() + serverOffset - state.phaseSince) / 1000,
+          ),
+          side = i ? 1 : -1;
+        const localX = -3.65 - t * 2,
+          localZ = side * (1.05 + t * 3);
+        b.position.set(
+          c.x + localX * Math.cos(c.heading) - localZ * Math.sin(c.heading),
+          2.1 + t * 5 - t * t * 9,
+          c.z + localX * Math.sin(c.heading) + localZ * Math.cos(c.heading),
+        );
+        b.rotation.set(
+          reduced ? 0 : t * 2 * side,
+          -c.heading,
+          reduced ? 0 : t * 1.6,
+        );
+        return;
+      }
+      if (b.parent !== cart) cart.add(b);
+      b.position.x = -3.65;
+      b.position.z = (i ? 1 : -1) * 1.05;
+      b.rotation.set(0, 0, 0);
       b.position.y =
         2.1 + (reduced ? 0.15 : 1) * energy * Math.sin(now * 0.012 + i) * 0.14;
       b.rotation.x = energy * Math.sin(now * 0.009 + i) * 0.06;
@@ -560,7 +645,47 @@ function animate() {
         (reduced ? 0.15 : 1) * energy * Math.sin(now * 0.011 + phase) * 0.16;
       g.rotation.x = energy * Math.cos(now * 0.009 + phase) * 0.12;
     });
-    for (const light of headlights) light.intensity = state.lights ? 160 : 0;
+    const rechargeElapsed = Math.max(
+      0,
+      (Date.now() + serverOffset - state.phaseSince) / 1000,
+    );
+    if (state.phase === "RECHARGING" && !reduced) {
+      const strength = Math.max(0, 1 - rechargeElapsed / 2);
+      cart.position.x += Math.sin(rechargeElapsed * 46) * 0.16 * strength;
+      cart.rotation.z = Math.sin(rechargeElapsed * 37) * 0.035 * strength;
+    }
+    for (const light of headlights)
+      light.intensity =
+        state.lights &&
+        (state.phase !== "RECHARGING" ||
+          (rechargeElapsed < 1.6 && Math.sin(rechargeElapsed * 27) > -0.2))
+          ? 160
+          : 0;
+    gooseCover.visible = !!state.gooseAchievement;
+    const stage = state.goose?.stage ?? "idle";
+    gooseModel.visible = stage !== "idle";
+    if (gooseModel.visible) {
+      const elapsed = Math.max(
+        0,
+        (Date.now() + serverOffset - state.goose.since) / 1000,
+      );
+      const distance =
+        stage === "walking" ? Math.max(0, 1 - elapsed / 2.5) * 10 : 0;
+      const climb =
+        stage === "boarding"
+          ? Math.min(1, elapsed / 1.2)
+          : stage === "driving"
+            ? 1
+            : 0;
+      const local = new THREE.Vector3(
+        -0.3 + distance,
+        climb * 3.5 + (reduced ? 0 : Math.sin(elapsed * 14) * 0.08),
+        1.3 + distance * 0.3,
+      ).applyAxisAngle(new THREE.Vector3(0, 1, 0), -display.heading);
+      gooseModel.position.copy(cart.position).add(local);
+      gooseModel.rotation.y =
+        -display.heading + (stage === "walking" ? Math.PI : 0);
+    }
     // Follow gently without affecting the local viewing angle.
     const target = new THREE.Vector3(display.x + 18, 0, display.z),
       delta = target
@@ -590,6 +715,11 @@ window.cartView = () => ({
   state,
   rendered: display,
   bagCount: bags.length,
+  bagsDetached: bags.every((b) => b.parent === scene),
+  bagPositions: bags.map((b) => b.position.toArray()),
+  gooseVisible: !!gooseModel?.visible,
+  gooseCoverVisible: !!gooseCover?.visible,
+  rechargeTilt: cart?.rotation.z,
   clubCount: clubs.length,
   clubSway: clubs.map((c) => c.g.rotation.z),
   wheelSteering: wheelPivots.map((w) => w.rotation.y),

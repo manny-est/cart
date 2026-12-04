@@ -13,3 +13,5 @@ Run npm test, npm run build, affected browser/security checks and isolated image
 The owner approved the banner, admin API inspector/instance examples and optional roof logo, followed by a tested versioned publication including the proxy fix. Private conversation/deployment exclusions remain in effect.
 
 The owner also authorized optional QR/mobile guest participation (docs/MOBILE_SPEC.md), tested minor-version publication and upgrade of the existing LAN deployment after isolated fresh-pull verification. Keep mobile disabled on rollout unless existing configuration explicitly enables it; retain the previous image/config reference and database backup for rollback. Guest identity always passes through existing admission; revocation cancels only that session's unstarted work.
+
+The owner authorized v1.3 playtest feedback (docs/SPEC.md), tested publication and local upgrade/restart followed by an intentional fresh-game reset for this rollout. Back up first; retain credentials/configuration and previous image. Permanent earned cosmetics survive ordinary game resets. This specific reset authorization supersedes the general live-test reset prohibition above.

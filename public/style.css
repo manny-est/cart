@@ -906,3 +906,76 @@ summary {
     max-height: 15vh;
   }
 }
+
+/* Night palettes keep the course prominent without sacrificing text contrast. */
+.dark .hud,
+.dark .activity-panel,
+.dark #message-banner,
+.dark #announcement,
+.dark .join-panel {
+  background: #1c302f;
+  color: #e0ebd6;
+  border-color: #405650;
+  box-shadow: 0 8px 24px #0002;
+}
+.dark .counters,
+.dark .feed-entry {
+  border-color: #405650;
+}
+.dark .feed-entry span,
+.dark #feed-empty,
+.dark .feed-heading span:last-child,
+.dark #battery-hint,
+.dark .join-panel strong {
+  color: #b8cbb7;
+}
+.dark .view-controls button {
+  background: #223b35;
+  color: #e0ebd6;
+  border-color: #536d60;
+}
+.dark .battery-track {
+  background: #405650;
+}
+#reactions {
+  position: fixed;
+  bottom: 8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.6rem;
+  pointer-events: none;
+  z-index: 3;
+}
+.reaction-bubble {
+  background: #f8faf4;
+  color: #14392d;
+  padding: 0.5rem 0.8rem;
+  border-radius: 2rem;
+  font-size: 1.5rem;
+  box-shadow: 0 4px 20px #0002;
+}
+.reaction-bubble small {
+  font-size: 0.75rem;
+  display: block;
+  max-width: 10rem;
+  overflow-wrap: anywhere;
+}
+.dark .reaction-bubble {
+  background: #223b35;
+  color: #e0ebd6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reaction-bubble {
+    animation: reaction-rise 4s ease-out forwards;
+  }
+  @keyframes reaction-rise {
+    from {
+      transform: translateY(10px);
+    }
+    to {
+      transform: translateY(-35px);
+      opacity: 0;
+    }
+  }
+}

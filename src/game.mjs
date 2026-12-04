@@ -7,12 +7,15 @@ import {
   CART,
   installCircularStart,
 } from "./course.mjs";
+import { gooseRoute } from "./goose.mjs";
 export const BATTERY = Object.freeze({
-  capacityMs: 600000,
-  headlightRate: 600 / 510,
+  capacityMs: 420000,
+  headlightRate: 1.25,
 });
-const freshBattery = () => ({
-  remainingMs: BATTERY.capacityMs,
+export const batteryCapacity = (level = 1) =>
+  420000 - Math.min(9, Math.max(0, level - 1)) * (120000 / 9);
+const freshBattery = (level = 1) => ({
+  remainingMs: batteryCapacity(level),
   started: false,
 });
 export class ApiError extends Error {
@@ -164,7 +167,16 @@ export class Game {
     this.players = new Map(store.players().map((p) => [p.key, p]));
     this.world = store.load() ?? this.fresh("department");
     installCircularStart(this.world.course);
-    this.world.battery ??= freshBattery();
+    this.world.battery ??= freshBattery(this.world.level);
+    this.world.battery.remainingMs = Math.min(
+      this.world.battery.remainingMs,
+      batteryCapacity(this.world.level),
+    );
+    this.gooseAchievement = store.setting("gooseAchievement", false);
+    this.world.goose ??= { used: false, honks: 0, stage: "idle" };
+    this.world.goose.stage = "idle";
+    this.goosePath = [];
+    this.goosePlanner = null;
     this.lastBatterySave = this.now();
     this.queue = [];
     this.instant = [];
@@ -187,6 +199,7 @@ export class Game {
       completions: 0,
       lights: false,
       battery: freshBattery(),
+      goose: { used: false, honks: 0, stage: "idle" },
       levelInstanceId: randomUUID(),
       course: generateCourse(seed, 1),
     };
@@ -230,7 +243,7 @@ export class Game {
     for (const [k, r] of this.retries)
       if (now - r.acceptedAt >= 600000) this.retries.delete(k);
   }
-  admit(body, owner = null) {
+  admit(body, owner = null, { bypassCooldown = false } = {}) {
     this.ensureReady();
     const { p, name, key, fingerprint } = validate(body, this.config);
     this.cleanup();
@@ -248,13 +261,15 @@ export class Game {
     const now = this.now(),
       old = this.players.get(key),
       wait = (old?.nextAllowedAt ?? 0) - now;
-    if (wait > 0)
+    if (wait > 0 && !bypassCooldown)
       fail(
         429,
         "USER_COOLDOWN",
         `${name} can send another command in ${Math.ceil(wait / 1000)} seconds.`,
         { retryAfterMs: wait },
       );
+    if (this.world.goose.stage !== "idle" && p.command !== "stop")
+      fail(409, "GOOSE_DRIVING", "The goose is taking the wheel.");
     if (this.world.phase !== "ACTIVE" && p.command !== "stop")
       fail(409, "WORLD_NOT_ACTIVE", `World is ${this.world.phase}.`);
     if (
@@ -287,7 +302,7 @@ export class Game {
       acceptedCount: (old?.acceptedCount ?? 0) + 1,
       lastCommand: p.command,
       lastSeen: now,
-      nextAllowedAt: now + this.config.cooldownMs,
+      nextAllowedAt: bypassCooldown ? now : now + this.config.cooldownMs,
     };
     // Synchronous admission: persistence and cooldown reservation finish before another request runs.
     this.persist(player);
@@ -364,8 +379,10 @@ export class Game {
   nextLevel(earned = false) {
     this.cancel("level_changed");
     this.world.level++;
+    this.endGoose();
+    this.world.goose.honks = 0;
     this.world.lights = false;
-    this.world.battery = freshBattery();
+    this.world.battery = freshBattery(this.world.level);
     if (earned) this.world.completions++;
     this.world.course = generateCourse(this.world.seed, this.world.level);
     this.world.levelInstanceId = randomUUID();
@@ -379,6 +396,10 @@ export class Game {
     for (const a of [...this.instant])
       if (a.p.command === "stop" && a.r.status === "accepted") {
         this.cancel("player_stop", a.r.sequence);
+        if (this.world.goose.stage !== "idle") {
+          this.endGoose();
+          this.persist();
+        }
         this.outcome(a, "completed");
       }
     for (const a of this.instant) {
@@ -397,6 +418,11 @@ export class Game {
           this.outcome(a, "suppressed", "shared_horn_cooldown");
         else {
           this.lastHorn = this.now();
+          if (!this.world.goose.used) {
+            this.world.goose.honks++;
+            if (this.world.goose.honks >= 20) this.summonGoose();
+            else this.persist();
+          }
           this.outcome(a, "completed");
           this.onEvent({
             type: "honk",
@@ -409,7 +435,11 @@ export class Game {
     }
     this.instant = [];
     const battery = this.world.battery;
-    if (battery.started && ["ACTIVE", "FALLING"].includes(this.world.phase)) {
+    if (
+      battery.started &&
+      this.world.goose.stage === "idle" &&
+      ["ACTIVE", "FALLING"].includes(this.world.phase)
+    ) {
       battery.remainingMs = Math.max(
         0,
         battery.remainingMs -
@@ -424,7 +454,7 @@ export class Game {
     }
     if (this.world.phase === "RECHARGING") {
       if (this.now() - this.world.phaseSince >= 2000) {
-        this.world.battery = freshBattery();
+        this.world.battery = freshBattery(this.world.level);
         this.respawn();
         this.persist();
       }
@@ -442,6 +472,10 @@ export class Game {
       return;
     }
     if (this.world.phase !== "ACTIVE") return;
+    if (this.world.goose.stage !== "idle") {
+      this.stepGoose(dt);
+      return;
+    }
     if (!this.active) {
       while (this.queue.length) {
         const a = this.queue.shift();
@@ -532,7 +566,10 @@ export class Game {
         "TRANSITION_IN_PROGRESS",
         "Wait for the current fall/success transition.",
       );
-    if (action === "stop") this.cancel("admin_stop");
+    if (action === "stop") {
+      this.cancel("admin_stop");
+      this.endGoose();
+    }
     if (action === "pause") {
       if (this.world.phase !== "ACTIVE")
         fail(409, "INVALID_PHASE", "Only an active game can pause.");
@@ -543,9 +580,11 @@ export class Game {
       if (this.world.phase !== "PAUSED")
         fail(409, "INVALID_PHASE", "Game is not paused.");
       this.world.phase = "ACTIVE";
+      this.world.goose.since = this.now();
     }
     if (action === "restart") {
       this.cancel("admin_restart");
+      this.endGoose();
       this.respawn();
     }
     if (action === "skip") this.nextLevel(false);
@@ -557,22 +596,94 @@ export class Game {
           "Seed must be a string of at most 128 characters.",
         );
       this.cancel("new_run");
+      this.endGoose();
       this.world = this.fresh(seed || randomUUID());
       this.respawn();
       this.persist(null, true);
       this.players.clear();
       this.feed = [];
+      this.lastHorn = -Infinity;
     }
     this.persist();
     return this.state();
+  }
+  endGoose() {
+    this.world.goose.stage = "idle";
+    this.goosePath = [];
+    this.goosePlanner = null;
+  }
+  summonGoose() {
+    this.cancel("goose_rescue");
+    Object.assign(this.world.goose, {
+      used: true,
+      stage: "walking",
+      since: this.now(),
+    });
+    this.goosePlanner = gooseRoute(this.world.course, this.world.cart);
+    this.persist();
+  }
+  stepGoose(dt) {
+    const goose = this.world.goose;
+    if (this.goosePlanner) {
+      const result = this.goosePlanner.next();
+      if (result.done) {
+        this.goosePath = result.value;
+        this.goosePlanner = null;
+        if (!this.goosePath.length) {
+          this.endGoose();
+          goose.used = false;
+          goose.honks = 19;
+          this.persist();
+          return;
+        }
+      }
+    }
+    if (goose.stage === "walking" && this.now() - goose.since >= 2500) {
+      goose.stage = "boarding";
+      goose.since = this.now();
+    }
+    if (
+      goose.stage === "boarding" &&
+      !this.goosePlanner &&
+      this.now() - goose.since >= 1200
+    ) {
+      goose.stage = "driving";
+      this.gooseDistance = 0;
+    }
+    if (goose.stage !== "driving") return;
+    this.gooseDistance += dt * 12;
+    while (this.gooseDistance >= 0.5 && this.goosePath.length) {
+      this.gooseDistance -= 0.5;
+      const next = this.goosePath.shift(),
+        prev = { ...this.world.cart };
+      if (
+        blocked(this.world.course, next) ||
+        !supported(this.world.course, next)
+      ) {
+        this.endGoose();
+        this.persist();
+        return;
+      }
+      Object.assign(this.world.cart, next, {
+        wheelTravel: prev.wheelTravel + next.travel,
+      });
+      if (crossedFinish(this.world.course, prev, next)) {
+        this.store.saveSetting("gooseAchievement", true);
+        this.gooseAchievement = true;
+        this.endGoose();
+        this.transition("SUCCESS");
+        return;
+      }
+    }
   }
   state() {
     this.cleanup();
     return {
       ...this.world,
+      gooseAchievement: this.gooseAchievement,
       battery: {
         ...this.world.battery,
-        capacityMs: BATTERY.capacityMs,
+        capacityMs: batteryCapacity(this.world.level),
         remainingSeconds: Math.ceil(
           Math.max(
             0,
@@ -594,7 +705,11 @@ export class Game {
   }
   settings() {
     return {
-      battery: { capacitySeconds: 600, headlightsSeconds: 510 },
+      battery: {
+        capacitySeconds: batteryCapacity(this.world.level) / 1000,
+        headlightsSeconds: batteryCapacity(this.world.level) / 1250,
+        minimumSeconds: 300,
+      },
       useUserGuid: this.config.useUserGuid,
       userCommandCooldownSeconds: this.config.cooldownMs / 1000,
       moveDistance: { default: 5, min: 1, max: 20 },

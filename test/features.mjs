@@ -53,7 +53,7 @@ try {
       () => window.cartView?.().connected && window.cartView().logoLoaded,
     );
   }
-  assert.equal(await viewer.locator("#battery-time").textContent(), "10:00");
+  assert.equal(await viewer.locator("#battery-time").textContent(), "7:00");
   const start = await viewer.evaluate(() => {
     const view = window.cartView();
     return {
@@ -98,7 +98,7 @@ try {
   await viewer.waitForFunction(
     () =>
       window.cartView().state.lights &&
-      window.cartView().state.battery.remainingSeconds <= 510,
+      window.cartView().state.battery.remainingSeconds <= 336,
   );
   assert.ok(
     (await viewer.locator("#battery-hint").textContent()).includes(
@@ -285,7 +285,7 @@ try {
     assert.equal(app.game.world.falls, falls);
     assert.notEqual(app.game.world.attemptId, attempt);
     assert.equal(app.game.world.cart.x, app.game.world.course.spawn.x);
-    assert.equal(await viewer.locator("#battery-time").textContent(), "8:30");
+    assert.equal(await viewer.locator("#battery-time").textContent(), "5:36");
   }
   await admin.getByRole("button", { name: "Log out", exact: true }).click();
   assert.equal(await admin.locator("#api-example").inputValue(), "");

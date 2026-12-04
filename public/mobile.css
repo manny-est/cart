@@ -269,3 +269,20 @@ button:disabled {
   background: #1c412d;
   color: #fff;
 }
+
+.phone-reactions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+.phone-reactions button {
+  flex: 1;
+  min-height: 44px;
+  font-size: 1.4rem;
+  padding: 0.3rem;
+}
+#reaction-feedback {
+  font-size: 0.75rem;
+  min-height: 1em;
+  margin: 0.3rem 0;
+}

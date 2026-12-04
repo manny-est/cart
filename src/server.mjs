@@ -39,6 +39,7 @@ export async function createApp(
       createHash("sha256").update(roofLogo.data).digest("hex").slice(0, 16)
     : null;
   let banner = store.banner();
+  let adminCooldownDisabled = store.setting("adminCooldownDisabled", false);
   const state = () => ({
     ...game.state(),
     mobile: mobile.publicState(),
@@ -282,12 +283,14 @@ export async function createApp(
       csrfToken: s.csrf,
       manualControls: {
         identity: manualDriver,
-        nextAllowedAt:
-          game.players.get(
-            config.useUserGuid
-              ? `guid:${manualDriver.userGuid}`
-              : `name:${manualDriver.user.toLowerCase()}`,
-          )?.nextAllowedAt ?? 0,
+        cooldownDisabled: adminCooldownDisabled,
+        nextAllowedAt: adminCooldownDisabled
+          ? 0
+          : (game.players.get(
+              config.useUserGuid
+                ? `guid:${manualDriver.userGuid}`
+                : `name:${manualDriver.user.toLowerCase()}`,
+            )?.nextAllowedAt ?? 0),
       },
     };
   });
@@ -363,7 +366,33 @@ export async function createApp(
   // Both entry points use the exact same admission, ordering and simulation code.
   app.post("/api/v1/admin/commands", (req, reply) => {
     session(req, true);
-    return reply.code(202).send(game.admit(req.body));
+    const isManual =
+      req.body?.payload?.user === manualDriver.user &&
+      (!config.useUserGuid ||
+        req.body?.payload?.userGuid === manualDriver.userGuid);
+    return reply
+      .code(202)
+      .send(
+        game.admit(req.body, null, {
+          bypassCooldown: adminCooldownDisabled && isManual,
+        }),
+      );
+  });
+  app.post("/api/v1/admin/cooldown", (req) => {
+    session(req, true);
+    if (
+      !req.body ||
+      Object.keys(req.body).length !== 1 ||
+      typeof req.body.disabled !== "boolean"
+    )
+      throw new ApiError(
+        400,
+        "INVALID_SETTING",
+        "Supply disabled as a boolean.",
+      );
+    store.saveSetting("adminCooldownDisabled", req.body.disabled);
+    adminCooldownDisabled = req.body.disabled;
+    return { disabled: adminCooldownDisabled };
   });
   app.post("/api/v1/admin/actions", (req) => {
     session(req, true);
