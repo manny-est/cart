@@ -330,7 +330,7 @@ The [release workflow](https://github.com/manny-est/cart/actions/workflows/relea
 
 Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`. To publish a subsequent version:
 
-1. Update `package.json`/lockfile version, the portable default image, README download links and `docs/releases/VERSION.md`.
+1. Update `package.json`/lockfile version, the portable default image, README download links, the compact `docs/DOCKERHUB.md` guide and `docs/releases/VERSION.md`.
 2. Commit/push to `main` and let the checks pass.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
@@ -346,3 +346,5 @@ Never move a published release tag or reuse a numbered Docker version. The workf
 Original source and procedural assets are **MIT licensed**; see [LICENSE](https://github.com/manny-est/cart/blob/main/LICENSE). Redistribution notices are in [docs/THIRD_PARTY_NOTICES.md](https://github.com/manny-est/cart/blob/main/docs/THIRD_PARTY_NOTICES.md) and `third_party/`. Three.js, Fastify and dependencies are bundled; no runtime model/font/sound downloads are required.
 
 Transiently buffered viewers skip stale snapshots and receive the current state when writable again; persistent send-buffer stalls are reclaimed after a 15-second grace. One instance owns one world. This is a friendly department game, with a 64-viewer safeguard rather than a large-scale multiplayer benchmark. Keep clocks sane for timestamp cooldowns. Public internet hosting, TLS and integration identity policy are separate operator decisions. See [SECURITY.md](https://github.com/manny-est/cart/blob/main/SECURITY.md) for trusted-LAN and HTTPS deployment guidance, proxy trust configuration and private vulnerability reporting. Headless checks verify audio activation/synthesis; physical speaker output depends on the viewing device.
+
+Docker Hub uses the [compact installation guide](docs/DOCKERHUB.md), which stays below its 25,000-character description limit and links to this complete README. The workflow's optional **documentation_only** manual input can refresh an already published version from trusted main without rebuilding or republishing images; fork/PR refs cannot receive its credentials.

@@ -6,16 +6,23 @@ on:
     tags: ["v[0-9]*.[0-9]*.[0-9]*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      documentation_only:
+        description: Synchronize documentation for the already published release (trusted main only)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: cart-checks-${{ github.ref }}
+  group: cart-${{ (github.event_name == 'workflow_dispatch' && inputs.documentation_only) && 'documentation' || 'checks' }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   checks:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.documentation_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -251,6 +258,32 @@ jobs:
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
       - name: Synchronize Docker Hub description when permitted
         continue-on-error: true
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: node scripts/sync-dockerhub.mjs
+
+  release-documentation:
+    if: github.event_name == 'workflow_dispatch' && inputs.documentation_only && github.ref == 'refs/heads/main' && github.repository == 'manny-est/cart'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Require an existing published stable release
+        run: |
+          node --input-type=module - <<'JS'
+          import { metadata, versionParts } from './scripts/registry.mjs';
+          import { readFileSync } from 'node:fs';
+          const version = JSON.parse(readFileSync('package.json','utf8')).version;
+          versionParts(version);
+          if (!(await metadata(version))) throw Error('Documentation sync requires an already published numbered release.');
+          JS
+      - name: Synchronize only release documentation
         env:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

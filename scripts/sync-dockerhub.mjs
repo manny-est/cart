@@ -1,5 +1,20 @@
 import { readFile } from "node:fs/promises";
 try {
+  const guide = await readFile("docs/DOCKERHUB.md", "utf8").catch(
+    async (error) => {
+      if (error.code !== "ENOENT") throw error;
+      return readFile("README.md", "utf8");
+    },
+  );
+  if (guide.length > 25000)
+    throw Error(
+      "Docker Hub guide exceeds 25,000 characters; shorten docs/DOCKERHUB.md.",
+    );
+  const version = JSON.parse(await readFile("package.json", "utf8")).version;
+  if (!guide.includes(`mannyest/cart:${version}`))
+    throw Error(
+      "Docker Hub guide must reference the current numbered release.",
+    );
   const username = process.env.DOCKERHUB_USERNAME,
     secret = process.env.DOCKERHUB_TOKEN;
   if (!username || !secret)
@@ -24,8 +39,8 @@ try {
       },
       body: JSON.stringify({
         description:
-          "One shared golf cart. API controls, 3D courses, wobbling clubs and collective driving chaos.",
-        full_description: await readFile("README.md", "utf8"),
+          "One shared golf cart. QR phone controllers, JSON API, 3D courses and collective driving chaos.",
+        full_description: guide,
       }),
     },
   );
