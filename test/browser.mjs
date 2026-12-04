@@ -10,6 +10,7 @@ import { readConfig } from "../src/config.mjs";
 const external = process.env.CART_TEST_URL;
 let app,
   offset = 0,
+  visualNow = null,
   token = randomBytes(24).toString("hex"),
   password = randomBytes(24).toString("hex");
 if (external) {
@@ -25,7 +26,10 @@ if (external) {
       ...readConfig({ API_TOKEN: token, ADMIN_PASSWORD: password }),
       cooldownMs: 0,
     },
-    { store: new Store(":memory:"), clock: () => Date.now() + offset },
+    {
+      store: new Store(":memory:"),
+      clock: () => visualNow ?? Date.now() + offset,
+    },
   );
   await app.listen({ host: "127.0.0.1", port: 0 });
 }
@@ -182,6 +186,7 @@ try {
   }
   // Drive the actual course entirely with API commands using a small lookahead controller.
   if (!external) {
+    await a.bringToFront();
     while ((await state()).level < 4) await action("skip");
     await action("restart");
     await command("lights", { enabled: true });
@@ -189,6 +194,10 @@ try {
       const s = await state();
       if (s.phase === "SUCCESS") break;
       assert.equal(s.phase, "ACTIVE");
+      // Hold only the fixture lifecycle clock near the finish so a slow software
+      // renderer cannot consume the three-second completion screen mid-assertion.
+      // Physics continues ticking; this never affects an external deployment.
+      if (s.cart.x >= s.course.finish.x - 12) visualNow ??= Date.now() + offset;
       const target = s.course.route.find((p) => p.x > s.cart.x + 9) ?? {
         x: s.course.length,
         z: 0,
@@ -238,6 +247,7 @@ try {
     });
     assert.ok(contrast >= 7, "dark-level completion text has strong contrast");
     await a.screenshot({ path: output + "/success.png" });
+    visualNow = null;
     await a.waitForFunction(() => window.cartView().state.level === 5, null, {
       timeout: 8000,
     });
