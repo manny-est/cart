@@ -1,5 +1,12 @@
 # Cart — collective driving club
 
+```text
+ ▗▄▄▖ ▗▄▖ ▗▄▄▖▗▄▄▄▖
+▐▌   ▐▌ ▐▌▐▌ ▐▌ █
+▐▌   ▐▛▀▜▌▐▛▀▚▖ █
+▝▚▄▄▖▐▌ ▐▌▐▌ ▐▌ █
+```
+
 [![Docker Hub version](https://img.shields.io/docker/v/mannyest/cart?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/mannyest/cart)
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
