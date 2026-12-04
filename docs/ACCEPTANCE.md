@@ -164,7 +164,7 @@ Independent fresh Docker Hub pull passed upgrade from 1.3.0, real twenty-honk go
 The existing LAN service was backed up while stopped, verified for SQLite integrity and upgraded/recreated with the published image. Current run/level/course, falls/completions, existing player records, permanent award, presentation settings and runtime participation choice were preserved; the current owner-edited environment was applied without modifying its file. Read-only actual browser inspection confirms the existing earned plush head is visibly unobscured, the badge appears and the shortened clubs clear the roof. There was no new-game reset, guest registration or gameplay test command on the live service. Private pre/post snapshots/rollout screenshots remain outside Git; previous 1.3.0 image/data/config backup retained for rollback.
 
 
-## Unreleased 1.4.0 — owner publication/deployment hold
+## 1.4.0 candidate verification before approval
 
 The proposed 1.3.2 documentation release was stopped before any commit/tag/publication. Its source cleanup is retained in the 1.4.0 candidate. Running/published stable remains 1.3.1.
 
@@ -172,8 +172,16 @@ Candidate verification: 84 automated tests pass, including ten-level goose renew
 
 Actual browser checks render boxes, bushes, flagged cups and sand, exercise admin availability reset and level 11 renewal, verify paused helper presentation remains still, and drive forward/reverse through sand from a phone with visible terrain feedback. Existing game/admin/feature/mobile/playtest walkthroughs also pass. The final native candidate image passed upgrade from 1.3.1, API/mobile/actual goose finish, persistence, offline and backup/restore checks. Compact admin layout checks verify desktop adjacency, first-viewport goose controls, 390-pixel phone stacking without horizontal overflow and native keyboard disclosure operation. These are isolated synthetic fixtures; no live registrations, gameplay commands, resets or deployment. Water is deferred. Physical devices/iOS Safari remain unclaimed.
 
-After the compact layout change, admin/feature/mobile browser regressions passed again. The final native amd64 image passed the isolated suite; dependency audit found zero vulnerabilities and image scanning found zero fixable HIGH/CRITICAL vulnerabilities. All-ref/history and public-tree Gitleaks scans found no leaks; image/frontend comparison against deployment credentials found no matches. No 1.4 arm64 or published-image verification is claimed while publication is held.
+After the compact layout change, admin/feature/mobile browser regressions passed again. The final native amd64 image passed the isolated suite; dependency audit found zero vulnerabilities and image scanning found zero fixable HIGH/CRITICAL vulnerabilities. All-ref/history and public-tree Gitleaks scans found no leaks; image/frontend comparison against deployment credentials found no matches. At that pre-release checkpoint, arm64 and published-image verification were still pending; final results follow.
 
 ## Approved 1.4.0 release handoff
 
 The owner reviewed the live preview and authorized public release and final data-preserving deployment. The 84-test source suite, build, audit, history scan and workflow lint pass again on release preparation. GitHub native-platform and published-image verification results are recorded after the release workflow completes; no game reset is part of this rollout.
+
+## Final 1.4.0 publication and rollout
+
+Release/source `4f5dfd6e6116f17a13122239477a55b46a5649812c15db3a4935c4cbfdb27f47`, [v1.4.0](https://github.com/manny-est/cart/releases/tag/v1.4.0). [Source CI](https://github.com/manny-est/cart/actions/runs/47403117909) and [release CI](https://github.com/manny-est/cart/actions/runs/47404187308) passed all checks without a retry of the final source/tag. Native linux/amd64 and linux/arm64 images passed candidate tests, vulnerability scans, exact-config upload comparison and fresh-pull verification. The published manifest passed full browser/API/mobile/persistence/Compose acceptance before latest promotion. Docker Hub documentation synchronization and public readback succeeded.
+
+`1.4.0` and `latest` share `sha256:f60463b531ba8a7518a18cf264ec3b26aa145f92df5a0285b417a3091bcc5eb0`. Independent deployment-host fresh-pull tests passed previous-version upgrade, actual goose finish, cosmetics, API/mobile/identity/cooldown, SQLite replacement/restart, backup/restore and offline runtime. Image/frontend comparison scanned 7,765 files with no deployment credential matches; Trivy found zero fixable HIGH/CRITICAL vulnerabilities. Portable Compose also passed startup/authentication/replacement locally with an isolated temporary subnet override for this host's exhausted default Docker pool. CI tested the unchanged public file with normal network allocation. No shared network resources were changed.
+
+After a closed-database integrity-checked backup, the published image replaced the reviewed local preview and became healthy with the same persistent volume/configuration. Read-only progress/player/cosmetic comparisons confirmed preservation; runtime participation choice was restored. No new-game reset, live gameplay test commands or guest registrations. Private rollback image/data/config records remain outside Git. Physical phones/iOS Safari remain unclaimed.
