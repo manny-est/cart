@@ -120,7 +120,7 @@ Independent host pull of the published image passed the actual mobile browser/QR
 The full README exceeded Docker Hub's 25,000-character limit; a compact guide was synchronized through [trusted documentation-only workflow 47272737812](https://github.com/manny-est/cart/actions/runs/47272737812) and verified from the public Hub metadata. App images/tags were not rebuilt or overwritten for that documentation correction. All MC-01…22 requirements are complete.
 
 
-## 1.3.0 playtest feature candidate
+## 1.3.0 verified playtest release
 
 73 automated tests pass, including battery floor/headlight draw, executed/suppressed/retried horn counting and persistence, safe goose finishes on levels 1/4/6/10/12, reverse-heading escape, pause/stop, once-per-run and permanent-cosmetic behavior. New authenticated admin cooldown exemption and guest reaction identity/CSRF/allowlist/independent throttle are covered. Existing game, admin, feature and mobile browser suites pass; all ten real Nginx HTTPS/browser proxy cases pass. No additional dependencies or required configuration.
 
@@ -132,4 +132,10 @@ The dedicated real-browser playtest exercises dark HUD colors, successive exempt
 - [Goose achievement](images/playtest-goose-achievement.png)
 - [Detached bags](images/playtest-loose-bags.png)
 
-Candidate native image passes upgrade from 1.2.0, persisted settings and player identity/cooldown, real twenty-honk goose finish/award, mobile reactions, normal API/GUID physics, offline gameplay and backup/restore. Publication and final LAN reset evidence will be appended after the gated release/fresh pull. The authorized live reset is separate from tests and occurs only after a private backup.
+Candidate native image passes upgrade from 1.2.0, persisted settings and player identity/cooldown, real twenty-honk goose finish/award, mobile reactions, normal API/GUID physics, offline gameplay and backup/restore. Publication and final LAN reset evidence follows. The authorized live reset was separate from tests and occurred only after a private backup.
+
+Publication completed at source `23f299c2bf6eee2d609382e81e4d8f5957ff7c7e552d189fb23d20a983e8fdb7`, tag v1.3.0. [Source CI](https://github.com/manny-est/cart/actions/runs/47291156685) and [release CI](https://github.com/manny-est/cart/actions/runs/47292188962) passed every required check for native linux/amd64 and linux/arm64 without rerunning the final source/tag. The earlier source run was intentionally cancelled when superseded by the integration-deadline hardening commit. Full pulled-release browser/Compose tests pass; latest was advanced after verification and the GitHub release/portable installation assets were created. Docker Hub documentation sync and public readback succeeded.
+
+Independent fresh Docker Hub pull on the deployment host also passed image acceptance, actual twenty-honk rescue and no-fall finish, persistent award after reset, admin exemption/reactions, previous-version upgrade, restart, backup/restore and offline gameplay. Image/frontend scans of 7,764 files found no actual deployment credential comparisons; no values were printed. Published-image Trivy found zero fixable HIGH/CRITICAL vulnerabilities. 1.3.0/latest index: `sha256:730ba08fe4e40facf3580237600a039d15f15990b4f216962e9ae6ab00fa643a`.
+
+After the private closed-database backup/integrity check, the verified image was deployed to the existing LAN service and restarted. The owner-authorized fresh-game reset was verified: new run, level 1, zero falls/player records, full seven-minute battery, unused rescue. Credentials/configuration/presentation/volume/hardening were retained. Actual LAN browser inspection confirms live rendering, new UI and configured joining state without test registrations or commands contaminating the fresh game. Rollout screenshots and pre-reset player data remain private; previous 1.2.0 image and data backup are retained for rollback.
