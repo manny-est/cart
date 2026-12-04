@@ -2,6 +2,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $ = (id) => document.getElementById(id),
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Most snapshot fields are unchanged. Avoid rebuilding text nodes on every tick,
+// especially the 30-second command history on lower-powered viewing devices.
+function writeText(node, value) {
+  if (node && node.textContent !== String(value))
+    node.textContent = String(value);
+}
 let state = null,
   previous = null,
   received = performance.now(),
@@ -294,8 +300,12 @@ function receive(next) {
   serverOffset = next.serverTime - Date.now();
   received = performance.now();
   const banner = next.presentation?.banner;
-  $("message-banner").textContent = banner?.text ?? "";
-  $("message-banner").hidden = !banner?.enabled || !banner.text;
+  writeText($("message-banner"), banner?.text ?? "");
+  if ($("message-banner")) {
+    const hidden = !banner?.enabled || !banner.text;
+    if ($("message-banner").hidden !== hidden)
+      $("message-banner").hidden = hidden;
+  }
   if (
     roofLogo &&
     (!next.presentation?.logo?.enabled ||
@@ -342,19 +352,22 @@ function receive(next) {
       },
     );
   }
-  $("level").textContent = String(state.level).padStart(2, "0");
-  $("falls").textContent = state.falls;
-  if (state.battery) {
+  writeText($("level"), String(state.level).padStart(2, "0"));
+  writeText($("falls"), state.falls);
+  if (state.battery && $("battery-time")) {
     const seconds = state.battery.remainingSeconds;
-    $("battery-time").textContent =
-      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    writeText(
+      $("battery-time"),
+      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+    );
     const percent = Math.round(
       (100 * state.battery.remainingMs) / state.battery.capacityMs,
     );
-    $("battery-charge").setAttribute("aria-valuenow", percent);
+    if ($("battery-charge").getAttribute("aria-valuenow") !== String(percent))
+      $("battery-charge").setAttribute("aria-valuenow", percent);
     $("battery-fill").style.width = `${percent}%`;
     $("battery-charge").classList.toggle("battery-low", percent <= 20);
-    $("battery-hint").textContent =
+    const batteryHint =
       state.phase === "RECHARGING"
         ? "Recharging…"
         : !state.battery.started
@@ -364,8 +377,9 @@ function receive(next) {
             : state.lights
               ? "Headlights draw extra power"
               : "Time at current power draw";
+    writeText($("battery-hint"), batteryHint);
   }
-  $("phase").textContent = state.phase;
+  writeText($("phase"), state.phase);
   if (renderer && courseId !== state.levelInstanceId) {
     courseId = state.levelInstanceId;
     makeCourse();
@@ -380,7 +394,7 @@ function receive(next) {
     PAUSED: "Parked for a moment.",
     ERROR: "Storage unavailable. Ask the operator.",
   };
-  $("announcement").textContent = messages[state.phase] ?? "";
+  writeText($("announcement"), messages[state.phase] ?? "");
   for (const r of state.feed) {
     let node = feedNodes.get(r.id);
     if (!node) {
@@ -394,8 +408,8 @@ function receive(next) {
       $("feed").prepend(node);
       feedNodes.set(r.id, node);
     }
-    node.firstChild.textContent = r.user;
-    node.lastChild.textContent = `${r.command}${
+    writeText(node.firstChild, r.user);
+    const description = `${r.command}${
       Object.keys(r.parameters).length
         ? " · " +
           Object.values(r.parameters)
@@ -403,7 +417,9 @@ function receive(next) {
             .join(", ")
         : ""
     } · ${r.status}`;
-    node.dataset.acceptedAt = r.acceptedAt;
+    writeText(node.lastChild, description);
+    if (node.dataset.acceptedAt !== String(r.acceptedAt))
+      node.dataset.acceptedAt = r.acceptedAt;
   }
 }
 let audio = null,
@@ -457,9 +473,11 @@ function connect() {
     const e = JSON.parse(event.data);
     if (e.type === "state") {
       receive(e.state);
-      connected = true;
-      $("connection").textContent = "Live shared world";
-      $("connection").className = "";
+      if (!connected) {
+        connected = true;
+        writeText($("connection"), "Live shared world");
+        $("connection").className = "";
+      }
     }
     if (e.type === "honk") honk(e);
   };
