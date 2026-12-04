@@ -147,6 +147,10 @@ Original code/procedural assets are MIT licensed. [License](https://github.com/m
 
 Dark night HUD/cards, mobile reactions (👍 🤬 😂 🪿), authenticated Test drive cooldown exemption, loose falling bags and battery depletion shudder/flicker. Battery falls gradually from seven minutes on level 1 to five on level 10, with headlights taking 25% more power (5:36 to 4:00). Twenty executed, unsuppressed honks in one level summon a once-per-run goose rescue. It walks aboard and collision-checks its forward/reverse drive to the finish. A successful rescue permanently unlocks a goose club-head cover. New game restores rescue availability; the cosmetic survives resets. Normal controls and admission rules remain available outside rescue; stop/pause can interrupt it.
 
-### 1.3.1 visibility corrections
+### Visibility corrections introduced in 1.3.1
 
 The larger goose now approaches on the visible side for 4.5 seconds and boards for two seconds, keeping its head visible while driving. Existing earned cosmetics are shown as a distinct plush head cover behind the roof and an earned badge. All clubs are shorter and clear the roof while swaying. Mobile reactions now rise from the cart's world position, grow slightly and fade over four seconds; reduced-motion mode uses a stationary fade. Progress and earned awards are preserved on upgrade. Refresh old viewer tabs after replacing the container.
+
+### 1.3.1 documentation maintenance
+
+Current proxy/image examples, battery/mobile/goose help, environment recreation and viewer refresh troubleshooting, refreshed screenshots, developer verification instructions and clarified public reaction metadata. Backup guidance uses a fresh private directory and clears old database journals before restoring a complete snapshot. Gameplay and configuration defaults are unchanged.

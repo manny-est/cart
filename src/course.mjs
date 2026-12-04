@@ -46,7 +46,27 @@ export function contains(b, p, margin = 0) {
     Math.abs(-x * s + z * c) <= b.width / 2 + margin
   );
 }
+function circleRect(rect, circle) {
+  const c = Math.cos(rect.heading || 0),
+    s = Math.sin(rect.heading || 0),
+    dx = circle.x - rect.x,
+    dz = circle.z - rect.z;
+  const x = Math.abs(dx * c + dz * s),
+    z = Math.abs(-dx * s + dz * c);
+  return (
+    Math.hypot(
+      Math.max(0, x - rect.length / 2),
+      Math.max(0, z - rect.width / 2),
+    ) <
+    circle.radius - 1e-9
+  );
+}
 export function intersects(a, b) {
+  if (b.shape === "circle")
+    return a.shape === "circle"
+      ? Math.hypot(a.x - b.x, a.z - b.z) < a.radius + b.radius
+      : circleRect(a, b);
+  if (a.shape === "circle") return circleRect(b, a);
   const aa = corners(a),
     bb = corners(b);
   for (const angle of [
@@ -82,15 +102,16 @@ export function installCircularStart(course) {
     (p) => !p.shape && p.x <= spawn.x + 6,
   );
   const first = entrance[0] ?? course.platforms[0];
-  const radius = Math.max(
-    CART.length * 2,
-    ...entrance.flatMap((p) => corners(p)).map((p) =>
-      Math.hypot(p.x - spawn.x, p.z - spawn.z),
-    ),
-    ...corners(first).map((p) =>
-      Math.hypot(Math.min(6, p.x - spawn.x), p.z - spawn.z),
-    ),
-  ) + 1;
+  const radius =
+    Math.max(
+      CART.length * 2,
+      ...entrance
+        .flatMap((p) => corners(p))
+        .map((p) => Math.hypot(p.x - spawn.x, p.z - spawn.z)),
+      ...corners(first).map((p) =>
+        Math.hypot(Math.min(6, p.x - spawn.x), p.z - spawn.z),
+      ),
+    ) + 1;
   course.platforms = [
     { shape: "circle", x: spawn.x, z: spawn.z, radius, segments: 64 },
     ...course.platforms.filter((p) => !entrance.includes(p)),
@@ -99,7 +120,7 @@ export function installCircularStart(course) {
   return true;
 }
 export function generateCourse(seed, level) {
-  const rng = random(`${seed}:v2:${level}`),
+  const rng = random(`${seed}:v3:${level}`),
     type = (level - 1) % 3;
   const length = [120, 160, 210][type] + Math.floor(rng() * 15),
     amplitude = [6, 17, 10][type],
@@ -113,8 +134,10 @@ export function generateCourse(seed, level) {
   const weave = mirror * (9.5 + rng() * 1.5);
   const routeAt = (x) => {
     const u = Math.max(0, Math.min(1, x / length));
+    // Canonical zero survives JSON/SQLite round trips (mirrored seeds can yield -0).
     return (
-      centerAt(x) + weave * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u)
+      centerAt(x) + weave * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u) ||
+      0
     );
   };
   const points = [];
@@ -197,7 +220,7 @@ export function generateCourse(seed, level) {
   const course = {
     seed,
     level,
-    generator: "protected-templates-v2",
+    generator: "protected-templates-v3",
     clearance: { cartScale: 1.5, minimumObstacleGap: minGap },
     template: ["slalom", "winding", "long-course"][type],
     dark: level % 4 === 0,
@@ -248,6 +271,74 @@ export function generateCourse(seed, level) {
     }));
     course.finish.z = 0;
   }
+  // Cosmetic kinds never enlarge the already validated solid footprints.
+  const kindOffset = Math.floor(rng() * 3);
+  course.obstacles.forEach((o, i) => {
+    o.kind = ["box", "bush", "hole"][(i + kindOffset) % 3];
+    if (o.kind === "hole") {
+      o.shape = "circle";
+      o.radius = Math.min(o.length, o.width) / 2;
+      o.length = o.width = o.radius * 2;
+      o.segments = 64;
+      o.greenRadius = o.radius * 1.7;
+      while (
+        o.greenRadius > o.radius &&
+        !Array.from({ length: 32 }, (_, j) => ({
+          x: o.x + Math.cos((j * Math.PI) / 16) * o.greenRadius,
+          z: o.z + Math.sin((j * Math.PI) / 16) * o.greenRadius,
+        })).every((p) => supported(course, p))
+      )
+        o.greenRadius -= 0.2;
+    }
+  });
+  course.surfaces = [];
+  for (
+    let attempt = 0;
+    !course.fallback &&
+    attempt < 240 &&
+    course.surfaces.length < Math.min(3, Math.floor(length / 65));
+    attempt++
+  ) {
+    const x = 22 + rng() * (length - 44),
+      z =
+        centerAt(x) + (rng() < 0.5 ? -1 : 1) * (10 + rng() * (halfWidth - 12));
+    const rx = 4 + rng() * 2,
+      rz = 2.6 + rng() * 1.4;
+    const points = Array.from({ length: 16 }, (_, i) => {
+      const angle = (i * Math.PI) / 8,
+        r = 0.78 + rng() * 0.22;
+      return {
+        x: x + Math.cos(angle) * rx * r,
+        z: z + Math.sin(angle) * rz * r,
+      };
+    });
+    const surface = {
+      kind: "sand",
+      x,
+      z,
+      rx,
+      rz,
+      points,
+      forwardMultiplier: 0.25,
+      reverseMultiplier: 0.5,
+    };
+    if (
+      !points.every((p, i) => {
+        const q = points[(i + 1) % points.length];
+        return [0, 0.25, 0.5, 0.75].every((t) =>
+          supported(course, {
+            x: p.x + (q.x - p.x) * t,
+            z: p.z + (q.z - p.z) * t,
+          }),
+        );
+      }) ||
+      protectedRoute.some((p) => polygonIntersectsRect(points, p)) ||
+      course.obstacles.some((o) => polygonIntersectsRect(points, o)) ||
+      course.surfaces.some((o) => Math.hypot(x - o.x, z - o.z) < rx + o.rx + 2)
+    )
+      continue;
+    course.surfaces.push(surface);
+  }
   installCircularStart(course);
   return course;
 }
@@ -286,4 +377,115 @@ export function crossedFinish(course, a, b) {
     footprintSupported(course, p) &&
     footprintSupported(course, b)
   );
+}
+
+export function pointInPolygon(points, p) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i],
+      b = points[j];
+    if (
+      a.z > p.z !== b.z > p.z &&
+      p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x
+    )
+      inside = !inside;
+  }
+  return inside;
+}
+function segmentsCross(a, b, c, d) {
+  const cross = (p, q, r) =>
+    (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+  return (
+    cross(a, b, c) * cross(a, b, d) <= 0 &&
+    cross(c, d, a) * cross(c, d, b) <= 0 &&
+    Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) <=
+      Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) + 1e-9 &&
+    Math.max(Math.min(a.z, b.z), Math.min(c.z, d.z)) <=
+      Math.min(Math.max(a.z, b.z), Math.max(c.z, d.z)) + 1e-9
+  );
+}
+const polygonBounds = new WeakMap();
+export function polygonIntersectsRect(points, rect) {
+  let bounds = polygonBounds.get(points);
+  if (!bounds) {
+    bounds = {
+      minX: Infinity,
+      maxX: -Infinity,
+      minZ: Infinity,
+      maxZ: -Infinity,
+    };
+    for (const p of points) {
+      bounds.minX = Math.min(bounds.minX, p.x);
+      bounds.maxX = Math.max(bounds.maxX, p.x);
+      bounds.minZ = Math.min(bounds.minZ, p.z);
+      bounds.maxZ = Math.max(bounds.maxZ, p.z);
+    }
+    polygonBounds.set(points, bounds);
+  }
+  const c = Math.abs(Math.cos(rect.heading || 0)),
+    s = Math.abs(Math.sin(rect.heading || 0));
+  const hx = (rect.length * c + rect.width * s) / 2,
+    hz = (rect.length * s + rect.width * c) / 2;
+  if (
+    bounds.maxX < rect.x - hx ||
+    bounds.minX > rect.x + hx ||
+    bounds.maxZ < rect.z - hz ||
+    bounds.minZ > rect.z + hz
+  )
+    return false;
+  if (rect.shape === "circle") {
+    if (pointInPolygon(points, rect)) return true;
+    return points.some((a, i) => {
+      const b = points[(i + 1) % points.length],
+        dx = b.x - a.x,
+        dz = b.z - a.z,
+        t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((rect.x - a.x) * dx + (rect.z - a.z) * dz) / (dx * dx + dz * dz),
+          ),
+        );
+      return (
+        Math.hypot(rect.x - a.x - t * dx, rect.z - a.z - t * dz) <= rect.radius
+      );
+    });
+  }
+  const box = corners(rect);
+  if (
+    box.some((p) => pointInPolygon(points, p)) ||
+    points.some((p) => contains(rect, p))
+  )
+    return true;
+  return points.some((p, i) =>
+    box.some((q, j) =>
+      segmentsCross(
+        p,
+        points[(i + 1) % points.length],
+        q,
+        box[(j + 1) % box.length],
+      ),
+    ),
+  );
+}
+const GRASS = Object.freeze({
+  kind: "grass",
+  forwardMultiplier: 1,
+  reverseMultiplier: 1,
+});
+export function terrainAt(course, cart) {
+  for (const surface of course.surfaces ?? []) {
+    if (
+      Math.abs(cart.x - surface.x) > surface.rx + CART.length ||
+      Math.abs(cart.z - surface.z) > surface.rz + CART.length
+    )
+      continue;
+    if (polygonIntersectsRect(surface.points, { ...cart, ...CART }))
+      return {
+        kind: "sand",
+        forwardMultiplier: surface.forwardMultiplier,
+        reverseMultiplier: surface.reverseMultiplier,
+      };
+  }
+  return GRASS;
 }

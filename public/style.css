@@ -1004,3 +1004,110 @@ summary {
     margin-left: 0.2rem;
   }
 }
+
+/* Keep frequently used operator controls together; disclosures retain native keyboard access. */
+.admin-page {
+  max-width: 1200px;
+  padding-top: 1.5rem;
+}
+.admin-page h1 {
+  font-size: 2.1rem;
+  margin-top: 1rem;
+}
+.admin-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.admin-operations {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.admin-workspace > .card,
+.admin-operations > .card,
+.admin-reference > .card {
+  margin: 0;
+  padding: 1.1rem;
+  min-width: 0;
+}
+.admin-workspace h2 {
+  margin-top: 0;
+}
+.admin-workspace p {
+  margin: 0.65rem 0;
+}
+.admin-workspace .manual-layout {
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.admin-workspace .drive-pad {
+  grid-template-columns: repeat(3, 72px);
+  grid-template-rows: repeat(3, 68px);
+}
+.admin-workspace .manual-options {
+  min-width: 180px;
+  gap: 0.65rem;
+}
+.admin-workspace .manual-options label {
+  gap: 0.35rem;
+}
+.admin-workspace .manual-options input {
+  width: 65px;
+}
+.admin-workspace button {
+  min-height: 44px;
+}
+.admin-operations .form-row {
+  gap: 0.5rem;
+}
+.admin-operations .form-row label {
+  flex: 1;
+  min-width: 0;
+}
+.admin-operations #seed {
+  width: 100%;
+  min-width: 0;
+}
+.admin-reference {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  align-items: start;
+}
+.admin-reference summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  align-content: center;
+}
+@media (max-width: 950px) {
+  .admin-workspace,
+  .admin-reference {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 450px) {
+  .admin-page {
+    padding: 1rem 0.75rem 3rem;
+  }
+  .admin-workspace .drive-pad {
+    grid-template-columns: repeat(3, minmax(64px, 1fr));
+  }
+  .admin-workspace .manual-options {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}
+.admin-page #admin-feedback {
+  min-height: 1.5rem;
+  margin: 0.4rem 0;
+}
+.admin-page > p {
+  margin: 0.65rem 0;
+}
+.admin-workspace .hint {
+  line-height: 1.5;
+}

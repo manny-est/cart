@@ -39,7 +39,8 @@ curl -X POST "$CART_URL/api/v1/commands" \
     "command":"forward","user":"Example player",
     "userGuid":"7f41180a-72a7-46ec-bc47-804c0cc0f142",
     "distance":5
-  }}'</pre>
+  }}'</pre
+      >
       <p>
         A <code>202</code> response is a receipt, not a completed movement. Read
         <code>GET /api/v1/commands/{id}</code> for the outcome or watch
@@ -98,20 +99,22 @@ curl -X POST "$CART_URL/api/v1/commands" \
       </table>
       <h2>Battery and progression</h2>
       <p>
-        Actual movement starts a per-level countdown: ten minutes normally,
-        about eight and a half with headlights continuously on. The timer runs
-        while stopped after that first move; administrator pause freezes it. At
-        zero the cart recharges for two seconds and respawns at the current
-        start without adding a fall. Movement is rejected with WORLD_NOT_ACTIVE
-        during RECHARGING. Level advances restore a full battery and switch
-        headlights off.
+        Actual movement starts a per-level countdown: seven minutes at level 1,
+        decreasing to a five-minute minimum at level 10 and beyond. Headlights
+        increase drain by 25%, giving 5:36 initially and 4:00 from level 10. The
+        timer runs while stopped after that first move; administrator pause
+        freezes it. At zero the cart recharges for two seconds and respawns at
+        the current start without adding a fall. Movement is rejected with
+        WORLD_NOT_ACTIVE during RECHARGING. Level advances restore a full
+        battery and switch headlights off.
       </p>
       <h2>Cooldown and errors</h2>
       <pre>
 HTTP/1.1 429 Too Many Requests
 Retry-After: 4
 
-{"error":"USER_COOLDOWN","message":"Wait before your next command.","retryAfterMs":3600}</pre>
+{"error":"USER_COOLDOWN","message":"Wait before your next command.","retryAfterMs":3600}</pre
+      >
       <p>
         Show the remaining wait; avoid tight retry loops. Rejected commands do
         not consume a turn. All accepted commands, including honk, lights and
@@ -141,7 +144,8 @@ msg.payload = {
     distance: 5
   }
 };
-return msg;</pre>
+return msg;</pre
+      >
       <h2>Watching and recovery</h2>
       <p>
         Viewing and state reads do not need a token. WebSocket snapshots are
@@ -162,6 +166,64 @@ return msg;</pre>
         eight-hour cookie session and CSRF protection. Full deployment and
         backup instructions are in the repository README.
       </p>
-    <section class="card"><h2>Optional phone controllers</h2><p>Ask the operator to enable Mobile participation in /admin, then scan the QR on the shared screen or open <a href="/join">/join</a>. Phones need only a unique display name; they never receive the integration token. Their eight discrete controls use the same per-player cooldown and shared cart. Guest API routes and CSRF/session details are included in the OpenAPI document. The Mobile admin pane can disable joining or kick a session without resetting the game.</p></section></main>
+      <section class="card">
+        <h2>Optional phone controllers and reactions</h2>
+        <p>
+          Ask the operator to enable Mobile participation in /admin, then scan
+          the QR on the shared screen or open <a href="/join">/join</a>. Phones
+          need only a unique display name; they never receive the integration
+          token. Their eight discrete controls use the same per-player cooldown
+          and shared cart. Guest API routes and CSRF/session details are
+          included in the OpenAPI document. The Mobile admin pane can disable
+          joining or kick a session without resetting the game.
+        </p>
+        <p>
+          Phone reactions spawn near the cart, float upward, grow slightly and
+          fade over four seconds. They have a separate two-second anti-spam
+          timer and do not consume a driving turn. Reduced-motion preferences
+          use a stationary fade. A network disconnect never queues an old press
+          for later.
+        </p>
+      </section>
+      <section class="card">
+        <h2>Course surfaces</h2>
+        <p>
+          Boxes, visible bush beds and flagged cup markers are solid. Flat
+          irregular sand is crossable at one quarter of normal forward speed and
+          half reverse speed; reversing out is faster. Requested distances and
+          player cooldowns do not change. Terrain indicators show sand contact.
+          Existing saved layouts retain their geometry until a newly generated
+          level; water is not included.
+        </p>
+        <h2>Goose Club and operator controls</h2>
+        <p>
+          Twenty actual, unsuppressed horn calls in one level summon one goose
+          per ten-level band (1–10, 11–20, and so on). Unused availability
+          expires when the next band starts and never stacks. It walks aboard
+          and drives to the finish, reversing when needed. Normal driving waits
+          during rescue; stop and administrator pause/stop remain available.
+          Completing the rescue permanently unlocks a plush goose-head cover and
+          Goose Club badge. Each new band or new game restores availability and
+          retains the earned cover.
+        </p>
+        <p>
+          Admin → Game → Goose helper shows availability and honk progress. Its
+          reset restores the current band’s summon without resetting the game or
+          earned cover; stop an active rescue first. Admin → Game → Test drive
+          has an optional cooldown exemption for authenticated Admin test driver
+          commands. API and mobile players keep their normal cooldowns; the
+          shared one-second horn limit still applies. A new game resets progress
+          and run statistics while retaining valid guest sessions and earned
+          cosmetics.
+        </p>
+        <p>
+          Recreate the container after changing environment settings; a plain
+          restart keeps the old environment. After upgrading, hard-refresh the
+          viewer and reload/rejoin phones to load current assets. Session
+          authentication expires on recreation; saved progress and applicable
+          player cooldowns remain.
+        </p>
+      </section>
+    </main>
   </body>
 </html>

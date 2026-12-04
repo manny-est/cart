@@ -58,6 +58,7 @@ function flat(g) {
     ...g.world.course,
     platforms: [{ x: 0, z: 0, length: 1000, width: 1000, heading: 0 }],
     obstacles: [],
+    surfaces: [],
     finish: { x: 400, z: 0, width: 20, heading: 0 },
   };
   g.world.cart = { x: 0, z: 0, heading: 0, steering: 0, wheelTravel: 0 };
@@ -891,4 +892,165 @@ test("suppressed horns and cancelled horn presses do not advance the goose count
   g.admit(body("stop", "D"));
   ticks(1);
   assert.equal(g.world.goose.honks, 1);
+});
+
+test("goose availability renews per ten-level band without carryover and admin reset preserves play", () => {
+  const { g, store } = fixture();
+  const run = g.world.runId,
+    attempt = g.world.attemptId;
+  g.gooseAchievement = true;
+  store.saveSetting("gooseAchievement", true);
+  g.world.goose.used = true;
+  g.world.goose.honks = 20;
+  for (let i = 1; i < 10; i++) g.admin("skip");
+  assert.equal(g.world.level, 10);
+  assert.equal(g.state().goose.available, false);
+  assert.equal(g.state().goose.bandStart, 1);
+  g.admin("skip");
+  assert.equal(g.world.level, 11);
+  assert.equal(g.state().goose.available, true);
+  assert.equal(g.state().goose.bandEnd, 20);
+  assert.equal(g.world.goose.honks, 0);
+  g.world.goose.used = true;
+  g.world.goose.honks = 19;
+  const before = {
+    level: g.world.level,
+    attempt: g.world.attemptId,
+    falls: g.world.falls,
+  };
+  g.admin("resetGoose");
+  assert.equal(g.state().goose.available, true);
+  assert.equal(g.world.goose.honks, 0);
+  assert.equal(g.world.level, before.level);
+  assert.equal(g.world.attemptId, before.attempt);
+  assert.equal(g.world.falls, before.falls);
+  assert.equal(g.world.runId, run);
+  assert.equal(g.state().gooseAchievement, true);
+  for (let i = 11; i < 21; i++) g.admin("skip");
+  assert.equal(g.world.level, 21);
+  assert.equal(g.state().goose.bandStart, 21);
+  assert.equal(g.world.goose.used, false);
+  g.summonGoose();
+  err(() => g.admin("resetGoose"), 409, "GOOSE_ACTIVE");
+  g.admin("stop");
+  g.admin("resetGoose");
+  const restored = new Game(store, config());
+  assert.equal(restored.world.goose.bandStart, 21);
+  assert.equal(restored.world.goose.used, false);
+  assert.equal(restored.state().gooseAchievement, true);
+});
+
+test("sand slows forward more than reverse without changing distance, cooldown, steering or falls", () => {
+  const make = () => {
+    const f = fixture({ cooldownMs: 5000 });
+    flat(f.g);
+    f.g.world.course.surfaces = [
+      {
+        kind: "sand",
+        x: 0,
+        z: 0,
+        rx: 40,
+        rz: 40,
+        points: [
+          { x: -40, z: -40 },
+          { x: 40, z: -40 },
+          { x: 40, z: 40 },
+          { x: -40, z: 40 },
+        ],
+        forwardMultiplier: 0.25,
+        reverseMultiplier: 0.5,
+      },
+    ];
+    return f;
+  };
+  const f = make(),
+    r = make();
+  const a = f.g.admit(body("forward", "driver", { distance: 20 })),
+    b = r.g.admit(body("reverse", "driver", { distance: 20 }));
+  f.ticks(60);
+  r.ticks(60);
+  assert.ok(Math.abs(f.g.world.cart.x - 5) < 1e-6);
+  assert.ok(Math.abs(r.g.world.cart.x + 10) < 1e-6);
+  assert.equal(f.g.state().terrain.kind, "sand");
+  assert.equal(f.g.world.falls, 0);
+  assert.equal(r.g.world.falls, 0);
+  err(() => f.g.admit(body("forward", "driver")), 429, "USER_COOLDOWN");
+  f.ticks(180);
+  r.ticks(60);
+  assert.equal(f.g.results.get(a.id).status, "completed");
+  assert.equal(r.g.results.get(b.id).status, "completed");
+  assert.ok(Math.abs(f.g.world.cart.x - 20) < 1e-6);
+  assert.ok(Math.abs(r.g.world.cart.x + 20) < 1e-6);
+});
+
+test("earned finish renews the next goose band; unused allowance does not accumulate", () => {
+  const { g, advance } = fixture();
+  for (let i = 1; i < 10; i++) g.admin("skip");
+  g.world.goose.used = false;
+  g.world.goose.honks = 19;
+  g.transition("SUCCESS");
+  advance(3001);
+  g.step();
+  assert.equal(g.world.level, 11);
+  assert.equal(g.world.completions, 1);
+  assert.equal(g.world.goose.honks, 0);
+  assert.equal(g.world.goose.used, false);
+  g.summonGoose();
+  g.admin("stop");
+  assert.equal(g.world.goose.used, true);
+  for (let i = 11; i < 20; i++) g.admin("skip");
+  assert.equal(g.world.level, 20);
+  assert.equal(g.world.goose.used, true);
+  g.admin("skip");
+  assert.equal(g.world.level, 21);
+  assert.equal(g.world.goose.used, false);
+});
+test("solid cup markers block actual admitted movement without a fall", () => {
+  const { g, ticks } = fixture();
+  flat(g);
+  g.world.course.obstacles = [
+    {
+      kind: "hole",
+      shape: "circle",
+      radius: 2,
+      x: 10,
+      z: 0,
+      length: 4,
+      width: 4,
+      segments: 64,
+    },
+  ];
+  const c = g.admit(body("forward", "Cup test", { distance: 20 }));
+  ticks(120);
+  assert.equal(g.results.get(c.id).status, "blocked");
+  assert.ok(
+    g.results.get(c.id).actualDistance >= 4.4 &&
+      g.results.get(c.id).actualDistance < 4.6,
+  );
+  assert.equal(g.world.falls, 0);
+});
+
+test("goose pause freezes stage time and resumes without restarting the approach", () => {
+  const { g, advance } = fixture();
+  g.summonGoose();
+  advance(1200);
+  g.step();
+  g.admin("pause");
+  const pausedAt = g.world.goose.pausedAt;
+  assert.equal(pausedAt - g.world.goose.since, 1200);
+  advance(60000);
+  g.step();
+  assert.equal(g.world.goose.stage, "walking");
+  g.admin("resume");
+  assert.equal(g.now() - g.world.goose.since, 1200);
+  assert.equal(g.world.goose.pausedAt, undefined);
+  advance(3200);
+  g.step();
+  assert.equal(g.world.goose.stage, "walking");
+  advance(101);
+  g.step();
+  assert.equal(g.world.goose.stage, "boarding");
+  g.admin("pause");
+  g.admin("stop");
+  assert.equal(g.world.goose.pausedAt, undefined);
 });

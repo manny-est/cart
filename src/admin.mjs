@@ -36,7 +36,7 @@ function renderManual() {
         button.dataset.command !== "stop");
   }
   $("manual-status").textContent =
-    `${wait > 0 ? `Next command in ${(wait / 1000).toFixed(1)}s` : phase === "ACTIVE" ? "Ready" : `Game is ${phase.toLowerCase()}`} · steering ${manual.state.cart.steering}° · Admin test driver`;
+    `${wait > 0 ? `Next command in ${(wait / 1000).toFixed(1)}s` : phase === "ACTIVE" ? "Ready" : `Game is ${phase.toLowerCase()}`} · steering ${manual.state.cart.steering}°${manual.state.terrain?.kind === "sand" ? " · Sand: reverse escapes faster" : ""} · Admin test driver`;
   $("manual-lights").textContent =
     `Headlights: ${manual.state.lights ? "on" : "off"}`;
   $("manual-lights").setAttribute("aria-pressed", String(manual.state.lights));
@@ -124,6 +124,11 @@ async function refresh() {
       ? "Roof logo enabled."
       : "Roof logo disabled.";
     renderManual();
+    const goose = d.state.goose;
+    $("goose-status").textContent =
+      `Levels ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.used ? "Summon used" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
+    $("reset-goose").disabled =
+      goose.stage !== "idle" || !["ACTIVE", "PAUSED"].includes(d.state.phase);
     if (manualReceipt) {
       const result = d.state.feed.find((row) => row.id === manualReceipt.id);
       if (result) {
@@ -160,7 +165,7 @@ async function refresh() {
       $("players").append(tr);
     }
     $("settings").textContent =
-      `GUID tracking: ${d.settings.useUserGuid}\nPlayer cooldown: ${d.settings.userCommandCooldownSeconds} seconds\nSpeed: ${d.settings.speed} units/second\nMove: ${d.settings.moveDistance.min}–${d.settings.moveDistance.max} units (default ${d.settings.moveDistance.default})\nPending drive capacity: ${d.settings.queueCapacity}\nGenerator: ${d.state.course.generator}\nSeed: ${d.state.seed}`;
+      `GUID tracking: ${d.settings.useUserGuid}\nPlayer cooldown: ${d.settings.userCommandCooldownSeconds} seconds\nGrass speed: ${d.settings.speed} units/second; sand forward ${d.settings.speed * d.settings.terrain.sandForwardMultiplier}, reverse ${d.settings.speed * d.settings.terrain.sandReverseMultiplier}\nMove: ${d.settings.moveDistance.min}–${d.settings.moveDistance.max} units (default ${d.settings.moveDistance.default})\nPending drive capacity: ${d.settings.queueCapacity}\nGenerator: ${d.state.course.generator}\nSeed: ${d.state.seed}`;
     const phase = d.state.phase;
     for (const b of document.querySelectorAll("[data-action]"))
       b.disabled =
@@ -189,7 +194,7 @@ async function action(name, seed) {
   try {
     await api("actions", { action: name, ...(seed ? { seed } : {}) });
     $("admin-feedback").textContent =
-      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started" }[name]}.`;
+      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started", resetGoose: "Goose availability reset for this level band" }[name]}.`;
     await refresh();
   } catch (e) {
     $("admin-feedback").textContent = e.message;
@@ -486,3 +491,5 @@ $("admin-cooldown-disabled").onchange = async () => {
     input.disabled = false;
   }
 };
+
+$("reset-goose").onclick = () => action("resetGoose");

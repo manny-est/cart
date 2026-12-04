@@ -4,6 +4,8 @@
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
+> Development worktree: **unreleased 1.4.0** includes the goose-band/hazard preview described below. Publication/deployment is on hold; installation links still target the published **1.3.1**.
+
 One cart. Everyone drives. Coworkers join by phone or send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
 ![The actual Cart game, with a raised course and rear golf bags](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/game-daylight.png)
@@ -17,6 +19,8 @@ One cart. Everyone drives. Coworkers join by phone or send API commands to maneu
 - Optional stable GUID tracking, retry protection and participation statistics.
 - Password-protected admin UI with browser driving controls.
 - One non-root Node.js container and one SQLite volume. All runtime assets are bundled; no accounts, external database, GPU on the server, paid keys or runtime internet connection.
+
+[Install](#install-from-docker-hub) · [Phone controllers](#join-and-drive-from-a-phone) · [Admin](#watch-steer-and-administer) · [API](#controller-api) · [Troubleshooting](#troubleshooting) · [Development](docs/DEVELOPMENT.md)
 
 ## Install from Docker Hub
 
@@ -142,11 +146,11 @@ CART_PORT=3000
 | `PORT` | `3000` | Advanced direct-container application port; update the published container port and health check if changing this. |
 | `DATA_PATH` | `/data/cart.sqlite` | Advanced SQLite path. Keep it in the persistent `/data` mount. |
 
-No separate browser steering settings or controller token are needed for the admin Test drive controls. Distance and steering increments are chosen in the Test drive panel; cooldown and GUID mode remain deployment settings.
+No separate browser steering settings or controller token are needed for the admin Test drive controls. Distance and steering increments are chosen in the Test drive panel. The player cooldown and GUID mode are deployment settings; the authenticated admin-only cooldown exemption is a persistent Test drive toggle.
 
 For Compose, single-quote `.env` values containing a literal dollar sign. A literal dollar sign written directly in Compose YAML is escaped as `$$`. Docker `--env-file` has different quoting rules; generated hex/URL-safe values work unchanged with either installation method. Do not commit your real `.env` or share resolved Compose output containing secrets.
 
-After editing configuration:
+After editing configuration, recreate the service to load the new environment; `docker compose restart` retains the previous container environment:
 
 ```bash
 docker compose up -d --force-recreate --wait
@@ -158,9 +162,9 @@ Open `/admin` and sign in using `ADMIN_PASSWORD`; there is no username. Use **Te
 
 ![Actual browser driving controls in the admin panel, using isolated demo data](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/admin-controls.png)
 
-Manual commands use the same API admission, FIFO queue, retry handling and player cooldown as integrations. All admin tabs share the **Admin test driver** identity, including a fixed UUID in GUID mode. The panel shows the countdown, current steering/lights and command outcomes. Test drive uses the admin session rather than exposing the controller token. The separate API pane can explicitly reveal it to an authenticated administrator. **Emergency stop** acts immediately without waiting for a player cooldown.
+Manual commands use the same API admission, FIFO queue and retry handling as integrations. By default they use the same player cooldown; **Disable cooldown for Admin test driver** exempts only authenticated manual requests. All admin tabs share the **Admin test driver** identity, including a fixed UUID in GUID mode. The panel shows the countdown, current steering/lights and command outcomes. Test drive uses the admin session rather than exposing the controller token. The separate API pane can explicitly reveal it to an authenticated administrator. **Emergency stop** acts immediately without waiting for a player cooldown.
 
-Other admin controls stop, pause/resume, restart the same layout, skip a level, or start a confirmed new game with an optional seed. New game resets level, falls, lights, participation and cooldowns. Restart/skip wait until any fall/success transition finishes. Settings and participation are read only; there are no player accounts or leaderboards. Sessions are HttpOnly/SameSite cookies, and mutations require CSRF protection.
+Other admin controls stop, pause/resume, restart the same layout, skip a level, or start a confirmed new game with an optional seed. New game resets level, falls, lights, participation and cooldowns. Restart/skip wait until any fall/success transition finishes. Player statistics and deployment limits are read only. Appearance, mobile participation and the admin cooldown exemption have their own controls. Valid guest sessions and the earned Goose Club cover survive a new game; there are no player accounts or leaderboards. Sessions are HttpOnly/SameSite cookies, and mutations require CSRF protection.
 
 The game view supports orbit, zoom and camera reset. Enable sound before hearing horns; mute and volume are local to your browser. Reduced-motion preferences soften cosmetics. Every fourth level is dark; API or admin headlights illuminate the route.
 
@@ -170,7 +174,7 @@ The game view supports orbit, zoom and camera reset. Enable sound before hearing
 
 Version 1.1.0 supports `PUBLIC_ORIGIN=https://cart.example.test`. Pass it into the CART container, keep `TRUSTED_PROXY_CIDRS` empty, and configure NPM for HTTPS frontend → HTTP backend with **Websockets Support** and **Force SSL** enabled. No overlay IP discovery or special Swarm networking is required. Use the public HTTPS URL for the viewer and admin; non-browser Bearer API callers can still use the protected backend.
 
-See [the proxy deployment and troubleshooting guide](docs/REVERSE_PROXY.md) for Compose/Swarm instructions, security details, forwarded-header alternatives, and diagnosing `101` followed by immediate disconnect. Upgrade older 1.0.x images to 1.1.0; adding the variable to an older image alone cannot apply the fix.
+See [the proxy deployment and troubleshooting guide](docs/REVERSE_PROXY.md) for Compose/Swarm instructions, security details, forwarded-header alternatives, and diagnosing `101` followed by immediate disconnect. Use the current stable image when upgrading older installations; adding the variable to an image older than 1.1.0 cannot apply the fix.
 
 ## Banner, branding and API tools
 
@@ -215,11 +219,13 @@ From level 6 onward, generated courses are checked to prevent a supported, colli
 
 Night levels use dark HUD, activity, message and transition cards with light text. Clubs are short enough to clear the roof even while swaying; the earned cover sits behind the roof edge. During a fall the bags tumble free cosmetically, then return to the rack with their clubs on respawn.
 
+The unreleased 1.4.0 admin layout places driving beside game/goose controls on desktop, stacks controls on phones, and keeps player history and effective settings in expandable sections.
+
 In **Admin → Game → Test drive**, check **Disable cooldown for Admin test driver** for rapid testing. This setting persists and affects only authenticated manual commands. Public API and mobile players retain their configured cooldown, even if an API caller supplies the admin display name. Queue, retry, validation and phase rules still apply.
 
 Phone controllers include **👍 🤬 😂 🪿** reactions. They spawn beside the cart with the registered name, float upward, grow slightly and fade away over four seconds. Reduced-motion mode uses fading without movement/growth. A separate two-second per-session anti-spam timer keeps reactions usable during driving cooldowns; reactions do not drive, count as commands or consume a driving turn.
 
-**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. A larger bird walks in from beside the cart for 4.5 seconds, visibly boards for two seconds and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. Only one rescue is available per playthrough; starting a new game restores it. A successful goose finish permanently unlocks a visible plush goose-head protector on the near-side rear club and a small Goose Club badge, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
+**Goose rescue:** execute 20 unsuppressed horn calls in a single level to summon a goose. A larger bird walks in from beside the cart for 4.5 seconds, visibly boards for two seconds and drives the real cart to the finish, reversing if needed and checking the same obstacles/platform footprint as ordinary driving. Normal driving waits during rescue; stop and administrator pause/stop remain available. Battery drain pauses. In the unreleased 1.4.0 candidate, one rescue is available in each ten-level band (1–10, 11–20, etc.); unused availability expires without stacking. Twenty actual honks in a single level still summon it. Admin → Game → Goose helper shows the band, status and honk count and can reset availability for testing without resetting progress, cooldowns or the earned cover. Stop an active rescue before resetting its availability. A successful goose finish permanently unlocks a visible plush goose-head protector on the near-side rear club and a small Goose Club badge, surviving game resets and container replacement with the same volume. Duplicate retries, rejected and shared-horn-suppressed calls do not advance the counter. An unusual unrouteable pose safely refunds the summon instead of teleporting; honk again after repositioning. A restart or explicit stop interrupts a consumed rescue without replaying it.
 
 ![Night UI](docs/images/playtest-dark-ui.png)
 ![Mobile reactions](docs/images/playtest-mobile-reactions.png)
@@ -227,6 +233,10 @@ Phone controllers include **👍 🤬 😂 🪿** reactions. They spawn beside t
 ![The goose takes the wheel](docs/images/playtest-goose-driving.png)
 ![Short clubs and the earned goose-head cover](docs/images/short-clubs-cover.png)
 ![A reaction rising near the cart (detail)](docs/images/cart-reaction.png)
+
+## Unreleased course variety preview (1.4.0)
+
+New seeded v3 courses mix solid boxes, bushes in visible planting beds and flagged cup markers. Solid footprints match the visible beds/marker rings; putting-green tint is decorative. Irregular flat sand bunkers are crossable and slow movement to **25% forward speed / 50% reverse speed**. The same requested distance, steering, player cooldown and collision rules apply; backing out is intentionally quicker. The viewer, phone and admin controls indicate sand drag. A protected 1.5-cart route remains clear grass. Existing saved courses remain unchanged on upgrade until a new level/new game generates a v3 layout. Water is deferred.
 
 ## Controller API
 
@@ -307,22 +317,43 @@ SQLite at `/data/cart.sqlite` retains run/level, exact geometry, falls, lights, 
 Back up the stopped database and its journal files together; these commands use the portable Compose service `cart`:
 
 ```bash
-mkdir -p backups/cart-data
+umask 077
+backup_dir="backups/cart-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$backup_dir"
 docker compose stop cart
-docker compose cp cart:/data/. ./backups/cart-data/
+docker compose cp cart:/data/. "$backup_dir/"
 docker compose start --wait cart
 ```
 
-Restore a complete backup into the stopped volume, repair non-root ownership, then start:
+Restore a complete backup into the stopped volume, repair non-root ownership, then start. Set `backup_dir` to the backup you intend to restore. This example uses the default database filename; adjust the file check if you changed `DATA_PATH`. The guarded block clears only the stopped database and its journals before copying the complete snapshot, so journals from different snapshots cannot be mixed. Keep a fresh backup of the current data before a restore.
 
 ```bash
-docker compose stop cart
-docker compose cp ./backups/cart-data/. cart:/data/
-docker compose run --rm --no-deps --user root --cap-add CHOWN cart chown -R node:node /data
-docker compose start --wait cart
+backup_dir="backups/cart-YYYYMMDDTHHMMSSZ" # Select an existing complete backup.
+(
+  set -eu
+  test -s "$backup_dir/cart.sqlite"
+  docker compose stop cart
+  docker compose run --rm --no-deps --entrypoint node cart --input-type=module -e '
+    import { rmSync } from "node:fs";
+    const file = process.env.DATA_PATH || "/data/cart.sqlite";
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(file + suffix, { force: true });
+  '
+  docker compose cp "$backup_dir/." cart:/data/
+  docker compose run --rm --no-deps --user root --cap-add CHOWN cart chown -R node:node /data
+  docker compose start --wait cart
+)
 ```
 
 Use a fresh backup directory per backup and protect player identifiers. Back up `.env` separately through your normal secret-handling process. `/healthz` checks the process; `/readyz` checks game/storage readiness. Storage failure stops mutations until the volume is repaired and the app restarted.
+
+## Troubleshooting
+
+- **Password or configuration change did not apply:** recreate with `docker compose up -d --force-recreate --wait`. A restart does not reread `.env`. Existing guest/admin sessions end on recreation; sign in or join again. Keep the same data volume.
+- **Viewer still shows the old models/UI after an upgrade:** hard-refresh the shared-screen tab (Ctrl+F5 or the browser's equivalent). Reload/rejoin phone controllers. Reconnecting a WebSocket alone does not replace already loaded JavaScript.
+- **Phones cannot join the QR URL:** open the viewer using the reachable LAN address, or configure `PUBLIC_ORIGIN` for the canonical HTTPS origin. Phones must reach the same address and port; see [proxy setup](docs/REVERSE_PROXY.md).
+- **A goose will not spawn again:** rescue is once per run, with 20 actual, unsuppressed honks in one level. The shared one-second horn limit still applies when admin driving cooldown is disabled. The upcoming 1.4.0 candidate renews rescue availability each ten-level band and has an admin-only availability reset. The published 1.3.1 uses one rescue per run; a new game restores it and retains the earned cover.
+- **Mobile participation closed after a restart:** the startup value is `MOBILE_JOIN_ENABLED`. Enable it in Admin → Mobile, or set the environment flag to make it the next startup default.
+- **Reactions fade without moving:** reduced-motion preferences intentionally suppress particle movement and growth.
 
 ## Build, test and publish
 
@@ -342,19 +373,21 @@ docker build -t cart:dev .
 node scripts/verify-image.mjs cart:dev
 ```
 
-Browser checks use isolated demo data; mobile evidence goes to `CART_MOBILE_TEST_OUTPUT`.  no live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` is a generic development configuration; use `compose.public.yaml` for pull-only distribution. Portable development instructions are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
+Browser checks use isolated demo data; mobile evidence goes to `CART_MOBILE_TEST_OUTPUT`. No live game is reset. Screenshots can be redirected with `CART_TEST_OUTPUT` and `CART_ADMIN_TEST_OUTPUT`. The source checkout's `compose.yaml` is a generic development configuration; use `compose.public.yaml` for pull-only distribution. Portable development instructions are in [docs/DEVELOPMENT.md](https://github.com/manny-est/cart/blob/main/docs/DEVELOPMENT.md).
 
 The [release workflow](https://github.com/manny-est/cart/actions/workflows/release.yml) runs regression/browser checks and native image verification before publishing. Stable `vMAJOR.MINOR.PATCH` tags trigger publication; numbered Docker tags are never overwritten. CI builds/tests each platform, uploads verified images by digest, assembles the numbered manifest, verifies a pulled release image, promotes `latest` only for a newer stable version, and creates the GitHub release. Docker Hub documentation sync is attempted when token permissions allow it.
 
 Configure repository variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`. To publish a subsequent version:
 
-1. Update `package.json`/lockfile version, the portable default image, README download links, the compact `docs/DOCKERHUB.md` guide and `docs/releases/VERSION.md`.
+1. Update `package.json`/lockfile version, the portable default image, README download links, the proxy guide, the compact `docs/DOCKERHUB.md` guide and `docs/releases/VERSION.md`. Keep the bundled `/docs` help consistent with current gameplay.
 2. Commit/push to `main` and let the checks pass.
 3. Confirm the numbered Docker tag is unused, then push a matching stable Git tag:
 
 ```bash
-git tag -a v1.2.1 -m "Cart 1.2.1"
-git push origin v1.2.1
+release_version=$(node -p "require('./package.json').version")
+node scripts/registry.mjs check-unused "$release_version"
+git tag -a "v$release_version" -m "Cart $release_version"
+git push origin "v$release_version"
 ```
 
 Never move a published release tag or reuse a numbered Docker version. The workflow serializes publication and protects `latest` from older version tags. If a release partially publishes, retain its existing digest and inspect the failed run before resuming; do not overwrite it.

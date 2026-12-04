@@ -51,6 +51,19 @@ const materials = {
   grass: mat("#769b5b"),
   side: mat("#b8b392"),
   obstacle: mat("#c66a43"),
+  bushBed: mat("#4d6140"),
+  bush: mat("#3e703d"),
+  bushLight: mat("#5c8245"),
+  puttingGreen: mat("#77a957"),
+  holeRim: mat("#d7d4a3"),
+  hole: mat("#16251a"),
+  flag: mat("#e57448", {
+    side: THREE.DoubleSide,
+    emissive: "#e57448",
+    emissiveIntensity: 0.15,
+  }),
+  sand: mat("#d5ba7c"),
+  sandEdge: new THREE.LineBasicMaterial({ color: "#a98c52" }),
   bag1: mat("#bd553d"),
   bag2: mat("#365c82"),
 };
@@ -292,20 +305,108 @@ function makeCourse() {
       dot.castShadow = false;
     }
   });
+  for (const surface of c.surfaces ?? []) {
+    const shape = new THREE.Shape();
+    shape.moveTo(surface.points[0].x, -surface.points[0].z);
+    for (const point of surface.points.slice(1))
+      shape.lineTo(point.x, -point.z);
+    shape.closePath();
+    const sand = mesh(
+      new THREE.ShapeGeometry(shape),
+      materials.sand,
+      courseGroup,
+    );
+    sand.rotation.x = -Math.PI / 2;
+    sand.position.y = 0.135;
+    sand.castShadow = false;
+    sand.userData.hazard = "sand";
+    const edge = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(
+        surface.points.map((p) => new THREE.Vector3(p.x, 0.145, p.z)),
+      ),
+      materials.sandEdge,
+    );
+    courseGroup.add(edge);
+  }
   for (const o of c.obstacles) {
-    const ob = box(
-      courseGroup,
-      [o.length, 3.4, o.width],
-      [o.x, 1.8, o.z],
-      materials.obstacle,
-    );
-    ob.rotation.y = -o.heading;
-    box(
-      courseGroup,
-      [o.length, 0.25, o.width],
-      [o.x, 3.55, o.z],
-      materials.roof,
-    );
+    const g = new THREE.Group();
+    g.position.set(o.x, 0, o.z);
+    g.rotation.y = -o.heading;
+    g.userData.hazard = o.kind ?? "box";
+    courseGroup.add(g);
+    if (o.kind === "bush") {
+      // The visible raised planting bed matches the entire solid footprint.
+      box(g, [o.length, 0.55, o.width], [0, 0.38, 0], materials.bushBed);
+      const main = mesh(
+        new THREE.SphereGeometry(1, 12, 8),
+        materials.bush,
+        g,
+        0,
+        1.3,
+        0,
+      );
+      main.scale.set(o.length * 0.44, 1.3, o.width * 0.44);
+      for (const side of [-1, 1]) {
+        const leaf = mesh(
+          new THREE.SphereGeometry(1, 10, 8),
+          materials.bushLight,
+          g,
+          side * o.length * 0.21,
+          1.15,
+          side * o.width * 0.18,
+        );
+        leaf.scale.set(o.length * 0.23, 0.9, o.width * 0.25);
+      }
+    } else if (o.kind === "hole") {
+      const green = mesh(
+        new THREE.CircleGeometry(o.greenRadius ?? o.radius * 1.5, 48),
+        materials.puttingGreen,
+        g,
+        0,
+        0.14,
+        0,
+      );
+      green.rotation.x = -Math.PI / 2;
+      green.castShadow = false;
+      mesh(
+        new THREE.CylinderGeometry(o.radius, o.radius, 0.32, 48),
+        materials.holeRim,
+        g,
+        0,
+        0.27,
+        0,
+      );
+      const cup = mesh(
+        new THREE.CircleGeometry(o.radius * 0.55, 32),
+        materials.hole,
+        g,
+        0,
+        0.435,
+        0,
+      );
+      cup.rotation.x = -Math.PI / 2;
+      mesh(
+        new THREE.CylinderGeometry(0.1, 0.12, 5.5, 8),
+        materials.roof,
+        g,
+        0,
+        3.1,
+        0,
+      );
+      const flagGeometry = new THREE.BufferGeometry();
+      flagGeometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(
+          [0, 0, 0, o.radius * 0.8, -0.5, 0, 0, -1, 0],
+          3,
+        ),
+      );
+      flagGeometry.computeVertexNormals();
+      mesh(flagGeometry, materials.flag, g, 0, 5.7, 0);
+    } else {
+      box(g, [o.length, 3.4, o.width], [0, 1.8, 0], materials.obstacle);
+      box(g, [o.length, 0.25, o.width], [0, 3.55, 0], materials.roof);
+    }
   }
   const f = c.finish;
   for (const z of [-f.width / 2, f.width / 2]) {
@@ -491,7 +592,13 @@ function receive(next) {
             : state.lights
               ? "Headlights draw extra power"
               : "Time at current power draw";
-    writeText($("battery-hint"), batteryHint);
+    writeText(
+      $("battery-hint"),
+      batteryHint +
+        (state.terrain?.kind === "sand"
+          ? " · Sand: reverse escapes faster"
+          : ""),
+    );
   }
   writeText($("phase"), state.phase);
   $("goose-achievement").hidden = !state.gooseAchievement;
@@ -759,7 +866,11 @@ function animate() {
     if (gooseModel.visible) {
       const elapsed = Math.max(
         0,
-        (Date.now() + serverOffset - state.goose.since) / 1000,
+        ((state.phase === "PAUSED"
+          ? (state.goose.pausedAt ?? state.serverTime)
+          : Date.now() + serverOffset) -
+          state.goose.since) /
+          1000,
       );
       const walking = stage === "walking";
       const approach = walking
@@ -921,10 +1032,18 @@ window.cartView = (options = {}) => ({
   logoVisible: !!roofLogo?.visible && !!roofLogo?.material.map,
   state,
   rendered: display,
+  hazardCounts: courseGroup
+    ? courseGroup.children.reduce((counts, o) => {
+        const kind = o.userData.hazard;
+        if (kind) counts[kind] = (counts[kind] ?? 0) + 1;
+        return counts;
+      }, {})
+    : {},
   bagCount: bags.length,
   bagsDetached: bags.every((b) => b.parent === scene),
   bagPositions: bags.map((b) => b.position.toArray()),
   gooseVisible: !!gooseModel?.visible,
+  goosePosition: gooseModel?.position.toArray(),
   gooseCoverVisible: !!gooseCover?.visible,
   gooseVisibility: options.visuals ? visualVisibility(gooseModel) : null,
   gooseCoverVisibility: options.visuals ? visualVisibility(gooseCover) : null,

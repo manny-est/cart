@@ -279,10 +279,17 @@ try {
     }
     assert.equal(advanced.level, 5, `server advancement: ${advanced.phase}`);
     try {
-      await a.waitForFunction(() => window.cartView().state.level === 5, null, {
-        polling: 100,
-        timeout: 10000,
-      });
+      // Match the bounded Playwright default: software GPU/WS processing can
+      // trail the server after two viewers render the captured completion scene.
+      // Require the exact instance; never reload/reconnect to satisfy this check.
+      await a.waitForFunction(
+        (id) => {
+          const s = window.cartView().state;
+          return s.level === 5 && s.levelInstanceId === id;
+        },
+        advanced.levelInstanceId,
+        { polling: 100, timeout: 30000 },
+      );
     } catch (error) {
       const viewer = await a.evaluate(() => ({
         connected: window.cartView().connected,

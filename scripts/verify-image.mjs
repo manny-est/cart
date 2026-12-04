@@ -520,6 +520,22 @@ try {
   await login();
   await action("newRun", { seed: "temporary-restore" });
   docker(["stop", name]);
+  // Exercise the documented restore into a cleared database/journal set, including
+  // journal leftovers from a prior stopped/crashed database.
+  docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--mount",
+    `type=volume,source=${volume},target=/data`,
+    "--entrypoint",
+    "node",
+    image,
+    "--input-type=module",
+    "-e",
+    `import {rmSync,writeFileSync} from 'node:fs';const file=process.env.DATA_PATH||'/data/cart.sqlite';for(const suffix of ['-wal','-shm'])writeFileSync(file+suffix,'old-journal-fixture');for(const suffix of ['','-wal','-shm'])rmSync(file+suffix,{force:true});`,
+  ]);
   docker(["cp", backup + "/.", name + ":/data/"]);
   docker([
     "run",

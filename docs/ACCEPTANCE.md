@@ -1,5 +1,7 @@
 # Acceptance evidence
 
+Evidence below is grouped by release; historical timing and screenshots describe that release. Current behavior is documented in README.md and the latest approved SPEC.md extensions.
+
 The original product release passed all 24 scope criteria, native Linux amd64/arm64 image acceptance, browser walkthroughs and fresh-pull verification. Release 1.0.0 remains immutable. Local deployment records are maintained privately by the operator; public evidence contains no deployment addresses, users, data or credentials.
 
 | Criterion | Evidence | Current status |
@@ -160,3 +162,14 @@ Released application source `77072d3ae4801e7de358e90930a83dcb38f8db62668ceef663f
 Independent fresh Docker Hub pull passed upgrade from 1.3.0, real twenty-honk goose finish, admin/reactions, mobile cooldown/identity, persistence, backup/restore and offline operation. Whole-image/frontend scan compared actual deployment credentials across 7,765 files with no matches and no values logged. Published-image vulnerability scan reports zero fixable HIGH/CRITICAL findings.
 
 The existing LAN service was backed up while stopped, verified for SQLite integrity and upgraded/recreated with the published image. Current run/level/course, falls/completions, existing player records, permanent award, presentation settings and runtime participation choice were preserved; the current owner-edited environment was applied without modifying its file. Read-only actual browser inspection confirms the existing earned plush head is visibly unobscured, the badge appears and the shortened clubs clear the roof. There was no new-game reset, guest registration or gameplay test command on the live service. Private pre/post snapshots/rollout screenshots remain outside Git; previous 1.3.0 image/data/config backup retained for rollback.
+
+
+## Unreleased 1.4.0 — owner publication/deployment hold
+
+The proposed 1.3.2 documentation release was stopped before any commit/tag/publication. Its source cleanup is retained in the 1.4.0 candidate. Running/published stable remains 1.3.1.
+
+Candidate verification: 84 automated tests pass, including ten-level goose renewals on skip/earned finish, no carryover, authenticated/CSRF-protected availability reset preserving run/attempt/player/cosmetic state, active-helper reset rejection, pause/resume timing, deterministic mixed solid hazards, precise rotated-cart circular marker collision, concave sand contact and forward/reverse speed ratios with original distance/cooldown semantics. Forty-five seeded courses retain supported, collision-free clear-grass routes; later courses retain straight-drive exclusion. Saved legacy geometry survives restart. Sand is omitted on emergency fallback layouts.
+
+Actual browser checks render boxes, bushes, flagged cups and sand, exercise admin availability reset and level 11 renewal, verify paused helper presentation remains still, and drive forward/reverse through sand from a phone with visible terrain feedback. Existing game/admin/feature/mobile/playtest walkthroughs also pass. The final native candidate image passed upgrade from 1.3.1, API/mobile/actual goose finish, persistence, offline and backup/restore checks. Compact admin layout checks verify desktop adjacency, first-viewport goose controls, 390-pixel phone stacking without horizontal overflow and native keyboard disclosure operation. These are isolated synthetic fixtures; no live registrations, gameplay commands, resets or deployment. Water is deferred. Physical devices/iOS Safari remain unclaimed.
+
+After the compact layout change, admin/feature/mobile browser regressions passed again. The final native amd64 image passed the isolated suite; dependency audit found zero vulnerabilities and image scanning found zero fixable HIGH/CRITICAL vulnerabilities. All-ref/history and public-tree Gitleaks scans found no leaks; image/frontend comparison against deployment credentials found no matches. No 1.4 arm64 or published-image verification is claimed while publication is held.

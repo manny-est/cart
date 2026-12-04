@@ -66,7 +66,8 @@ function setState(next) {
   $("guest-battery").textContent =
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   $("guest-lights").textContent = `Headlights ${state.lights ? "on" : "off"}`;
-  $("guest-steering").textContent = `Steering ${state.steering}°`;
+  $("guest-steering").textContent =
+    `Steering ${state.steering}°${state.terrain?.kind === "sand" ? " · Sand" : ""}`;
   const result = state.lastCommand;
   if (uncertain)
     $("guest-outcome").textContent =

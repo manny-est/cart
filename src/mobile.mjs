@@ -128,11 +128,11 @@ export function registerMobile(
   }
   const reactions = [];
   function controllerState(s) {
-    game.cleanup();
+    const snapshot = game.state();
     const p = player(s),
       result = game.results.get(s.lastId);
     return {
-      serverTime: game.now(),
+      serverTime: snapshot.serverTime,
       name: s.identity.name,
       nextAllowedAt: p?.nextAllowedAt ?? 0,
       cooldownMs: config.cooldownMs,
@@ -142,7 +142,8 @@ export function registerMobile(
       level: game.world.level,
       lights: game.world.lights,
       steering: game.world.cart.steering,
-      battery: game.state().battery,
+      battery: snapshot.battery,
+      terrain: snapshot.terrain,
       runId: game.world.runId,
       levelInstanceId: game.world.levelInstanceId,
       attemptId: game.world.attemptId,

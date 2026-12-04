@@ -1,3 +1,5 @@
+export const gooseBand = (level) =>
+  Math.floor((Math.max(1, level) - 1) / 10) * 10 + 1;
 export const GOOSE_TIMING = Object.freeze({ walkMs: 4500, boardMs: 2000 });
 import { CART, blocked, footprintSupported, crossedFinish } from "./course.mjs";
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

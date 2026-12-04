@@ -8,7 +8,7 @@
     <script type="module" src="/assets/admin.js"></script>
   </head>
   <body>
-    <main class="document-page">
+    <main class="document-page admin-page">
       <nav>
         <a href="/">Watch the cart</a><a href="/docs">API documentation</a>
       </nav>
@@ -140,172 +140,195 @@
           </section>
         </div>
         <div id="game-pane" role="tabpanel" aria-labelledby="game-tab">
-          <section class="card" aria-labelledby="manual-title">
-            <div class="manual-heading">
-              <h2 id="manual-title">Test drive</h2>
-              <a href="/" target="_blank" rel="noopener">Open live view</a>
-            </div>
-            <p class="hint">
-              Send real API commands as Admin test driver. Steering stays where
-              you leave it. The configured player cooldown applies unless
-              disabled below.
-            </p>
-            <div class="manual-layout">
-              <div
-                class="drive-pad"
-                id="drive-pad"
-                aria-label="Directional controls"
-              >
-                <button
-                  type="button"
-                  data-command="forward"
-                  class="drive-forward"
-                  aria-label="Forward"
-                >
-                  <span aria-hidden="true">↑</span>Forward
-                </button>
-                <button
-                  type="button"
-                  data-command="steerLeft"
-                  class="drive-left"
-                  aria-label="Steer left"
-                >
-                  <span aria-hidden="true">←</span>Steer left
-                </button>
-                <button
-                  type="button"
-                  data-command="steerCenter"
-                  class="drive-center"
-                  aria-label="Center steering"
-                >
-                  Center<br />wheels
-                </button>
-                <button
-                  type="button"
-                  data-command="steerRight"
-                  class="drive-right"
-                  aria-label="Steer right"
-                >
-                  <span aria-hidden="true">→</span>Steer right
-                </button>
-                <button
-                  type="button"
-                  data-command="reverse"
-                  class="drive-reverse"
-                  aria-label="Reverse"
-                >
-                  <span aria-hidden="true">↓</span>Reverse
-                </button>
+          <div class="admin-workspace">
+            <section class="card" aria-labelledby="manual-title">
+              <div class="manual-heading">
+                <h2 id="manual-title">Test drive</h2>
+                <a href="/" target="_blank" rel="noopener">Open live view</a>
               </div>
-              <div class="manual-options">
-                <label for="move-distance"
-                  >Move distance (units)<input
-                    id="move-distance"
-                    type="number"
-                    value="5"
-                    min="1"
-                    max="20"
-                    step="any"
-                    required
-                /></label>
-                <label for="steer-angle"
-                  >Steering change (degrees)<input
-                    id="steer-angle"
-                    type="number"
-                    value="10"
-                    min="1"
-                    max="10"
-                    step="any"
-                    required
-                /></label>
-                <div class="manual-effects">
-                  <button type="button" data-command="honk">Honk</button>
+              <p class="hint">
+                Send real API commands as Admin test driver. Steering stays
+                where you leave it. The configured player cooldown applies
+                unless disabled below.
+              </p>
+              <div class="manual-layout">
+                <div
+                  class="drive-pad"
+                  id="drive-pad"
+                  aria-label="Directional controls"
+                >
                   <button
                     type="button"
-                    data-command="lights"
-                    id="manual-lights"
-                    aria-label="Toggle headlights"
-                    aria-pressed="false"
+                    data-command="forward"
+                    class="drive-forward"
+                    aria-label="Forward"
                   >
-                    Headlights: off
+                    <span aria-hidden="true">↑</span>Forward
                   </button>
-                  <button type="button" data-command="stop">
-                    Stop command
+                  <button
+                    type="button"
+                    data-command="steerLeft"
+                    class="drive-left"
+                    aria-label="Steer left"
+                  >
+                    <span aria-hidden="true">←</span>Steer left
+                  </button>
+                  <button
+                    type="button"
+                    data-command="steerCenter"
+                    class="drive-center"
+                    aria-label="Center steering"
+                  >
+                    Center<br />wheels
+                  </button>
+                  <button
+                    type="button"
+                    data-command="steerRight"
+                    class="drive-right"
+                    aria-label="Steer right"
+                  >
+                    <span aria-hidden="true">→</span>Steer right
+                  </button>
+                  <button
+                    type="button"
+                    data-command="reverse"
+                    class="drive-reverse"
+                    aria-label="Reverse"
+                  >
+                    <span aria-hidden="true">↓</span>Reverse
                   </button>
                 </div>
+                <div class="manual-options">
+                  <label for="move-distance"
+                    >Move distance (units)<input
+                      id="move-distance"
+                      type="number"
+                      value="5"
+                      min="1"
+                      max="20"
+                      step="any"
+                      required
+                  /></label>
+                  <label for="steer-angle"
+                    >Steering change (degrees)<input
+                      id="steer-angle"
+                      type="number"
+                      value="10"
+                      min="1"
+                      max="10"
+                      step="any"
+                      required
+                  /></label>
+                  <div class="manual-effects">
+                    <button type="button" data-command="honk">Honk</button>
+                    <button
+                      type="button"
+                      data-command="lights"
+                      id="manual-lights"
+                      aria-label="Toggle headlights"
+                      aria-pressed="false"
+                    >
+                      Headlights: off
+                    </button>
+                    <button type="button" data-command="stop">
+                      Stop command
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <label
-              ><input type="checkbox" id="admin-cooldown-disabled" /> Disable
-              cooldown for Admin test driver</label
-            >
-            <p class="hint">
-              Authenticated test driving only; API and mobile cooldowns remain
-              unchanged.
-            </p>
-            <p id="manual-status" class="hint">Loading controls…</p>
-            <p id="manual-feedback" role="status" aria-live="polite"></p>
-            <button type="button" id="manual-emergency-stop" class="danger">
-              Emergency stop
-            </button>
-            <span class="hint"
-              >Immediate operator stop; ignores the player cooldown.</span
-            >
-          </section>
-          <section class="card">
-            <h2>Game controls</h2>
-            <div id="actions" class="form-row">
-              <button data-action="stop">Stop cart</button
-              ><button data-action="pause">Pause</button
-              ><button data-action="resume">Resume</button
-              ><button data-action="restart">Restart level</button
-              ><button data-action="skip">Next level</button>
-            </div>
-            <hr />
-            <p>
-              New game resets level to 1, falls, headlights, player activity and
-              all player cooldowns.
-            </p>
-            <div class="form-row">
               <label
-                >Optional seed
-                <input
-                  id="seed"
-                  type="text"
-                  maxlength="128"
-                  placeholder="A new shared adventure" /></label
-              ><button id="new-game" class="danger">New game…</button>
+                ><input type="checkbox" id="admin-cooldown-disabled" /> Disable
+                cooldown for Admin test driver</label
+              >
+              <p class="hint">
+                Authenticated test driving only; API and mobile cooldowns remain
+                unchanged.
+              </p>
+              <p id="manual-status" class="hint">Loading controls…</p>
+              <p id="manual-feedback" role="status" aria-live="polite"></p>
+              <button type="button" id="manual-emergency-stop" class="danger">
+                Emergency stop
+              </button>
+              <span class="hint"
+                >Immediate operator stop; ignores the player cooldown.</span
+              >
+            </section>
+            <div class="admin-operations">
+              <section class="card" aria-labelledby="game-controls-title">
+                <h2 id="game-controls-title">Game controls</h2>
+                <div id="actions" class="form-row">
+                  <button data-action="stop">Stop cart</button
+                  ><button data-action="pause">Pause</button
+                  ><button data-action="resume">Resume</button
+                  ><button data-action="restart">Restart level</button
+                  ><button data-action="skip">Next level</button>
+                </div>
+                <hr />
+                <p>
+                  New game resets level to 1, falls, headlights, player activity
+                  and all player cooldowns.
+                </p>
+                <div class="form-row">
+                  <label
+                    >Optional seed
+                    <input
+                      id="seed"
+                      type="text"
+                      maxlength="128"
+                      placeholder="A new shared adventure" /></label
+                  ><button id="new-game" class="danger">New game…</button>
+                </div>
+              </section>
+              <section class="card" aria-labelledby="goose-title">
+                <h2 id="goose-title">Goose helper</h2>
+                <p id="goose-status" role="status">Loading goose status…</p>
+                <p class="hint">
+                  One summon per ten-level band (1–10, 11–20, and so on). Unused
+                  summons expire; they do not stack. Twenty actual honks in one
+                  level summon the helper.
+                </p>
+                <button type="button" id="reset-goose">
+                  Reset goose availability
+                </button>
+                <p class="hint">
+                  Restores this band's summon and clears its honk count. Keeps
+                  game progress, player cooldowns and the earned cover. Stop an
+                  active rescue first.
+                </p>
+              </section>
             </div>
-          </section>
-          <section class="card">
-            <h2>Players this run</h2>
-            <p class="hint">
-              Participation, not a leaderboard. Only the active identity mode is
-              shown.
-            </p>
-            <div class="scroll-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name / identifier</th>
-                    <th>Accepted</th>
-                    <th>Last command</th>
-                    <th>Last seen</th>
-                    <th>Cooldown</th>
-                  </tr>
-                </thead>
-                <tbody id="players"></tbody>
-              </table>
-            </div>
-          </section>
-          <section class="card">
-            <h2>Effective settings</h2>
-            <p class="hint">
-              Read only. Change .env and recreate the container to update these
-              values.
-            </p>
-            <div id="settings"></div>
-          </section>
+          </div>
+          <div class="admin-reference">
+            <details class="card" id="player-details">
+              <summary>Players this run</summary>
+              <p class="hint">
+                Participation, not a leaderboard. Only the active identity mode
+                is shown.
+              </p>
+              <div class="scroll-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name / identifier</th>
+                      <th>Accepted</th>
+                      <th>Last command</th>
+                      <th>Last seen</th>
+                      <th>Cooldown</th>
+                    </tr>
+                  </thead>
+                  <tbody id="players"></tbody>
+                </table>
+              </div>
+            </details>
+            <details class="card" id="settings-details">
+              <summary>Effective settings</summary>
+              <p class="hint">
+                Read only. Change .env and recreate the container to update
+                these values.
+              </p>
+              <div id="settings"></div>
+            </details>
+          </div>
         </div>
         <div
           id="appearance-pane"

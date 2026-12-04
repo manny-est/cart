@@ -6,8 +6,9 @@ import {
   crossedFinish,
   CART,
   installCircularStart,
+  terrainAt,
 } from "./course.mjs";
-import { gooseRoute, GOOSE_TIMING } from "./goose.mjs";
+import { gooseRoute, GOOSE_TIMING, gooseBand } from "./goose.mjs";
 export const BATTERY = Object.freeze({
   capacityMs: 420000,
   headlightRate: 1.25,
@@ -174,7 +175,9 @@ export class Game {
     );
     this.gooseAchievement = store.setting("gooseAchievement", false);
     this.world.goose ??= { used: false, honks: 0, stage: "idle" };
+    this.world.goose.bandStart ??= gooseBand(this.world.level);
     this.world.goose.stage = "idle";
+    delete this.world.goose.pausedAt;
     this.goosePath = [];
     this.goosePlanner = null;
     this.lastBatterySave = this.now();
@@ -199,7 +202,7 @@ export class Game {
       completions: 0,
       lights: false,
       battery: freshBattery(),
-      goose: { used: false, honks: 0, stage: "idle" },
+      goose: { used: false, honks: 0, stage: "idle", bandStart: 1 },
       levelInstanceId: randomUUID(),
       course: generateCourse(seed, 1),
     };
@@ -383,6 +386,10 @@ export class Game {
     this.world.level++;
     this.endGoose();
     this.world.goose.honks = 0;
+    if (this.world.goose.bandStart !== gooseBand(this.world.level)) {
+      this.world.goose.bandStart = gooseBand(this.world.level);
+      this.world.goose.used = false;
+    }
     this.world.lights = false;
     this.world.battery = freshBattery(this.world.level);
     if (earned) this.world.completions++;
@@ -508,10 +515,14 @@ export class Game {
     const a = this.active,
       cart = this.world.cart,
       sign = a.p.command === "reverse" ? -1 : 1,
-      total = Math.min(a.remaining, 20 * dt),
-      steps = Math.ceil(total / 0.1),
-      d = total / steps;
-    for (let i = 0; i < steps; i++) {
+      initialTime = dt;
+    let timeLeft = initialTime;
+    while (timeLeft > 1e-10 && a.remaining > 1e-7) {
+      const surface = terrainAt(this.world.course, cart);
+      const speed =
+        20 * (sign < 0 ? surface.reverseMultiplier : surface.forwardMultiplier);
+      const d = Math.min(0.1, a.remaining, speed * timeLeft);
+      timeLeft -= d / speed;
       const dh =
         ((sign * d) / CART.wheelbase) *
         Math.tan((cart.steering * Math.PI) / 180);
@@ -556,12 +567,20 @@ export class Game {
   admin(action, seed) {
     this.ensureReady();
     if (
-      !["stop", "pause", "resume", "restart", "skip", "newRun"].includes(action)
+      ![
+        "stop",
+        "pause",
+        "resume",
+        "restart",
+        "skip",
+        "newRun",
+        "resetGoose",
+      ].includes(action)
     )
       fail(400, "INVALID_ACTION", "Unknown administrator action.");
     if (
       ["FALLING", "SUCCESS", "RECHARGING"].includes(this.world.phase) &&
-      ["pause", "resume", "restart", "skip"].includes(action)
+      ["pause", "resume", "restart", "skip", "resetGoose"].includes(action)
     )
       fail(
         409,
@@ -577,12 +596,17 @@ export class Game {
         fail(409, "INVALID_PHASE", "Only an active game can pause.");
       this.cancel("admin_pause");
       this.world.phase = "PAUSED";
+      if (this.world.goose.stage !== "idle")
+        this.world.goose.pausedAt = this.now();
     }
     if (action === "resume") {
       if (this.world.phase !== "PAUSED")
         fail(409, "INVALID_PHASE", "Game is not paused.");
       this.world.phase = "ACTIVE";
-      this.world.goose.since = this.now();
+      if (this.world.goose.pausedAt !== undefined) {
+        this.world.goose.since += this.now() - this.world.goose.pausedAt;
+        delete this.world.goose.pausedAt;
+      }
     }
     if (action === "restart") {
       this.cancel("admin_restart");
@@ -590,6 +614,20 @@ export class Game {
       this.respawn();
     }
     if (action === "skip") this.nextLevel(false);
+    if (action === "resetGoose") {
+      if (this.world.goose.stage !== "idle")
+        fail(
+          409,
+          "GOOSE_ACTIVE",
+          "Stop the active goose rescue before resetting its availability.",
+        );
+      this.world.goose = {
+        used: false,
+        honks: 0,
+        stage: "idle",
+        bandStart: gooseBand(this.world.level),
+      };
+    }
     if (action === "newRun") {
       if (seed !== undefined && (typeof seed !== "string" || seed.length > 128))
         fail(
@@ -611,6 +649,7 @@ export class Game {
   }
   endGoose() {
     this.world.goose.stage = "idle";
+    delete this.world.goose.pausedAt;
     this.goosePath = [];
     this.goosePlanner = null;
   }
@@ -656,7 +695,12 @@ export class Game {
       this.gooseDistance = 0;
     }
     if (goose.stage !== "driving") return;
-    this.gooseDistance += dt * 12;
+    const surface = terrainAt(this.world.course, this.world.cart);
+    const reverse = (this.goosePath[0]?.travel ?? 1) < 0;
+    this.gooseDistance +=
+      dt *
+      12 *
+      (reverse ? surface.reverseMultiplier : surface.forwardMultiplier);
     while (this.gooseDistance >= 0.5 && this.goosePath.length) {
       this.gooseDistance -= 0.5;
       const next = this.goosePath.shift(),
@@ -686,6 +730,13 @@ export class Game {
     return {
       ...this.world,
       gooseAchievement: this.gooseAchievement,
+      goose: {
+        ...this.world.goose,
+        bandEnd: this.world.goose.bandStart + 9,
+        available: !this.world.goose.used,
+        requiredHonks: 20,
+      },
+      terrain: terrainAt(this.world.course, this.world.cart),
       battery: {
         ...this.world.battery,
         capacityMs: batteryCapacity(this.world.level),
@@ -719,6 +770,8 @@ export class Game {
       userCommandCooldownSeconds: this.config.cooldownMs / 1000,
       moveDistance: { default: 5, min: 1, max: 20 },
       speed: 20,
+      terrain: { sandForwardMultiplier: 0.25, sandReverseMultiplier: 0.5 },
+      goose: { bandSize: 10, requiredHonks: 20 },
       steering: { default: 10, min: 1, max: 10, clamp: 30 },
       honkDurationMs: { default: 300, min: 100, max: 1000 },
       queueCapacity: 5,

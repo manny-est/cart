@@ -79,7 +79,7 @@ for (const [path, method, summary] of [
   [
     "/api/v1/admin/actions",
     "post",
-    "stop, pause, resume, restart, skip, newRun",
+    "stop, pause, resume, restart, skip, newRun, resetGoose",
   ],
 ]) {
   openapi.paths[path] = {
@@ -171,7 +171,15 @@ openapi.paths["/api/v1/admin/actions"].post.requestBody = {
         required: ["action"],
         properties: {
           action: {
-            enum: ["stop", "pause", "resume", "restart", "skip", "newRun"],
+            enum: [
+              "stop",
+              "pause",
+              "resume",
+              "restart",
+              "skip",
+              "newRun",
+              "resetGoose",
+            ],
           },
           seed: { type: "string", maxLength: 128 },
         },

@@ -757,3 +757,52 @@ test("admin-only cooldown exemption persists, cannot be claimed by API names, an
   await post(app, "admin/cooldown", auth, { disabled: false });
   assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 429);
 });
+
+test("goose reset requires administrator session/CSRF and preserves game, players and earned cosmetic", async (t) => {
+  const { app } = await fixture(t);
+  const g = await guest(app, "Goose reset tester");
+  await press(app, g);
+  const auth = await admin(app);
+  app.game.world.goose.used = true;
+  app.game.world.goose.honks = 12;
+  app.game.gooseAchievement = true;
+  app.game.store.saveSetting("gooseAchievement", true);
+  app.game.persist();
+  const before = {
+    run: app.game.world.runId,
+    attempt: app.game.world.attemptId,
+    players: structuredClone(app.game.playerList()),
+  };
+  assert.equal(
+    (await post(app, "admin/actions", {}, { action: "resetGoose" })).statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await post(
+        app,
+        "admin/actions",
+        { cookie: auth.cookie },
+        { action: "resetGoose" },
+      )
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (await post(app, "admin/actions", auth, { action: "resetGoose" }))
+      .statusCode,
+    200,
+  );
+  assert.equal(app.game.world.goose.used, false);
+  assert.equal(app.game.world.goose.honks, 0);
+  assert.equal(app.game.world.runId, before.run);
+  assert.equal(app.game.world.attemptId, before.attempt);
+  assert.deepEqual(app.game.playerList(), before.players);
+  assert.equal(app.game.state().gooseAchievement, true);
+  app.game.summonGoose();
+  assert.equal(
+    (await post(app, "admin/actions", auth, { action: "resetGoose" }))
+      .statusCode,
+    409,
+  );
+});
