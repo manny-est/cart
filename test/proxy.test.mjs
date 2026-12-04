@@ -689,3 +689,84 @@ test(
     });
   },
 );
+
+test(
+  "transient WebSocket backpressure skips stale snapshots and recovers current state without disconnecting",
+  { timeout: 10000 },
+  async (t) => {
+    const app = await createApp(readConfig(credentials), {
+      store: new Store(":memory:"),
+    });
+    let ws;
+    t.after(async () => {
+      ws?.terminate();
+      await app.close();
+    });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    ws = new WebSocket(`ws://127.0.0.1:${app.server.address().port}/ws`);
+    const closes = [];
+    ws.on("close", (code, reason) =>
+      closes.push({ code, reason: reason.toString() }),
+    );
+    await once(ws, "message");
+    const peer = [...app.websocketServer.clients][0];
+    let congested = true;
+    Object.defineProperty(peer, "bufferedAmount", {
+      get: () => (congested ? 300000 : 0),
+    });
+    const result = await app.inject({
+      method: "POST",
+      url: "/api/v1/commands",
+      headers: {
+        authorization: `Bearer ${credentials.API_TOKEN}`,
+      },
+      payload: {
+        payload: {
+          command: "lights",
+          enabled: true,
+          user: "Backpressure tester",
+        },
+      },
+    });
+    assert.equal(result.statusCode, 202);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(ws.readyState, WebSocket.OPEN, JSON.stringify(closes));
+    congested = false;
+    const [message] = await once(ws, "message");
+    const frame = JSON.parse(message);
+    assert.equal(frame.type, "state");
+    assert.equal(frame.state.lights, true);
+    assert.ok(frame.state.feed.some((r) => r.user === "Backpressure tester"));
+    const closed = once(ws, "close");
+    ws.close(1000);
+    await closed;
+  },
+);
+
+test(
+  "a persistently stalled viewer is reclaimed even below the byte cap",
+  { timeout: 3000 },
+  async (t) => {
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    const app = await createApp(readConfig(credentials), {
+      store: new Store(":memory:"),
+    });
+    let ws;
+    t.after(async () => {
+      ws?.terminate();
+      await app.close();
+    });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    ws = new WebSocket(`ws://127.0.0.1:${app.server.address().port}/ws`);
+    await once(ws, "message");
+    const peer = [...app.websocketServer.clients][0];
+    Object.defineProperty(peer, "bufferedAmount", { get: () => 128000 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const closed = once(ws, "close");
+    now += 16000;
+    const [code, reason] = await closed;
+    assert.equal(code, 1013);
+    assert.equal(reason.toString(), "Slow viewer");
+  },
+);

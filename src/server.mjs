@@ -64,6 +64,7 @@ export async function createApp(
     inspector.complete(req, reply.statusCode),
   );
   const viewers = new Set(),
+    slowViewers = new WeakMap(),
     sessions = new Map(),
     limits = new Map(),
     loginLimits = new Map();
@@ -75,8 +76,18 @@ export async function createApp(
     const json = JSON.stringify(event);
     for (const ws of viewers)
       if (ws.readyState === 1) {
-        if (ws.bufferedAmount > 256000) ws.close(1013, "Slow viewer");
-        else ws.send(json);
+        if (ws.bufferedAmount > 0) {
+          const since = slowViewers.get(ws) ?? Date.now();
+          slowViewers.set(ws, since);
+          if (Date.now() - since >= 15000) {
+            ws.close(1013, "Slow viewer");
+            continue;
+          }
+          // Snapshots are replaceable: don't stack stale world copies behind an
+          // in-flight frame. The next tick sends the current authoritative state.
+          if (event.type === "state" || ws.bufferedAmount > 256000) continue;
+        } else slowViewers.delete(ws);
+        ws.send(json);
       }
   }
   function origin(req) {

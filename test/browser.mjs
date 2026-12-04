@@ -48,6 +48,23 @@ async function page(width = 1440, height = 960) {
     deviceScaleFactor: 1,
   });
   p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.cartTransport = { closes: [], messages: 0 };
+    window.WebSocket = class extends Native {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", () => window.cartTransport.messages++);
+        this.addEventListener("close", (event) => {
+          window.cartTransport.closes.push({
+            code: event.code,
+            reason: event.reason,
+          });
+          window.cartTransport.closes = window.cartTransport.closes.slice(-4);
+        });
+      }
+    };
+  });
   p.on("request", (r) => requests.push(r.url()));
   return p;
 }
@@ -271,9 +288,10 @@ try {
         level: window.cartView().state.level,
         phase: window.cartView().state.phase,
         hidden: document.hidden,
+        transport: window.cartTransport,
       }));
       throw new Error(
-        `Viewer advancement: ${JSON.stringify(viewer)}; server level ${advanced.level}`,
+        `Viewer advancement: ${JSON.stringify(viewer)}; server level ${advanced.level}; page errors ${JSON.stringify(errors)}`,
         { cause: error },
       );
     }
@@ -367,6 +385,11 @@ try {
   );
   await admin.getByRole("button", { name: "Log out", exact: true }).click();
   await admin.locator("#login").waitFor({ state: "visible" });
+  assert.deepEqual(
+    await a.evaluate(() => window.cartTransport.closes),
+    [],
+    "main viewer stays connected throughout normal gameplay",
+  );
   assert.deepEqual(errors, []);
   assert.ok(
     requests.every((r) => r.startsWith(url) || r.startsWith("ws://127.0.0.1:")),
