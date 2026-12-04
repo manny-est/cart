@@ -73,6 +73,11 @@ try {
     .locator("#guest-ready")
     .filter({ hasText: "Next move" })
     .waitFor();
+  // Sample authoritative animation ages, not an assumed software-rendering frame rate.
+  // Keep timers/RAF and the actual reaction API/DOM running normally.
+  heldTime = Date.now() + offset;
+  await view.clock.setFixedTime(heldTime);
+  await view.evaluate(() => document.fonts.ready);
   await phone.locator('[data-reaction="🤬"]').click();
   await view.bringToFront();
   await view.locator(".reaction-bubble").filter({ hasText: "🤬" }).waitFor();
@@ -83,6 +88,16 @@ try {
       .then((t) => t.includes("Party tester")),
   );
   const reaction = view.locator(".reaction-bubble").filter({ hasText: "🤬" });
+  await view.waitForFunction(() => {
+    const n = [...document.querySelectorAll(".reaction-bubble")].find((n) =>
+      n.textContent.includes("🤬"),
+    );
+    return (
+      n &&
+      getComputedStyle(n).transform !== "none" &&
+      Number(getComputedStyle(n).opacity) > 0.99
+    );
+  });
   const first = await reaction.evaluate((n) => {
     const r = n.getBoundingClientRect(),
       s = getComputedStyle(n),
@@ -98,7 +113,18 @@ try {
     first.near < 150,
     "reaction starts near the rendered cart, not the bottom of the screen",
   );
-  await view.waitForTimeout(800);
+  heldTime += 800;
+  await view.clock.setFixedTime(heldTime);
+  await view.waitForFunction(
+    (t) => window.cartView().state.serverTime === t,
+    heldTime,
+  );
+  await view.waitForFunction(() => {
+    const n = [...document.querySelectorAll(".reaction-bubble")].find((n) =>
+      n.textContent.includes("🤬"),
+    );
+    return n && Number(getComputedStyle(n).opacity) <= 0.81;
+  });
   const next = await reaction.evaluate((n) => {
     const r = n.getBoundingClientRect();
     return {
@@ -118,7 +144,13 @@ try {
     path: join(output, "mobile-reactions.png"),
     fullPage: true,
   });
+  heldTime += 4001;
+  await view.clock.setFixedTime(heldTime);
   await reaction.waitFor({ state: "detached", timeout: 6000 });
+  // Resume forward-moving wall time without reintroducing an expired reaction.
+  offset = heldTime - Date.now();
+  heldTime = null;
+  await view.clock.setSystemTime(Date.now() + offset);
   await admin.getByRole("tab", { name: "Mobile", exact: true }).click();
   await admin.locator("#mobile-enabled").uncheck();
   await view.locator("#join-panel").waitFor({ state: "hidden" });
