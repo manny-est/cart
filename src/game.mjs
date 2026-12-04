@@ -302,7 +302,9 @@ export class Game {
       acceptedCount: (old?.acceptedCount ?? 0) + 1,
       lastCommand: p.command,
       lastSeen: now,
-      nextAllowedAt: bypassCooldown ? now : now + this.config.cooldownMs,
+      nextAllowedAt: bypassCooldown
+        ? Math.max(now, old?.nextAllowedAt ?? 0)
+        : now + this.config.cooldownMs,
     };
     // Synchronous admission: persistence and cooldown reservation finish before another request runs.
     this.persist(player);

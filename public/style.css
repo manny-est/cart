@@ -979,3 +979,7 @@ summary {
     }
   }
 }
+
+.dark .join-warning {
+  color: #f2ad86;
+}

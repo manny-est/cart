@@ -653,7 +653,7 @@ test("mobile reactions are allowlisted, session/CSRF bound, transient and indepe
 });
 
 test("admin-only cooldown exemption persists, cannot be claimed by API names, and retains shared validation", async (t) => {
-  const { app } = await fixture(t);
+  const { app, advance } = await fixture(t);
   const auth = await admin(app);
   let d = (
     await app.inject({ url: "/api/v1/admin/state", headers: auth })
@@ -676,6 +676,18 @@ test("admin-only cooldown exemption persists, cannot be claimed by API names, an
       (await post(app, "admin/commands", auth, body)).statusCode,
       202,
     );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/commands",
+        headers: { authorization: `Bearer ${secrets.API_TOKEN}` },
+        payload: body,
+      })
+    ).statusCode,
+    429,
+  );
+  advance(5100);
   assert.equal(
     (
       await app.inject({
@@ -709,6 +721,18 @@ test("admin-only cooldown exemption persists, cannot be claimed by API names, an
       })
     ).statusCode,
     400,
+  );
+  assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 202);
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/commands",
+        headers: { authorization: `Bearer ${secrets.API_TOKEN}` },
+        payload: body,
+      })
+    ).statusCode,
+    429,
   );
   await post(app, "admin/cooldown", auth, { disabled: false });
   assert.equal((await post(app, "admin/commands", auth, body)).statusCode, 429);
