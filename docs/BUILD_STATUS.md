@@ -1,6 +1,6 @@
 # Current checkpoint
 
-PUBLICATION AND DEPLOYMENT ON HOLD per owner. Branch `feat/course-hazards-goose-bands`, based on `0143ee8f9ec818837d3b7e0c3a98af670e58ef4e0f9af507eb13411210469528`. Stable live/published remains 1.3.1. Proposed 1.3.2 was never committed/tagged/released. Owner configuration is unchanged/ignored. No live resets, gameplay commands, registrations or redeployment.
+PUBLICATION AND DEPLOYMENT ON HOLD per owner. Branch `feat/course-hazards-goose-bands`, implementation commit `ce70708`, based on `0143ee8f9ec818837d3b7e0c3a98af670e58ef4e0f9af507eb13411210469528`. Stable live/published remains 1.3.1. Proposed 1.3.2 was never committed/tagged/released. Owner configuration is unchanged/ignored. No live resets, gameplay commands, registrations or redeployment.
 
 Implemented unreleased 1.4.0: goose status/reset in Admin → Game; one non-stacking summon per ten-level band; twenty actual honks in one level retained; permanent cosmetic preserved. Seeded v3 courses mix boxes, solid bushes and flagged cups with collision. Irregular sand slows forward ×0.25/reverse ×0.5 while preserving distance/steering/cooldown and a 1.5-cart clear grass route. Saved layouts remain intact. Fixed goose pause presentation/timing. Water deferred. Owner-selected compact admin layout places driving beside game/goose controls on desktop and stacks on phones; player history/settings use native keyboard-accessible disclosures.
 
