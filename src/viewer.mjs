@@ -1,5 +1,6 @@
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
 import { GOOSE_TIMING } from "./goose.mjs";
+import { CartSound } from "./sound.mjs";
 import { renderJoinPanel } from "./join-qr.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -39,6 +40,9 @@ let scene,
   energy = 0,
   lastSpeed = 0;
 const feedNodes = new Map();
+const cartVisuals = new Map();
+let primaryVisual = null;
+const teamColors = { red: "#df4d45", blue: "#438de8" };
 const mat = (color, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
 const materials = {
@@ -78,14 +82,16 @@ function mesh(geometry, material, parent, x = 0, y = 0, z = 0) {
 function box(parent, size, pos, material) {
   return mesh(new THREE.BoxGeometry(...size), material, parent, ...pos);
 }
-function makeCart() {
+function makeCart(parts = {}) {
+  const { wheels = [], wheelPivots = [], bags = [], clubs = [], headlights = [] } = parts;
   const g = new THREE.Group();
   scene.add(g);
   box(g, [7, 1, 4], [0, 1.8, 0], materials.body);
   box(g, [2.1, 1.15, 3.7], [2.3, 2.7, 0], materials.body);
   box(g, [2.6, 0.6, 3.2], [-0.8, 2.75, 0], materials.seat);
   box(g, [0.45, 1.6, 3.2], [-1.9, 3.5, 0], materials.seat);
-  box(g, [6.6, 0.35, 4.8], [0, 6, 0], materials.roof);
+  const roof = box(g, [6.6, 0.35, 4.8], [0, 6, 0], materials.roof.clone());
+  g.userData.roof = roof;
   for (const x of [-2.7, 2.5])
     for (const z of [-1.9, 1.9])
       box(g, [0.16, 3.8, 0.16], [x, 4, z], materials.metal);
@@ -179,6 +185,130 @@ function makeCart() {
     headlights.push(light);
   }
   return g;
+}
+function createCartVisual(id) {
+  const view = {
+    id, wheels: [], wheelPivots: [], bags: [], clubs: [], headlights: [],
+    display: { x: 0, z: 0, heading: 0, wheelTravel: 0 }, energy: 0, lastSpeed: 0,
+  };
+  view.cart = makeCart(view);
+  view.gooseModel = makeGoose(scene);
+  view.gooseModel.visible = false;
+  view.gooseCover = makeGooseCover(view.clubs[6].g);
+  view.gooseCover.position.set(-0.9, view.clubs[6].height - 0.1, 0);
+  view.gooseCover.visible = false;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#122324"; ctx.fillRect(0, 0, 256, 96);
+  ctx.fillStyle = "#fff9e5"; ctx.font = "bold 54px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(id.toUpperCase(), 128, 48);
+  const texture = new THREE.CanvasTexture(canvas);
+  view.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, toneMapped: false }));
+  view.label.scale.set(8, 3, 1); view.label.position.set(0, 9, 0);
+  view.label.visible = id !== "coop";
+  view.cart.add(view.label);
+  cartVisuals.set(id, view);
+  return view;
+}
+function primaryCart(view) {
+  primaryVisual = view;
+  ({ cart, gooseModel, gooseCover, wheels, wheelPivots, bags, clubs, headlights, display } = view);
+}
+function normalizeSnapshot(next) {
+  if (next.mode !== "vs") return next;
+  const match = next.competition ?? next;
+  const first = next.carts?.[0] ?? match.carts?.[0];
+  if (!first) return { ...next, competition: match };
+  return {
+    ...next, ...first,
+    mode: "vs", competition: match,
+    course: next.course ?? match.course,
+    carts: next.carts ?? match.carts,
+    level: match.round ?? 1,
+    levelInstanceId: match.roundId ?? next.levelInstanceId,
+    phase: match.phase === "PAUSED" ? "PAUSED" : first.phase,
+    feed: next.feed ?? match.feed ?? [],
+    gooseAchievement: next.gooseAchievement ?? false,
+    serverTime: next.serverTime ?? match.serverTime,
+  };
+}
+function syncCartVisuals() {
+  if (!renderer || !state) return;
+  controls.minZoom = state.mode === "vs" ? .2 : .55;
+  const active = state.mode === "vs" ? state.carts : [{ ...state, id: "coop" }];
+  const ids = new Set(active.map(c => c.id ?? c.teamId));
+  for (const [id, view] of cartVisuals) {
+    const visible = ids.has(id);
+    view.cart.visible = visible;
+    view.gooseModel.visible = visible && view.gooseModel.visible;
+    for (const b of view.bags) if (b.parent === scene) b.visible = visible;
+  }
+  active.forEach((c, i) => {
+    const id = c.id ?? c.teamId, view = cartVisuals.get(id) ?? createCartVisual(id);
+    view.cart.visible = true;
+    view.label.visible = state.mode === "vs";
+    const roof = view.cart.userData.roof.material;
+    const color = state.mode === "vs" ? (teamColors[c.teamId ?? id] ?? teamColors[id] ?? "#fff7dd") : "#fff7dd";
+    roof.color.set(color); roof.emissive.set(state.mode === "vs" ? color : "#000000"); roof.emissiveIntensity = .25;
+    if (view.attemptId !== c.attemptId) {
+      Object.assign(view.display, c.cart); view.attemptId = c.attemptId;
+    }
+    if (i === 0) primaryCart(view);
+    for (const b of view.bags) b.visible = true;
+    if (roofLogo?.material.map && view.cart !== roofLogo.parent && !view.logo) {
+      view.logo = roofLogo.clone(); view.cart.add(view.logo);
+    }
+    if (view.logo && (!state.presentation?.logo?.enabled || view.logo.material !== roofLogo?.material)) {
+      view.cart.remove(view.logo); view.logo = null;
+    }
+  });
+}
+function renderCompetition() {
+  let panel = $("competition-hud");
+  if (!panel) {
+    panel = document.createElement("section"); panel.id = "competition-hud";
+    panel.setAttribute("aria-label", "Competitive match");
+    panel.style.cssText = "background:#142c27;color:#fff7dd;padding:12px;border-radius:8px;margin-bottom:10px;max-width:310px;font:14px/1.5 system-ui";
+    document.querySelector(".hud").prepend(panel);
+  }
+  panel.hidden = state.mode !== "vs";
+  document.querySelector(".battery-status").hidden = state.mode === "vs";
+  document.querySelector(".counters").hidden = state.mode === "vs";
+  document.querySelector(".course-label p").textContent = state.mode === "vs" ? "Two teams. One shared course." : "One cart. Everyone drives.";
+  if (state.mode !== "vs") return;
+  const m = state.competition, seconds = Math.max(0, Math.ceil((m.phase === "COUNTDOWN" ? m.countdownRemainingMs : m.phase === "ROUND_RESULT" ? m.resultRemainingMs : m.remainingMs ?? 0) / 1000));
+  const signature = JSON.stringify([m.phase, m.round, m.rules, m.scores, seconds, m.hostName, m.pauseReason, state.carts.map(c => [c.id,c.falls,c.roundFalls,c.phase,Math.ceil((c.battery?.remainingMs ?? 0) / 1000)])]);
+  if (panel.dataset.signature === signature) return;
+  panel.dataset.signature = signature;
+  panel.replaceChildren();
+  const title = document.createElement("strong");
+  title.textContent = `ROUND ${m.round || 1} / ${m.rules?.rounds ?? m.rounds ?? 5} · ${m.phase.replaceAll("_", " ")}`;
+  panel.append(title);
+  for (const c of state.carts) {
+    const row = document.createElement("div"), id = c.teamId ?? c.id;
+    const charge = Math.ceil((c.battery?.remainingMs ?? 0) / 1000 / (c.lights ? 1.25 : 1));
+    const time = `${Math.floor(charge / 60)}:${String(charge % 60).padStart(2, "0")}`;
+    row.style.borderLeft = `5px solid ${teamColors[id] ?? "#fff"}`;
+    row.style.paddingLeft = "8px"; row.style.fontSize = "13px";
+    row.textContent = `${id.toUpperCase()} ${m.scores?.[id] ?? 0} pts · falls ${c.roundFalls ?? c.falls ?? 0}/${c.falls ?? 0} · ${time}${c.phase === "RESPAWNING" ? " · Waiting for safe spawn" : ""}`;
+    panel.append(row);
+  }
+  const timer = document.createElement("div");
+  timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} · Host: ${m.hostName ?? state.hostName ?? "Waiting for a player"}`;
+  panel.append(timer);
+  if (m.pauseReason) { const reason = document.createElement("small"); reason.textContent = m.pauseReason; panel.append(reason); }
+  const message = {
+    LOBBY: "Join a team. The host will start the match.",
+    COUNTDOWN: `Ready… ${Math.max(1, seconds)}`,
+    ROUND_RESULT: m.winner ? `${String(m.winner).toUpperCase()} wins the round!` : "Round draw. No points.",
+    MATCH_RESULT: m.winner ? `${String(m.winner).toUpperCase()} wins the match!` : "Match draw.",
+    PAUSED: "Match paused.",
+    INTERMISSION: "Waiting for both teams before the next round.",
+    ABORTED: "Match ended. Partial scores retained.",
+  };
+  writeText($("announcement"), message[m.phase] ?? "");
 }
 function gooseMaterials() {
   return {
@@ -431,15 +561,16 @@ function makeCourse() {
   document.body.classList.toggle("dark", c.dark);
   scene.background = new THREE.Color(c.dark ? "#142326" : "#c8d8c8");
   scene.fog = new THREE.Fog(c.dark ? "#142326" : "#c8d8c8", 120, 350);
-  ambient.intensity = c.dark ? 0.16 : 2.1;
-  sun.intensity = c.dark ? 0.12 : 3.0;
+  ambient.intensity = c.dark ? (state.mode === "vs" ? .5 : .16) : 2.1;
+  sun.intensity = c.dark ? (state.mode === "vs" ? .3 : .12) : 3.0;
   $("course-label").textContent =
     `${c.template.replaceAll("-", " ").toUpperCase()} / ${c.dark ? "NIGHT SHIFT" : "DAYLIGHT"}`;
   resetView(true);
 }
 function resetView(force = false) {
   if (!camera || !state) return;
-  const { x, z } = state.cart;
+  const poses = state.mode === "vs" ? state.carts.map(c => c.cart) : [state.cart];
+  const x = poses.reduce((a, c) => a + c.x, 0) / poses.length, z = poses.reduce((a, c) => a + c.z, 0) / poses.length;
   controls.target.set(x + 18, 0, z);
   camera.position.set(x - 43, 58, z + 63);
   camera.zoom = 1;
@@ -489,12 +620,7 @@ function setup() {
   });
   sun.shadow.bias = -0.0005;
   scene.add(sun);
-  cart = makeCart();
-  gooseModel = makeGoose(scene);
-  gooseModel.visible = false;
-  gooseCover = makeGooseCover(clubs[6].g);
-  gooseCover.position.set(-0.9, clubs[6].height - 0.1, 0);
-  gooseCover.visible = false;
+  primaryCart(createCartVisual("coop"));
   addEventListener("resize", () => {
     renderer.setSize(innerWidth, innerHeight);
     const r = innerWidth / innerHeight;
@@ -506,6 +632,7 @@ function setup() {
   animate();
 }
 function receive(next) {
+  next = normalizeSnapshot(next);
   renderJoinPanel(
     $("join-panel"),
     next.mobile ?? { enabled: false, count: 0, capacity: 50 },
@@ -526,7 +653,7 @@ function receive(next) {
     (!next.presentation?.logo?.enabled ||
       next.presentation.logo.url !== roofLogoUrl)
   ) {
-    cart.remove(roofLogo);
+    roofLogo.parent?.remove(roofLogo);
     roofLogo.geometry.dispose();
     roofLogo.material.map?.dispose();
     roofLogo.material.dispose();
@@ -600,15 +727,18 @@ function receive(next) {
           : ""),
     );
   }
-  writeText($("phase"), state.phase);
+  writeText($("phase"), state.mode === "vs" ? state.competition.phase : state.phase);
   $("goose-achievement").hidden = !state.gooseAchievement;
   if (renderer && courseId !== state.levelInstanceId) {
     courseId = state.levelInstanceId;
     makeCourse();
-    display = { ...state.cart };
+    Object.assign(display, state.cart);
   }
+  syncCartVisuals();
+  renderCompetition();
+  soundEffects.update(state, true, !document.hidden);
   const changedAttempt = previous && previous.attemptId !== state.attemptId;
-  if (changedAttempt) display = { ...state.cart };
+  if (changedAttempt) Object.assign(display, state.cart);
   const messages = {
     FALLING: "Taking the scenic route…",
     RECHARGING: "Battery empty. Back to the charger…",
@@ -624,7 +754,7 @@ function receive(next) {
           driving: "Honk if you trust the goose.",
         }[state.goose.stage]
       : "";
-  writeText($("announcement"), messages[state.phase] ?? gooseMessage);
+  if (state.mode !== "vs") writeText($("announcement"), messages[state.phase] ?? gooseMessage);
   const reactions = (state.mobile?.reactions ?? [])
     .filter(
       (r) =>
@@ -660,7 +790,7 @@ function receive(next) {
       $("feed").prepend(node);
       feedNodes.set(r.id, node);
     }
-    writeText(node.firstChild, r.user);
+    writeText(node.firstChild, r.user + (r.teamId || r.team ? ` · ${r.teamId ?? r.team}` : ""));
     const description = `${r.command}${
       Object.keys(r.parameters).length
         ? " · " +
@@ -674,45 +804,27 @@ function receive(next) {
       node.dataset.acceptedAt = r.acceptedAt;
   }
 }
-let audio = null,
-  sound = false;
+const soundEffects = new CartSound({ volume: localStorage.getItem("cart-volume") ?? .25 });
 $("sound").onclick = async () => {
   try {
-    if (!audio) {
-      audio = new AudioContext();
-    }
-    await audio.resume();
-    sound = !sound;
-    $("sound").textContent = sound ? "Mute sound" : "Enable sound";
-  } catch {
-    $("sound").textContent = "Audio unavailable";
-  }
+    if (soundEffects.enabled) soundEffects.mute();
+    else await soundEffects.enable();
+    $("sound").textContent = soundEffects.enabled ? "Mute sound" : "Enable sound";
+  } catch { $("sound").textContent = "Audio unavailable"; }
 };
-$("volume").value = localStorage.getItem("cart-volume") ?? ".25";
-$("volume").oninput = (e) =>
+$("volume").value = soundEffects.volume;
+$("volume").setAttribute("aria-label", "Local sound effects volume");
+$("volume").oninput = (e) => {
   localStorage.setItem("cart-volume", e.target.value);
+  soundEffects.setVolume(e.target.value);
+};
+addEventListener("visibilitychange", () => {
+  if (document.hidden) soundEffects.disconnect();
+});
 function honk(e) {
   $("horn").hidden = false;
-  setTimeout(() => ($("horn").hidden = true), e.durationMs);
-  if (!sound || !audio) return;
-  const t = audio.currentTime,
-    g = audio.createGain();
-  g.connect(audio.destination);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(Number($("volume").value) * 0.18, t + 0.02);
-  g.gain.setValueAtTime(
-    Number($("volume").value) * 0.18,
-    t + e.durationMs / 1000 - 0.04,
-  );
-  g.gain.linearRampToValueAtTime(0, t + e.durationMs / 1000);
-  for (const f of [330, 415]) {
-    const o = audio.createOscillator();
-    o.type = "triangle";
-    o.frequency.value = f;
-    o.connect(g);
-    o.start(t);
-    o.stop(t + e.durationMs / 1000 + 0.02);
-  }
+  setTimeout(() => ($("horn").hidden = true), e.durationMs ?? 300);
+  soundEffects.event(e, state);
 }
 function connect() {
   ws = new WebSocket(
@@ -732,9 +844,11 @@ function connect() {
       }
     }
     if (e.type === "honk") honk(e);
+    else if (e.type !== "state") soundEffects.event(e, state);
   };
   ws.onclose = () => {
     connected = false;
+    soundEffects.disconnect();
     $("connection").textContent = "Reconnecting…";
     $("connection").className = "offline";
     setTimeout(connect, 1200);
@@ -779,13 +893,10 @@ function updateReactions() {
     node.style.transform = `translate(-50%, -100%) scale(${motion.scale})`;
   }
 }
-function animate() {
-  requestAnimationFrame(animate);
-  const now = performance.now(),
-    dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  updateFeed();
-  if (state) {
+function updateCartVisual(view, state, dt, now) {
+    const { cart, gooseModel, gooseCover, wheels, wheelPivots, bags, clubs, headlights, display } = view;
+    let { energy, lastSpeed } = view;
+    const visualTime = state.paused ? state.serverTime : Date.now() + serverOffset;
     const c = state.cart,
       oldX = display.x,
       oldZ = display.z,
@@ -797,7 +908,7 @@ function animate() {
     cart.position.set(display.x, 0, display.z);
     cart.rotation.set(0, -display.heading, 0);
     if (state.phase === "FALLING") {
-      const elapsed = (Date.now() + serverOffset - state.phaseSince) / 1000;
+      const elapsed = (visualTime - state.phaseSince) / 1000;
       cart.position.y = -Math.min(28, elapsed * elapsed * 12);
       cart.rotation.z = reduced ? 0 : elapsed * 0.5;
     }
@@ -814,7 +925,7 @@ function animate() {
         scene.add(b);
         const t = Math.max(
             0,
-            (Date.now() + serverOffset - state.phaseSince) / 1000,
+            (visualTime - state.phaseSince) / 1000,
           ),
           side = i ? 1 : -1;
         const localX = -3.65 - t * 2,
@@ -846,7 +957,7 @@ function animate() {
     });
     const rechargeElapsed = Math.max(
       0,
-      (Date.now() + serverOffset - state.phaseSince) / 1000,
+      (visualTime - state.phaseSince) / 1000,
     );
     if (state.phase === "RECHARGING" && !reduced) {
       const strength = Math.max(0, 1 - rechargeElapsed / 2);
@@ -866,9 +977,9 @@ function animate() {
     if (gooseModel.visible) {
       const elapsed = Math.max(
         0,
-        ((state.phase === "PAUSED"
+        ((state.paused || state.phase === "PAUSED"
           ? (state.goose.pausedAt ?? state.serverTime)
-          : Date.now() + serverOffset) -
+          : visualTime) -
           state.goose.since) /
           1000,
       );
@@ -908,14 +1019,32 @@ function animate() {
       });
     }
     clubs[6].head.visible = !state.gooseAchievement;
-    // Follow gently without affecting the local viewing angle.
-    const target = new THREE.Vector3(display.x + 18, 0, display.z),
-      delta = target
-        .clone()
-        .sub(controls.target)
-        .multiplyScalar(1 - Math.exp(-dt * (reduced ? 10 : 2)));
-    controls.target.add(delta);
-    camera.position.add(delta);
+    view.energy = energy; view.lastSpeed = lastSpeed;
+}
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now(),
+    dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  updateFeed();
+  if (state) {
+    const snapshots = state.mode === "vs" ? state.carts : [{ ...state, id: "coop" }];
+    for (const snapshot of snapshots) {
+      const view = cartVisuals.get(snapshot.id ?? snapshot.teamId);
+      if (view) updateCartVisual(view, { ...state, ...snapshot, paused: state.competition?.phase === "PAUSED" || state.phase === "PAUSED", phase: snapshot.phase }, dt, now);
+    }
+    // Follow both carts at platform height. Falls never affect framing depth.
+    const poses = state.mode === "vs" ? state.carts.map(c => cartVisuals.get(c.id ?? c.teamId).display) : [display];
+    const center = poses.reduce((p, c) => ({ x: p.x + c.x / poses.length, z: p.z + c.z / poses.length }), { x: 0, z: 0 });
+    const target = new THREE.Vector3(center.x + (state.mode === "vs" ? 6 : 18), 0, center.z),
+      delta = target.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * (reduced ? 10 : 2)));
+    controls.target.add(delta); camera.position.add(delta);
+    if (state.mode === "vs") {
+      const span = Math.max(1, ...poses.map(p => Math.hypot(p.x - center.x, p.z - center.z)));
+      const desired = Math.min(1, 44 / (span + 24));
+      camera.zoom += (desired - camera.zoom) * (1 - Math.exp(-dt * 2));
+      camera.updateProjectionMatrix();
+    }
     controls.update();
   }
   renderer.render(scene, camera);
@@ -1028,6 +1157,8 @@ function clubRoofClearance() {
 // Read-only diagnostic snapshot used by the small browser acceptance walkthrough.
 window.cartView = (options = {}) => ({
   connected,
+  audio: soundEffects.diagnostics(),
+  carts: [...cartVisuals.values()].filter(v => v.cart.visible).map(v => ({ id: v.id, rendered: { ...v.display }, bagCount: v.bags.length, clubCount: v.clubs.length, roofColor: v.cart.userData.roof.material.color.getHexString(), labelVisible: v.label.visible, screen: (() => { const p = new THREE.Vector3(v.display.x, 6.5, v.display.z).project(camera); return { x: (p.x * .5 + .5) * innerWidth, y: (-p.y * .5 + .5) * innerHeight }; })() })),
   logoLoaded: !!roofLogo?.material.map,
   logoVisible: !!roofLogo?.visible && !!roofLogo?.material.map,
   state,

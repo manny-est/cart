@@ -5,7 +5,8 @@ import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readConfig } from "./config.mjs";
 import { Store } from "./store.mjs";
-import { Game, ApiError } from "./game.mjs";
+import { ApiError } from "./game.mjs";
+import { Runtime } from "./runtime.mjs";
 import { openapi } from "./api-schema.mjs";
 import { ApiInspector, instanceExamples } from "./inspector.mjs";
 import { loadRoofLogo } from "./branding.mjs";
@@ -71,7 +72,7 @@ export async function createApp(
     sessions = new Map(),
     limits = new Map(),
     loginLimits = new Map();
-  const game = new Game(store, config, {
+  const game = new Runtime(store, config, {
     now: clock,
     onEvent: (event) => broadcast(event),
   });
@@ -210,7 +211,7 @@ export async function createApp(
     }),
   );
   app.get("/api/v1/state", () => state());
-  app.get("/api/v1/level", () => game.world.course);
+  app.get("/api/v1/level", () => game.mode === "vs" ? game.engine.world.course : game.world.course);
   app.get("/api/v1/config", () => game.settings());
   app.get("/api/v1/openapi.json", (req) => ({
     ...openapi,
@@ -224,6 +225,11 @@ export async function createApp(
         "A valid Bearer token is required.",
       );
     return reply.code(202).send(game.admit(req.body));
+  });
+  app.post("/api/v1/players/join", (req) => {
+    if (!equal(req.headers.authorization, `Bearer ${config.apiToken}`))
+      throw new ApiError(401, "CONTROLLER_REQUIRED", "A valid Bearer token is required.");
+    return game.enroll(req.body);
   });
   app.get("/api/v1/commands/:id", (req, reply) => {
     game.cleanup();
@@ -375,6 +381,7 @@ export async function createApp(
       .send(
         game.admit(req.body, null, {
           bypassCooldown: adminCooldownDisabled && isManual,
+          adminCartId: game.mode === "vs" ? req.body?.expectedCartId : undefined,
         }),
       );
   });
@@ -393,6 +400,21 @@ export async function createApp(
     store.saveSetting("adminCooldownDisabled", req.body.disabled);
     adminCooldownDisabled = req.body.disabled;
     return { disabled: adminCooldownDisabled };
+  });
+  app.post("/api/v1/admin/mode", (req) => {
+    session(req, true);
+    if (!req.body || Object.keys(req.body).some(k => k !== 'mode')) throw new ApiError(400,'INVALID_MODE','Supply mode.');
+    const result = game.setMode(req.body.mode, mobile.activeSessions());
+    broadcast({type:'state',state:state()}); return result;
+  });
+  app.post("/api/v1/admin/control-policy", (req) => {
+    session(req, true); const result=game.setPolicy(req.body);
+    broadcast({type:'state',state:state()}); return result;
+  });
+  app.post("/api/v1/admin/competition", (req) => {
+    session(req,true);
+    if (game.mode !== 'vs') throw new ApiError(409,'VS_REQUIRED','Enable VS first.');
+    const result=game.management(req.body); broadcast({type:'state',state:state()}); return result;
   });
   app.post("/api/v1/admin/actions", (req) => {
     session(req, true);

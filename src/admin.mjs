@@ -64,6 +64,7 @@ async function drive(command) {
       requestId,
       expectedLevelInstanceId: manual.state.levelInstanceId,
       expectedAttemptId: manual.state.attemptId,
+      ...(manual.state.mode === "vs" ? {expectedMatchId:manual.state.expectedMatchId,expectedRoundId:manual.state.expectedRoundId,expectedCartId:manual.state.expectedCartId}:{}),
       payload: { ...manual.identity, command, ...parameters },
     });
     manualReceipt = { id: receipt.id, command };
@@ -107,6 +108,7 @@ async function api(path, body) {
 async function refresh() {
   try {
     const d = await api("state");
+    renderCompetition(d);
     csrf = d.csrfToken;
     renderMobile(d.mobile);
     serverOffset = d.state.serverTime - Date.now();
@@ -114,7 +116,9 @@ async function refresh() {
       manualReceipt = null;
       $("manual-feedback").textContent = "";
     }
-    manual = { ...d.manualControls, state: d.state };
+    const testCart=d.state.mode==='vs'?d.state.carts.find(c=>c.id===$('admin-cart').value):null;
+    const manualState=testCart?{...d.state,...testCart,phase:d.state.phase==='RACING'?testCart.phase:d.state.phase,levelInstanceId:d.state.roundId,expectedMatchId:d.state.matchId,expectedRoundId:d.state.roundId,expectedCartId:testCart.id,terrain:testCart.terrain}:d.state;
+    manual = { ...d.manualControls, state: manualState };
     $("admin-cooldown-disabled").checked = manual.cooldownDisabled;
     if (!bannerDirty) {
       $("banner-enabled").checked = d.presentation.banner.enabled;
@@ -124,7 +128,7 @@ async function refresh() {
       ? "Roof logo enabled."
       : "Roof logo disabled.";
     renderManual();
-    const goose = d.state.goose;
+    const goose = manual.state.goose;
     $("goose-status").textContent =
       `Levels ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.used ? "Summon used" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
     $("reset-goose").disabled =
@@ -493,3 +497,29 @@ $("admin-cooldown-disabled").onchange = async () => {
 };
 
 $("reset-goose").onclick = () => action("resetGoose");
+
+let competitionState=null;
+function renderCompetition(d){
+  competitionState=d.state;
+  const vs=d.state.mode==='vs';
+  $('admin-vs-controls').hidden=!vs;
+  $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:'Cooperative game selected';
+  if(!document.activeElement?.closest('#competition-admin')){
+    const p=d.state.controlPolicy;
+    $('admin-mode').value=d.state.mode;
+    $('policy-distance').value=p.moveDistance;$('policy-angle').value=p.steering;
+    $('policy-move-lock').checked=p.moveLocked;$('policy-steer-lock').checked=p.steeringLocked;$('policy-goose-lock').checked=p.gooseLockedOff??false;
+  }
+  if(vs){
+    const select=$('admin-host-target'),value=select.value;select.replaceChildren();
+    for(const m of d.state.membership.roster.filter(m=>m.connected&&m.mobile)){
+      const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o);
+    }select.value=value;
+  }
+}
+async function policyRequest(path,body){try{await api(path,body);$('policy-feedback').textContent='Updated.';await refresh()}catch(e){$('policy-feedback').textContent=e.message}}
+$('save-mode').onclick=()=>policyRequest('mode',{mode:$('admin-mode').value});
+$('policy-form').onsubmit=e=>{e.preventDefault();policyRequest('control-policy',{moveDistance:Number($('policy-distance').value),steering:Number($('policy-angle').value),moveLocked:$('policy-move-lock').checked,steeringLocked:$('policy-steer-lock').checked,gooseLockedOff:$('policy-goose-lock').checked})};
+$('admin-transfer').onclick=()=>policyRequest('competition',{action:'transfer',targetId:$('admin-host-target').value});
+$('admin-cart').onchange=()=>refresh();
+for(const b of document.querySelectorAll('[data-match-action]'))b.onclick=()=>{if(b.dataset.matchAction==='endMatch'&&!confirm('Abort this match?'))return;policyRequest('competition',{action:b.dataset.matchAction})};

@@ -48,7 +48,7 @@ function setState(next) {
       ["guest-angle", [5, 10], next.settings.steering, "degrees"],
     ]) {
       $(id).replaceChildren();
-      for (const value of values.filter(
+      for (const value of [...new Set([rule.default,...values])].filter(
         (v) => v >= rule.min && v <= rule.max,
       )) {
         const option = document.createElement("option");
@@ -57,10 +57,13 @@ function setState(next) {
         $(id).append(option);
       }
       $(id).value = rule.default;
+      $(id).disabled = !!rule.locked;
+      $(id).title = rule.locked ? `Locked by ${rule.lockSource}` : "Choose command value";
     }
     optionsSignature = signature;
   }
   $("guest-player").textContent = state.name;
+  renderHost();
   $("guest-level").textContent = String(state.level).padStart(2, "0");
   const seconds = state.battery.remainingSeconds;
   $("guest-battery").textContent =
@@ -229,6 +232,7 @@ for (const b of document.querySelectorAll("[data-guest-command]")) {
       requestId: newId(),
       expectedLevelInstanceId: state.levelInstanceId,
       expectedAttemptId: state.attemptId,
+      ...(state.mode === "vs" ? {expectedMatchId:state.expectedMatchId,expectedRoundId:state.expectedRoundId,expectedCartId:state.expectedCartId,expectedMembershipRevision:state.expectedMembershipRevision}:{}),
       payload,
     });
   };
@@ -294,3 +298,34 @@ setInterval(() => {
     b.disabled =
       !connected || !state || reactionPending || Date.now() < reactionUntil;
 }, 100);
+
+function renderHost() {
+  const vs=state.mode==='vs';
+  document.body.dataset.team=vs?state.teamId:'';
+  $('guest-team').textContent=vs?`${state.teamId==='red'?'Red':'Blue'} team${state.isHost?' · Host':''} · ${state.competition.phase}`:'Cooperative · shared cart';
+  $('host-panel').hidden=!state.isHost;
+  if(!state.isHost)return;
+  const m=state.membership, c=state.competition;
+  $('host-summary').textContent=`Red ${m.counts?.red??0} · Blue ${m.counts?.blue??0} · Round ${c.round} · ${c.phase}${!m.counts?.red||!m.counts?.blue?' · Both teams need a participant':''}`;
+  const select=$('host-participant'), value=select.value;
+  select.replaceChildren();
+  for(const member of m.roster){const o=document.createElement('option');o.value=member.id;o.textContent=`${member.name} · ${member.teamId}${member.connected?'':' · away'}`;select.append(o)}
+  select.value=value;
+  const frozen=!['LOBBY','MATCH_RESULT'].includes(c.phase);
+  for(const e of $('host-rules').elements)e.disabled=frozen;
+  for(const [id,rule] of [['host-distance',state.settings.moveDistance],['host-angle',state.settings.steering]]){
+    if(rule.lockSource==='server'){ $(id).value=rule.default;$(id).disabled=true; }
+  }
+  if(state.competition.serverGooseLockedOff){$('host-goose').checked=false;$('host-goose').disabled=true}
+}
+async function hostAction(action,extra={}) {
+  if(!state?.isHost)return;
+  if(action==='endMatch'&&!confirm('End this match without awarding a match winner?'))return;
+  try{
+    await api('host',{action,context:state.membership.context,...extra});
+    $('host-feedback').textContent='Updated.';await poll();
+  }catch(e){$('host-feedback').textContent=e.message}
+}
+for(const b of document.querySelectorAll('[data-host-action]'))b.onclick=()=>hostAction(b.dataset.hostAction,{targetId:$('host-participant').value});
+for(const b of document.querySelectorAll('[data-host-team]'))b.onclick=()=>hostAction('team',{targetId:$('host-participant').value,teamId:b.dataset.hostTeam});
+$('host-rules').onsubmit=e=>{e.preventDefault();hostAction('configure',{rules:{rounds:Number($('host-rounds').value),roundMinutes:Number($('host-minutes').value),moveDistance:Number($('host-distance').value),steering:Number($('host-angle').value),moveLocked:$('host-move-lock').checked,steeringLocked:$('host-steer-lock').checked,gooseEnabled:$('host-goose').checked}})};

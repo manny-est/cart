@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CartSound } from '../src/sound.mjs';
+const param = () => ({ value: 0, setValueAtTime(v) { this.value=v; }, linearRampToValueAtTime(v) { this.value=v; }, exponentialRampToValueAtTime(v) { this.value=v; }, setTargetAtTime(v) { this.value=v; } });
+function context() {
+  const node = () => ({ connect() {}, disconnect() {}, start() {}, stop() { this.stopped=true; }, frequency:param(), gain:param(), Q:param() });
+  return { currentTime:0, destination:{}, sampleRate:8000, resume:async()=>{}, createGain:node, createOscillator:node, createBufferSource:node, createBiquadFilter:node,
+    createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)}) };
+}
+const cart = (id='red',x=0) => ({id,attemptId:`${id}-attempt`,phase:'ACTIVE',cart:{x,z:0,heading:0},battery:{remainingMs:420000,capacityMs:420000},goose:{stage:'idle'}});
+const snapshot = (at=10000,carts=[cart()],events=[])=>({mode:'vs',serverTime:at,carts,competition:{matchId:'m',roundId:'r',phase:'RACING',events}});
+test('audio baselines, duplicate snapshots and reconnects cannot replay one-shots',async()=>{
+  const audio=new CartSound({context}); await audio.enable();
+  const old={id:'old',type:'finish',at:9900,matchId:'m',roundId:'r'};
+  audio.update(snapshot(10000,[cart()],[old])); assert.deepEqual(audio.played,{});
+  const fresh={id:'new',type:'contact',at:10100,matchId:'m',roundId:'r'};
+  audio.update(snapshot(10100,[cart()],[old,fresh])); assert.equal(audio.played.contact,1);
+  audio.update(snapshot(10200,[cart()],[old,fresh])); assert.equal(audio.played.contact,1);
+  audio.event({id:'wrong-round',type:'win',at:10200,matchId:'m',roundId:'old-round'},snapshot(10200));
+  assert.equal(audio.played.win,undefined);
+  audio.disconnect(); audio.update(snapshot(10300,[cart()],[{id:'while-away',type:'win',at:10250}]));
+  assert.equal(audio.played.win,undefined);
+  audio.event({type:'result',command:{id:'drive',status:'completed',command:'forward'}},snapshot(10300));
+  assert.equal(audio.played.draw,undefined);
+});
+test('actual displacement starts at most two motors; pause, hidden, mute and disconnect stop them',async()=>{
+  const audio=new CartSound({context}); await audio.enable();
+  audio.update(snapshot(10000,[cart('red'),cart('blue')]));
+  assert.equal(audio.motors.size,0);
+  audio.update(snapshot(10100,[cart('red',1),cart('blue',1)])); assert.equal(audio.motors.size,2);
+  audio.setVolume(.7); assert.equal(audio.volume,.7); assert.equal(audio.master.gain.value,.7);
+  const paused=snapshot(10200,[cart('red',2),cart('blue',2)]); paused.competition.phase='PAUSED';
+  audio.update(paused); assert.equal(audio.motors.size,0);
+  audio.update(snapshot(10300,[cart('red',3),cart('blue',3)])); assert.equal(audio.motors.size,2);
+  audio.update(snapshot(10400),true,false); assert.equal(audio.motors.size,0);
+  audio.update(snapshot(10500,[cart('red',4)])); audio.update(snapshot(10600,[cart('red',5)]));
+  audio.mute(); assert.equal(audio.motors.size,0); assert.equal(audio.master.gain.value,0);
+  assert.ok([...audio.voices].every(v=>v.stopped));
+});
+test('effects and resting contacts have bounded voices and event memory',async()=>{
+  const audio=new CartSound({context}); await audio.enable(); audio.update(snapshot());
+  for(let i=0;i<100;i++) audio.event({id:`impact-${i}`,type:'contact',at:10100+i},snapshot(10200));
+  assert.equal(audio.played.contact,1);
+  for(let i=0;i<100;i++) audio.event({id:`horn-${i}`,type:'honk',at:10300+i},snapshot(10400));
+  assert.ok(audio.voices.size<=12);
+  for(let i=0;i<600;i++) audio.event({id:`event-${i}`,type:'lights',at:10500+i},snapshot(11100));
+  assert.ok(audio.seen.size<=512);
+  audio.disconnect(); assert.equal(audio.live,false);
+});

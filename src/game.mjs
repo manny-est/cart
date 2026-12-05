@@ -1,3 +1,4 @@
+import { applyControls, controlSettings, defaultPolicy } from "./control-policy.mjs";
 import { randomUUID } from "node:crypto";
 import {
   generateCourse,
@@ -88,6 +89,7 @@ export function validate(body, config) {
           "payload",
           "expectedLevelInstanceId",
           "expectedAttemptId",
+          "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision",
         ].includes(k),
     )
   )
@@ -163,10 +165,12 @@ export class Game {
   ) {
     this.store = store;
     this.config = config;
+    this.policy = store.setting("controlPolicy", defaultPolicy());
     this.now = now;
     this.onEvent = onEvent;
     this.players = new Map(store.players().map((p) => [p.key, p]));
     this.world = store.load() ?? this.fresh("department");
+    this.world.schemaVersion = 2;
     installCircularStart(this.world.course);
     this.world.battery ??= freshBattery(this.world.level);
     this.world.battery.remainingMs = Math.min(
@@ -248,7 +252,7 @@ export class Game {
   }
   admit(body, owner = null, { bypassCooldown = false } = {}) {
     this.ensureReady();
-    const { p, name, key, fingerprint } = validate(body, this.config);
+    const { p: rawPayload, name, key, fingerprint } = validate(body, this.config);
     this.cleanup();
     const retryKey = body.requestId ? `${key}:${body.requestId}` : null;
     if (retryKey && this.retries.has(retryKey)) {
@@ -261,6 +265,7 @@ export class Game {
         );
       return old.receipt;
     }
+    const p = applyControls(rawPayload, this.policy);
     const now = this.now(),
       old = this.players.get(key),
       wait = (old?.nextAllowedAt ?? 0) - now;
@@ -674,6 +679,8 @@ export class Game {
           this.endGoose();
           goose.used = false;
           goose.honks = 19;
+          goose.lastRefund = { at: this.now(), reason: "unrouteable_before_driving" };
+          this.onEvent({type:"gooseRefund", at:this.now(), reason:"unrouteable_before_driving"});
           this.persist();
           return;
         }
@@ -777,6 +784,7 @@ export class Game {
       queueCapacity: 5,
       feedLifetimeMs: 30000,
       retryCacheMs: 600000,
+      ...controlSettings(this.policy),
     };
   }
   playerList() {
