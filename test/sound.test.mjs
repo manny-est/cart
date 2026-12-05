@@ -47,3 +47,20 @@ test('effects and resting contacts have bounded voices and event memory',async()
   assert.ok(audio.seen.size<=512);
   audio.disconnect(); assert.equal(audio.live,false);
 });
+
+test('new-round events arriving before the snapshot remain eligible once its context arrives',async()=>{
+  const audio=new CartSound({context}); await audio.enable(); audio.update(snapshot());
+  const event={id:'next-round-countdown',type:'countdown',at:10100,matchId:'m',roundId:'next'};
+  audio.event(event,snapshot(10050)); assert.equal(audio.played.countdown,undefined);
+  const next=snapshot(10100,[cart()],[event]); next.competition.roundId='next';
+  audio.update(next); assert.equal(audio.played.countdown,1);
+  audio.update(next); assert.equal(audio.played.countdown,1);
+});
+
+test('VS command receipts do not duplicate the engine effect event',async()=>{
+  const audio=new CartSound({context});await audio.enable();audio.update(snapshot());
+  audio.event({type:'result',command:{id:'lights-command',command:'lights',status:'completed'}},snapshot(10100));
+  assert.equal(audio.played.lights,undefined);
+  audio.event({type:'lights',id:'lights-effect',at:10100,matchId:'m',roundId:'r'},snapshot(10100));
+  assert.equal(audio.played.lights,1);
+});

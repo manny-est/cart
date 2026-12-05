@@ -380,19 +380,22 @@ export function registerMobile(
     changed({ type: "reaction", ...reaction });
     return { ok: true, nextAllowedAt: s.nextReactionAt };
   });
+  function removeParticipant(id) {
+    if(game.mode!=='vs')fail(409,'VS_REQUIRED','Enable VS first.');
+    if(!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
+    const member=game.members.find(id);
+    const targets=[...sessions.values()].filter(s=>game.members.memberForSession(s.id)?.id===member.id);
+    expire(targets);
+    if(member.integration)game.members.removeMember(member.id);
+    changed();return {ok:true};
+  }
   app.post("/api/v1/mobile/host", (req) => {
     const s=authenticate(req,true);
-    if (req.body?.action === 'remove') {
+    if(req.body?.action==='remove'){
       game.members.assertHost(s.id,req.body.context);
-      if (!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase)) fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
-      const m=game.members.state().roster.find(m=>m.id===req.body.targetId);
-      const target=[...sessions.values()].find(t=>game.members.memberForSession(t.id)?.id===m?.id);
-      if (!m) fail(404,'PARTICIPANT_NOT_FOUND','Choose a current participant.');
-      if (target) expire([target]);
-      if (game.members.memberForKey && m.integration) game.members.removeMember(m.id);
-      changed(); return {ok:true};
+      return removeParticipant(req.body.targetId);
     }
-    const result=game.hostAction(s,req.body); changed(); return result;
+    const result=game.hostAction(s,req.body);changed();return result;
   });
   app.post("/api/v1/mobile/leave", (req, reply) => {
     const s = authenticate(req, true);
@@ -449,5 +452,5 @@ export function registerMobile(
     ...[...sessions.values()].flatMap((s) => [s.sid, s.csrf]),
     ...[...bootstraps.entries()].flatMap(([sid, b]) => [sid, b.csrf]),
   ];
-  return { publicState, adminState, cleanup, protectedSecrets, activeSessions: () => [...sessions.values()] };
+  return { publicState, adminState, cleanup, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
 }

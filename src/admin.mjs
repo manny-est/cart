@@ -303,7 +303,9 @@ async function refreshInspector() {
     if (version !== inspectorVersion || activePane !== "api") return;
     if (
       inspectorData?.redacted === data.redacted &&
-      inspectorData.baseUrl === data.baseUrl
+      inspectorData.baseUrl === data.baseUrl &&
+      inspectorData.mode === data.mode &&
+      inspectorData.settingsRevision === data.settingsRevision
     )
       data.examples = inspectorData.examples;
     inspectorData = data;
@@ -315,6 +317,7 @@ async function refreshInspector() {
         option.value = option.textContent = example.command;
         $("api-command").append(option);
       }
+    $("api-enrollment").textContent=data.enrollment?`VS: POST ${data.enrollment.path} with the controller token and ${JSON.stringify(data.enrollment.body)}. ${data.enrollment.instruction}`:'Co-op: no integration enrollment or match guards required.';
     renderExample();
     $("api-schema").textContent = JSON.stringify(data.openapi, null, 2);
     const signature = `${data.redacted}:${data.activity.map((r) => r.id).join(",")}`;
@@ -511,6 +514,9 @@ function renderCompetition(d){
     $('policy-move-lock').checked=p.moveLocked;$('policy-steer-lock').checked=p.steeringLocked;$('policy-goose-lock').checked=p.gooseLockedOff??false;
   }
   if(vs){
+    const teams=$('admin-team-target'),oldTeam=teams.value;teams.replaceChildren();
+    for(const m of d.state.membership.roster){const o=document.createElement('option');o.value=m.id;o.textContent=`${m.name} · ${m.teamId}`;teams.append(o)}
+    if(oldTeam)teams.value=oldTeam;
     const select=$('admin-host-target'),value=select.value;select.replaceChildren();
     for(const m of d.state.membership.roster.filter(m=>m.connected&&m.mobile)){
       const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o);
@@ -523,3 +529,5 @@ $('policy-form').onsubmit=e=>{e.preventDefault();policyRequest('control-policy',
 $('admin-transfer').onclick=()=>policyRequest('competition',{action:'transfer',targetId:$('admin-host-target').value});
 $('admin-cart').onchange=()=>refresh();
 for(const b of document.querySelectorAll('[data-match-action]'))b.onclick=()=>{if(b.dataset.matchAction==='endMatch'&&!confirm('Abort this match?'))return;policyRequest('competition',{action:b.dataset.matchAction})};
+
+for(const b of document.querySelectorAll('[data-admin-team]'))b.onclick=()=>policyRequest('competition',{action:'team',targetId:$('admin-team-target').value,teamId:b.dataset.adminTeam});

@@ -344,6 +344,8 @@ export async function createApp(
       reveal = req.body.revealToken;
     return {
       baseUrl,
+      mode: game.mode,
+      settingsRevision: game.settings().settingsRevision,
       redacted: !reveal,
       activity: inspector.recent(reveal),
       examples: instanceExamples(baseUrl, config, reveal, game.settings(), game.mode === 'vs' ? {expectedMatchId:'FROM_ENROLLMENT',expectedRoundId:'FROM_ENROLLMENT',expectedCartId:'FROM_ENROLLMENT',expectedAttemptId:'FROM_ENROLLMENT'} : null),
@@ -415,7 +417,7 @@ export async function createApp(
   app.post("/api/v1/admin/competition", (req) => {
     session(req,true);
     if (game.mode !== 'vs') throw new ApiError(409,'VS_REQUIRED','Enable VS first.');
-    const result=game.management(req.body); broadcast({type:'state',state:state()}); return result;
+    const result=req.body?.action==='remove'?mobile.removeParticipant(req.body.targetId):game.management(req.body); broadcast({type:'state',state:state()}); return result;
   });
   app.post("/api/v1/admin/actions", (req) => {
     session(req, true);

@@ -112,20 +112,25 @@ export class CartSound {
   }
   event(e, state) {
     if (e.type === 'result' && e.command) {
+      if (state?.mode === 'vs') return; // VS already publishes authoritative effect IDs.
       if (e.command.status === 'blocked') e = { type: 'contact', id: `${e.command.id}:blocked`, at: state?.serverTime };
       else if (e.command.command === 'lights' && e.command.status === 'completed') e = { type: 'lights', id: `${e.command.id}:lights`, at: state?.serverTime };
       else return;
     }
     if (!['effect','honk','contact','blocked','fall','respawn','recharge','finish','win','draw','goose','gooseSpawn','depleted','batteryLow','countdown','lights','result'].includes(e.type)) return;
+    const match = state?.competition ?? state;
+    // Events can reach a websocket just before its next snapshot. Defer a new
+    // context until that snapshot instead of discarding its first countdown cue.
+    if (e.matchId && match?.matchId && e.matchId !== match.matchId) return;
+    if (e.roundId && match?.roundId && e.roundId !== match.roundId) return;
+    const eventCart = state?.carts?.find(c => c.id === e.cartId);
+    if (e.attemptId && eventCart && e.attemptId !== eventCart.attemptId) return;
     const at = e.at ?? state?.serverTime ?? 0,
       id = e.id ?? `${e.type}:${e.cartId ?? ''}:${e.attemptId ?? ''}:${at}`;
     if (this.seen.has(id)) return;
     this.seen.set(id, at);
     if (this.seen.size > 512) this.seen.delete(this.seen.keys().next().value);
     if (!this.live || !this.enabled || (state?.serverTime && state.serverTime - at > 1500)) return;
-    const match = state?.competition ?? state;
-    if (e.matchId && match?.matchId && e.matchId !== match.matchId) return;
-    if (e.roundId && match?.roundId && e.roundId !== match.roundId) return;
     let type = e.type === 'effect' ? e.effect : e.type;
     if (type === 'result') type = e.winner ? 'win' : 'draw';
     if (type === 'contact' || type === 'blocked') {
@@ -191,11 +196,14 @@ export class CartSound {
     }
     if (!m) return;
     const reverse = previous && (pose.x - previous.x) * Math.cos(pose.heading) + (pose.z - previous.z) * Math.sin(pose.heading) < 0;
+    m.reverse = !!reverse; m.speed = speed;
     m.osc.frequency.setTargetAtTime((reverse ? 100 : 60) + Math.min(25, speed) * 2, this.context.currentTime, .04);
     m.gain.gain.setTargetAtTime(Math.min(.045, speed / 500), this.context.currentTime, .025);
   }
   diagnostics() {
     return { enabled: this.enabled, live: this.live, volume: this.volume,
+      contextState: this.context?.state ?? null,
+      motorStates: [...this.motors].map(([id, motor]) => ({ id, reverse: motor.reverse, speed: motor.speed })),
       voices: this.voices.size, motors: this.motors.size, seen: this.seen.size, played: { ...this.played } };
   }
 }

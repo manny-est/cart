@@ -41,6 +41,7 @@ let scene,
   lastSpeed = 0;
 const feedNodes = new Map();
 const cartVisuals = new Map();
+const renderTiming = { frames: 0, elapsedMs: 0, maxFrameMs: 0, lastFrameMs: 0, submitMs: 0 };
 let primaryVisual = null;
 const teamColors = { red: "#df4d45", blue: "#438de8" };
 const mat = (color, extra = {}) =>
@@ -279,7 +280,7 @@ function renderCompetition() {
   document.querySelector(".course-label p").textContent = state.mode === "vs" ? "Two teams. One shared course." : "One cart. Everyone drives.";
   if (state.mode !== "vs") return;
   const m = state.competition, seconds = Math.max(0, Math.ceil((m.phase === "COUNTDOWN" ? m.countdownRemainingMs : m.phase === "ROUND_RESULT" ? m.resultRemainingMs : m.remainingMs ?? 0) / 1000));
-  const signature = JSON.stringify([m.phase, m.round, m.rules, m.scores, seconds, m.hostName, m.pauseReason, state.carts.map(c => [c.id,c.falls,c.roundFalls,c.phase,Math.ceil((c.battery?.remainingMs ?? 0) / 1000)])]);
+  const signature = JSON.stringify([m.phase, m.round, m.rules, m.scores, m.result, m.winner, m.aborted, seconds, m.hostName, m.pauseReason, state.carts.map(c => [c.id,c.falls,c.roundFalls,c.phase,Math.ceil((c.battery?.remainingMs ?? 0) / 1000)])]);
   if (panel.dataset.signature === signature) return;
   panel.dataset.signature = signature;
   panel.replaceChildren();
@@ -292,6 +293,7 @@ function renderCompetition() {
     const time = `${Math.floor(charge / 60)}:${String(charge % 60).padStart(2, "0")}`;
     row.style.borderLeft = `5px solid ${teamColors[id] ?? "#fff"}`;
     row.style.paddingLeft = "8px"; row.style.fontSize = "13px";
+    row.title = `Falls this round / match; battery time at the current headlight draw`;
     row.textContent = `${id.toUpperCase()} ${m.scores?.[id] ?? 0} pts · falls ${c.roundFalls ?? c.falls ?? 0}/${c.falls ?? 0} · ${time}${c.phase === "RESPAWNING" ? " · Waiting for safe spawn" : ""}`;
     panel.append(row);
   }
@@ -300,9 +302,9 @@ function renderCompetition() {
   panel.append(timer);
   if (m.pauseReason) { const reason = document.createElement("small"); reason.textContent = m.pauseReason; panel.append(reason); }
   const message = {
-    LOBBY: "Join a team. The host will start the match.",
+    LOBBY: m.aborted ? "Match ended. Partial scores retained." : "Join a team. The host will start the match.",
     COUNTDOWN: `Ready… ${Math.max(1, seconds)}`,
-    ROUND_RESULT: m.winner ? `${String(m.winner).toUpperCase()} wins the round!` : "Round draw. No points.",
+    ROUND_RESULT: m.result?.winner ? `${String(m.result.winner).toUpperCase()} wins the round!` : "Round draw. No points.",
     MATCH_RESULT: m.winner ? `${String(m.winner).toUpperCase()} wins the match!` : "Match draw.",
     PAUSED: "Match paused.",
     INTERMISSION: "Waiting for both teams before the next round.",
@@ -391,14 +393,56 @@ function makeGooseCover(parent) {
   g.userData.visibilityTargets = [head, beak];
   return g;
 }
+// Competitive profiles contain many overlapping deck rectangles. Submit the
+// unchanged boxes as two static instance batches instead of one draw per tile.
+// Their exact dimensions, rotations, materials and shadow participation remain
+// identical to the collision/support course; moving cart parts stay independent.
+function makeInstancedDeck(platforms) {
+  const rectangles = platforms.filter(p => p.shape !== "circle");
+  if (!rectangles.length) return;
+  const rotation = new THREE.Quaternion(), matrix = new THREE.Matrix4();
+  for (const [layer, material, height, y] of [
+    ["side", materials.side, 2.5, -1.35],
+    ["grass", materials.grass, .22, 0],
+  ]) {
+    const deck = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, rectangles.length);
+    deck.userData.platformLayer = layer;
+    deck.castShadow = true; deck.receiveShadow = true;
+    deck.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    rectangles.forEach((p, i) => {
+      rotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -p.heading);
+      matrix.compose(new THREE.Vector3(p.x, y, p.z), rotation, new THREE.Vector3(p.length, height, p.width));
+      deck.setMatrixAt(i, matrix);
+    });
+    deck.instanceMatrix.needsUpdate = true;
+    deck.computeBoundingSphere();
+    courseGroup.add(deck);
+  }
+}
+function deckGeometry() {
+  if (!courseGroup) return [];
+  return courseGroup.children.filter(o => o.isInstancedMesh && o.userData.platformLayer).map(deck => {
+    deck.updateWorldMatrix(true, false);
+    deck.geometry.computeBoundingBox();
+    const b = deck.geometry.boundingBox, matrix = new THREE.Matrix4(), world = new THREE.Matrix4();
+    const surfaces = [];
+    for (let i = 0; i < deck.count; i++) {
+      deck.getMatrixAt(i, matrix); world.multiplyMatrices(deck.matrixWorld, matrix);
+      surfaces.push([[b.min.x,b.min.z],[b.min.x,b.max.z],[b.max.x,b.max.z],[b.max.x,b.min.z]].map(([x,z]) =>
+        new THREE.Vector3(x, b.max.y, z).applyMatrix4(world).toArray()));
+    }
+    return { layer: deck.userData.platformLayer, count: deck.count, surfaces };
+  });
+}
 function makeCourse() {
   if (courseGroup) {
     scene.remove(courseGroup);
-    courseGroup.traverse((o) => o.geometry?.dispose());
+    courseGroup.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
   }
   courseGroup = new THREE.Group();
   scene.add(courseGroup);
   const c = state.course;
+  if (state.mode === "vs") makeInstancedDeck(c.platforms);
   for (const p of c.platforms) {
     if (p.shape === "circle") {
       // A slightly raised cap avoids coplanar flicker over the joining deck.
@@ -413,6 +457,7 @@ function makeCourse() {
       );
       continue;
     }
+    if (state.mode === "vs") continue;
     const g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = -p.heading;
@@ -729,7 +774,7 @@ function receive(next) {
   }
   writeText($("phase"), state.mode === "vs" ? state.competition.phase : state.phase);
   $("goose-achievement").hidden = !state.gooseAchievement;
-  if (renderer && courseId !== state.levelInstanceId) {
+  if (renderer && (!courseGroup || courseId !== state.levelInstanceId)) {
     courseId = state.levelInstanceId;
     makeCourse();
     Object.assign(display, state.cart);
@@ -948,12 +993,12 @@ function updateCartVisual(view, state, dt, now) {
       b.rotation.set(0, 0, 0);
       b.position.y =
         2.1 + (reduced ? 0.15 : 1) * energy * Math.sin(now * 0.012 + i) * 0.14;
-      b.rotation.x = energy * Math.sin(now * 0.009 + i) * 0.06;
+      b.rotation.x = (reduced ? 0.15 : 1) * energy * Math.sin(now * 0.009 + i) * 0.06;
     });
     clubs.forEach(({ g, phase }) => {
       g.rotation.z =
         (reduced ? 0.15 : 1) * energy * Math.sin(now * 0.011 + phase) * 0.16;
-      g.rotation.x = energy * Math.cos(now * 0.009 + phase) * 0.12;
+      g.rotation.x = (reduced ? 0.15 : 1) * energy * Math.cos(now * 0.009 + phase) * 0.12;
     });
     const rechargeElapsed = Math.max(
       0,
@@ -975,7 +1020,9 @@ function updateCartVisual(view, state, dt, now) {
     const stage = state.goose?.stage ?? "idle";
     gooseModel.visible = stage !== "idle";
     if (gooseModel.visible) {
-      const elapsed = Math.max(
+      const elapsed = state.goose.elapsedMs !== undefined
+        ? (state.goose.elapsedMs + (state.paused ? 0 : Math.min(150, Math.max(0, Date.now() + serverOffset - state.serverTime)))) / 1000
+        : Math.max(
         0,
         ((state.paused || state.phase === "PAUSED"
           ? (state.goose.pausedAt ?? state.serverTime)
@@ -1025,6 +1072,9 @@ function animate() {
   requestAnimationFrame(animate);
   const now = performance.now(),
     dt = Math.min(0.1, (now - last) / 1000);
+  renderTiming.lastFrameMs = now - last;
+  renderTiming.maxFrameMs = Math.max(renderTiming.maxFrameMs, now - last);
+  renderTiming.elapsedMs += now - last; renderTiming.frames++;
   last = now;
   updateFeed();
   if (state) {
@@ -1047,7 +1097,9 @@ function animate() {
     }
     controls.update();
   }
+  const submitted = performance.now();
   renderer.render(scene, camera);
+  renderTiming.submitMs = performance.now() - submitted;
   updateReactions();
 }
 try {
@@ -1158,7 +1210,28 @@ function clubRoofClearance() {
 window.cartView = (options = {}) => ({
   connected,
   audio: soundEffects.diagnostics(),
-  carts: [...cartVisuals.values()].filter(v => v.cart.visible).map(v => ({ id: v.id, rendered: { ...v.display }, bagCount: v.bags.length, clubCount: v.clubs.length, roofColor: v.cart.userData.roof.material.color.getHexString(), labelVisible: v.label.visible, screen: (() => { const p = new THREE.Vector3(v.display.x, 6.5, v.display.z).project(camera); return { x: (p.x * .5 + .5) * innerWidth, y: (-p.y * .5 + .5) * innerHeight }; })() })),
+  reducedMotion: reduced,
+  renderPerformance: {
+    ...renderTiming,
+    averageFrameMs: renderTiming.frames ? renderTiming.elapsedMs / renderTiming.frames : null,
+    drawCalls: renderer?.info.render.calls ?? null,
+    triangles: renderer?.info.render.triangles ?? null,
+    geometries: renderer?.info.memory.geometries ?? null,
+    staticDeckMeshes: courseGroup?.children.filter(o => o.isInstancedMesh && o.userData.platformLayer).length ?? 0,
+  },
+  deckGeometry: options.visuals ? deckGeometry() : null,
+  carts: [...cartVisuals.values()].filter(v => v.cart.visible).map(v => ({
+    id: v.id, rendered: { ...v.display }, bagCount: v.bags.length, clubCount: v.clubs.length,
+    roofColor: v.cart.userData.roof.material.color.getHexString(), labelVisible: v.label.visible,
+    bagsDetached: v.bags.every(b => b.parent === scene),
+    bagPositions: v.bags.map(b => b.position.toArray()),
+    bagRotations: v.bags.map(b => b.rotation.toArray().slice(0, 3)),
+    clubRotations: v.clubs.map(c => c.g.rotation.toArray().slice(0, 3)),
+    gooseCoverVisible: v.gooseCover.visible,
+    logoVisible: !!((v.logo?.parent === v.cart && v.logo?.material.map) || (roofLogo?.parent === v.cart && roofLogo?.material.map)),
+    position: v.cart.position.toArray(),
+    screen: (() => { const p = new THREE.Vector3(v.display.x, 6.5, v.display.z).project(camera); return { x: (p.x * .5 + .5) * innerWidth, y: (-p.y * .5 + .5) * innerHeight }; })(),
+  })),
   logoLoaded: !!roofLogo?.material.map,
   logoVisible: !!roofLogo?.visible && !!roofLogo?.material.map,
   state,

@@ -62,6 +62,12 @@ function setState(next) {
     }
     optionsSignature = signature;
   }
+  const lockMessages=[];
+  for(const [label,rule,unit] of [['Movement',state.settings.moveDistance,'units'],['Steering',state.settings.steering,'degrees']])
+    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?'Host match rules':'server admin'}.`);
+  if(state.competition?.serverGooseLockedOff)lockMessages.push('Server admin locks VS saves off.');
+  if(state.competition?.pauseAuthority==='admin')lockMessages.push('Only server admin can clear this pause.');
+  $('guest-locks').textContent=lockMessages.join(' ');$('guest-locks').hidden=!lockMessages.length;
   $("guest-player").textContent = state.name;
   renderHost();
   $("guest-level").textContent = String(state.level).padStart(2, "0");

@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {Game,ApiError,validate} from './game.mjs';
+import {Game,ApiError,validate,batteryCapacity} from './game.mjs';
 import {Competition} from './competition.mjs';
 import {CompetitionMembers} from './competition-members.mjs';
 import {applyControls,validatePolicy,controlSettings} from './control-policy.mjs';
@@ -39,15 +39,21 @@ export class Runtime {
   ensureReady(){this.coop.ensureReady()}
   cleanup(){this.coop.cleanup();if(this.mode==='vs')this.members.tick()}
   persist(){this.coop.persist();if(this.mode==='vs')this.store.saveSetting('competition',this.engine.world)}
-  settings(){return {...this.coop.settings(),...controlSettings(this.effectivePolicy()),mode:this.mode}}
+  settings(){
+    const settings=this.coop.settings();
+    if(this.mode==='vs'){const capacity=batteryCapacity(this.engine.world.round||1);settings.battery={...settings.battery,capacitySeconds:capacity/1000,headlightsSeconds:capacity/1250};}
+    return {...settings,...controlSettings(this.effectivePolicy()),mode:this.mode};
+  }
   playerList(){return this.coop.playerList()}
   effectivePolicy(){return this.mode==='vs'&&this.engine.world.rulesFrozen?this.engine.world.rules:this.policy}
   state(){
     if(this.mode!=='vs')return {...this.coop.state(),schemaVersion:2,mode:'coop',controlPolicy:this.policy,serverControlPolicy:this.policy};
     this.cleanup();const s=this.engine.state(),m=this.members.state();
+    if(!this.ready)s.phase="ERROR";
+    const {course,carts,events,serverTime,...match}=s;
     return {...s,schemaVersion:2,mode:'vs',serverTime:this.now(),level:s.round||1,levelInstanceId:s.roundId,
       runId:s.matchId,gooseAchievement:this.coop.gooseAchievement,controlPolicy:this.effectivePolicy(),serverControlPolicy:this.policy,
-      feed:this.feed,competition:{...s,course:undefined,carts:undefined,...m,hostName:m.host?.name??null,serverGooseLockedOff:this.policy.gooseLockedOff},membership:m};
+      feed:this.feed,competition:{...match,hostName:m.host?.name??null,serverGooseLockedOff:this.policy.gooseLockedOff},membership:m};
   }
   guest(s){return {key:this.config.useUserGuid?`guid:${s.identity.guid}`:`name:${s.identity.key}`,name:s.identity.name,kind:'mobile',sessionId:s.id,joinedAt:s.joinedAt,lastSeen:s.lastSeen,expiresAt:s.expiresAt}}
   guestJoined(s){if(this.mode==='vs')this.members.join(this.guest(s))}
@@ -68,6 +74,7 @@ export class Runtime {
       lastRequestId:s.lastRequestId??null,lastCommand:result??null,settings:this.settings()};
   }
   enroll(body){
+    this.ensureReady();
     if(this.mode!=='vs')fail(409,'VS_REQUIRED','Enrollment is used in VS.');
     if(!body||Object.keys(body).some(k=>!['user','userGuid'].includes(k)))fail(400,'INVALID_JOIN','Supply user and optional userGuid.');
     const {key,name}=validate({payload:{...body,command:'stop'}},this.config);
@@ -81,7 +88,7 @@ export class Runtime {
     if(prior){if(prior.fingerprint!==fingerprint)fail(409,'REQUEST_ID_CONFLICT','requestId was already used with different content.');return prior.receipt}
     let m=owner?this.members.memberForSession(owner):this.members.memberForKey(key);
     const diagnostic=options.adminCartId;
-    if(!m&&!diagnostic)fail(409,'ENROLLMENT_REQUIRED','Join this VS lobby before driving.');
+    if((!m||(!owner&&!m.integration))&&!diagnostic)fail(409,'ENROLLMENT_REQUIRED','Enroll this integration through /api/v1/players/join before driving.');
     const cartId=diagnostic??m.teamId,ctx=this.engine.context(cartId);
     for(const [field,value] of Object.entries({expectedMatchId:ctx.expectedMatchId??ctx.matchId,expectedRoundId:ctx.expectedRoundId??ctx.roundId,expectedCartId:cartId,expectedAttemptId:ctx.expectedAttemptId??ctx.attemptId}))
       if(body[field]!==value)fail(409,'STALE_CONTEXT','Refresh the current match, round, cart and attempt context.');
@@ -112,6 +119,7 @@ export class Runtime {
     if(this.engine.world.phase==='RACING'&&!this.members.hasActivity())this.engine.pause('inactivity');
   }else this.coop.step(dt)}
   setMode(mode,guests=[]){
+    this.ensureReady();
     if(!['coop','vs'].includes(mode))fail(400,'INVALID_MODE','Choose coop or vs.');
     if(mode===this.mode)return this.state();
     if(this.mode==='vs'&&!['LOBBY','MATCH_RESULT'].includes(this.engine.world.phase))fail(409,'MATCH_ACTIVE','End the match before switching mode.');
@@ -121,6 +129,7 @@ export class Runtime {
     return this.state();
   }
   setPolicy(input){
+    this.ensureReady();
     const policy=validatePolicy(input,this.policy);
     const active=this.mode==='vs'&&this.engine.world.rulesFrozen;
     if(active&&['moveDistance','steering','moveLocked','steeringLocked'].some(k=>policy[k]!==this.policy[k]))fail(409,'MATCH_RULES_FROZEN','End the match before changing control units.');
@@ -130,7 +139,7 @@ export class Runtime {
       if(policy.moveLocked){setup.moveDistance=policy.moveDistance;setup.moveLocked=true}
       if(policy.steeringLocked){setup.steering=policy.steering;setup.steeringLocked=true}
     }
-    if(policy.gooseLockedOff)this.engine.forceGooseOff();
+    if(policy.gooseLockedOff){this.engine.world.setupRules.gooseEnabled=false;this.engine.forceGooseOff();}
     for(const list of [this.coop.queue,this.coop.instant])for(const a of list){try{applyControls(a.p,policy)}catch{this.coop.outcome(a,'cancelled','control_policy_changed')}}
     this.coop.queue=this.coop.queue.filter(a=>a.r.status==='accepted');this.coop.instant=this.coop.instant.filter(a=>a.r.status==='accepted');
     return policy;
@@ -155,6 +164,8 @@ export class Runtime {
     return this.management(body,s.id,'host');
   }
   management(body,sessionId=null,authority='admin'){
+    this.ensureReady();
+    if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'INVALID_ACTION','Supply action and documented management fields.');
     const {action}=body;
     if(authority==='admin'&&!body.context)body={...body,context:this.members.context()};
     if(action==='transfer')return authority==='admin'?this.members.assignHost(body.targetId):this.members.transfer(sessionId,body.targetId,body.context);

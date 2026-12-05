@@ -478,3 +478,52 @@ test("late racing guests drive immediately without changing existing teams, host
   assert.equal(f.app.game.players.get("name:late guest").acceptedCount, 1);
   assert.ok(["completed", "blocked"].includes(f.app.game.results.get(receipt.id).status));
 });
+
+
+test("bearer use of a mobile identity requires integration enrollment and keeps the same team/cooldown", async (t) => {
+  const f=await race(t);
+  const state=await f.controller(f.a);
+  const body=command(state,{command:'honk',user:'Alex'});
+  const denied=await f.post('/api/v1/commands',body,f.apiHeaders);
+  assert.equal(denied.statusCode,409);assert.equal(denied.json().error,'ENROLLMENT_REQUIRED');
+  assert.equal((await f.controller(f.a)).nextAllowedAt,0);
+  const joined=ok(await f.post('/api/v1/players/join',{user:'Alex'},f.apiHeaders));
+  assert.equal(joined.member.teamId,state.teamId);
+  const accepted=ok(await f.post('/api/v1/commands',command(joined.context,{command:'honk',user:'Alex'}),f.apiHeaders),202);
+  assert.equal((await f.controller(f.a)).nextAllowedAt,accepted.nextAllowedAt);
+  assert.equal(f.app.game.members.memberForKey('name:alex').integration,true);
+});
+
+
+test("VS storage failure reports ERROR and readiness failure without continuing simulation or management", async (t) => {
+  const f=await race(t),runtime=f.app.game;
+  const before=structuredClone(runtime.engine.world.carts);
+  const save=runtime.store.saveSetting.bind(runtime.store);
+  runtime.store.saveSetting=(key,value)=>{if(key==='competition')throw Error('isolated storage failure');return save(key,value)};
+  assert.throws(()=>runtime.engine.persist(),error=>error.error==='STORAGE_UNAVAILABLE');
+  assert.equal((await f.app.inject({url:'/readyz'})).statusCode,503);
+  assert.equal((await f.state()).phase,'ERROR');
+  f.tick(120);assert.deepEqual(runtime.engine.world.carts,before);
+  const pause=await f.post('/api/v1/admin/competition',{action:'pause'});
+  assert.equal(pause.statusCode,503);
+});
+
+
+test("forcing VS saves off replaces a configured enabled setup before the next Start", async (t) => {
+  const f=await fixture(t);await f.mode();
+  const a=await f.guest('Alex');await f.guest('Blair');
+  ok(await f.host(a,'configure',{rules:{gooseEnabled:true}}));
+  ok(await f.post('/api/v1/admin/control-policy',{gooseLockedOff:true}));
+  ok(await f.host(a,'start'));
+  assert.equal((await f.state()).rules.gooseEnabled,false);
+});
+
+
+test("server-admin competitive removal revokes mobile sessions and integration enrollment", async (t) => {
+  const f=await fixture(t);await f.mode();const a=await f.guest('Alex');
+  const bot=ok(await f.post('/api/v1/players/join',{user:'Bot'},f.apiHeaders));
+  ok(await f.post('/api/v1/admin/competition',{action:'remove',targetId:bot.member.id}));
+  ok(await f.post('/api/v1/admin/competition',{action:'remove',targetId:a.state.memberId}));
+  assert.equal((await f.state()).membership.roster.length,0);
+  assert.equal((await f.app.inject({url:'/api/v1/mobile/state',headers:a.headers})).statusCode,401);
+});
