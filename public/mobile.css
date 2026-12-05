@@ -286,3 +286,12 @@ button:disabled {
   min-height: 1em;
   margin: 0.3rem 0;
 }
+
+.mobile-page[data-team="red"] .primary {background:#a82f32;color:white;border-color:#a82f32}
+.mobile-page[data-team="blue"] .primary {background:#205caa;color:white;border-color:#205caa}
+#guest-team {font-weight:700;line-height:1.5}
+#host-panel summary {font-weight:700;cursor:pointer;padding:8px 0}
+#host-panel label {display:block;margin:12px 0;line-height:1.5}
+#host-panel input[type=number],#host-participant {width:100%;font-size:16px;min-height:44px}
+.host-actions {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.host-actions button {min-height:44px;flex:1 1 42%}

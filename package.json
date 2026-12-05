@@ -1,6 +1,6 @@
 {
   "name": "api-golf-cart",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -16,7 +16,10 @@
     "test:features": "node test/features.mjs",
     "test:mobile": "node test/mobile-browser.mjs",
     "test:playtest": "node test/playtest.mjs",
-    "test:hazards": "node test/hazards-browser.mjs"
+    "test:hazards": "node test/hazards-browser.mjs",
+    "test:competitive": "node test/competitive-browser.mjs",
+    "test:viewer-competitive": "node test/viewer-competition.mjs",
+    "test:soak": "node scripts/soak-competition.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

@@ -48,7 +48,7 @@ function setState(next) {
       ["guest-angle", [5, 10], next.settings.steering, "degrees"],
     ]) {
       $(id).replaceChildren();
-      for (const value of values.filter(
+      for (const value of [...new Set([rule.default,...values])].filter(
         (v) => v >= rule.min && v <= rule.max,
       )) {
         const option = document.createElement("option");
@@ -57,10 +57,21 @@ function setState(next) {
         $(id).append(option);
       }
       $(id).value = rule.default;
+      $(id).disabled = !!rule.locked;
+      $(id).title = rule.locked ? `Locked by ${rule.lockSource}` : "Choose command value";
     }
     optionsSignature = signature;
   }
+  const lockMessages=[];
+  for(const [label,rule,unit] of [['Movement',state.settings.moveDistance,'units'],['Steering',state.settings.steering,'degrees']])
+    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?'Host match rules':'server admin'}.`);
+  if(state.competition?.serverGooseLockedOff)lockMessages.push('Server admin locks VS saves off.');
+  else if(state.mode==='vs'&&!state.competition?.rules.gooseEnabled)lockMessages.push('VS goose saves are off.');
+  if(state.goose?.lastRefund&&!state.goose.used&&state.goose.honks===19)lockMessages.push('Goose rescue refunded: no route before driving.');
+  if(state.competition?.pauseAuthority==='admin')lockMessages.push('Only server admin can clear this pause.');
+  $('guest-locks').textContent=lockMessages.join(' ');$('guest-locks').hidden=!lockMessages.length;
   $("guest-player").textContent = state.name;
+  renderHost();
   $("guest-level").textContent = String(state.level).padStart(2, "0");
   const seconds = state.battery.remainingSeconds;
   $("guest-battery").textContent =
@@ -98,7 +109,9 @@ function render() {
         : state?.gooseDriving
           ? "The goose has the wheel"
           : state?.phase !== "ACTIVE"
-            ? `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
+            ? state?.mode === "vs" && ["MATCH_RESULT","ROUND_RESULT"].includes(state.phase)
+              ? `${state.phase === "MATCH_RESULT" ? "Match" : "Round"} ${((state.phase === "MATCH_RESULT" ? state.competition.winner : state.competition.result?.winner) ?? "draw").replace(/^(red|blue)$/, "$1 wins")}`
+              : `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
             : "Ready to drive";
   $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
   $("guest-cooldown").value = wait;
@@ -229,6 +242,7 @@ for (const b of document.querySelectorAll("[data-guest-command]")) {
       requestId: newId(),
       expectedLevelInstanceId: state.levelInstanceId,
       expectedAttemptId: state.attemptId,
+      ...(state.mode === "vs" ? {expectedMatchId:state.expectedMatchId,expectedRoundId:state.expectedRoundId,expectedCartId:state.expectedCartId,expectedMembershipRevision:state.expectedMembershipRevision}:{}),
       payload,
     });
   };
@@ -294,3 +308,48 @@ setInterval(() => {
     b.disabled =
       !connected || !state || reactionPending || Date.now() < reactionUntil;
 }, 100);
+
+function renderHost() {
+  const vs=state.mode==='vs';
+  document.body.dataset.team=vs?state.teamId:'';
+  $('guest-team').textContent=vs?`${state.teamId==='red'?'Red':'Blue'} team${state.isHost?' · Host':''} · ${state.competition.phase}`:'Cooperative · shared cart';
+  $('host-panel').hidden=!state.isHost;
+  if(!state.isHost)return;
+  const m=state.membership, c=state.competition;
+  $('host-summary').textContent=`Roster Red ${m.counts?.red??0} / Blue ${m.counts?.blue??0} · Score Red ${c.scores.red} / Blue ${c.scores.blue} · Round ${c.round} · ${c.phase}${!m.counts?.red||!m.counts?.blue?' · Both teams need a participant':''}`;
+  const select=$('host-participant'), value=select.value;
+  select.replaceChildren();
+  for(const member of m.roster){const o=document.createElement('option');o.value=member.id;o.textContent=`${member.name} · ${member.teamId}${member.connected?'':' · away'}`;select.append(o)}
+  select.value=value;
+  const frozen=!['LOBBY','MATCH_RESULT'].includes(c.phase);
+  const teamPhase=c.phase==='PAUSED'?c.pausedPhase:c.phase;
+  const setup=c.setupRules??c.rules, serverLocked=state.competition.serverGooseLockedOff;
+  if(!document.activeElement?.closest('#host-rules')){
+    for(const [id,key] of [['host-rounds','rounds'],['host-minutes','roundMinutes'],['host-distance','moveDistance'],['host-angle','steering']])$(id).value=setup[key];
+    for(const [id,key] of [['host-move-lock','moveLocked'],['host-steer-lock','steeringLocked'],['host-goose','gooseEnabled']])$(id).checked=!!setup[key];
+  }
+  for(const e of $('host-rules').elements)e.disabled=frozen;
+  for(const [id,lock,rule] of [['host-distance','host-move-lock',state.settings.moveDistance],['host-angle','host-steer-lock',state.settings.steering]]){
+    if(rule.lockSource==='server'){
+      $(id).value=rule.default;$(id).disabled=true;$(lock).checked=true;$(lock).disabled=true;
+      $(id).title='Locked by server admin';
+    }
+  }
+  if(serverLocked){$('host-goose').checked=false;$('host-goose').disabled=true;$('host-goose').title='Locked off by server admin'}
+  for(const b of document.querySelectorAll('[data-host-action]')){
+    const a=b.dataset.hostAction;
+    b.disabled=(a==='start'&&frozen)||(a==='resume'&&c.phase!=='PAUSED')||(['pause','endRound'].includes(a)&&!['COUNTDOWN','RACING','ROUND_RESULT','PAUSED'].includes(c.phase))||(['shuffle','remove'].includes(a)&&!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(teamPhase));
+  }
+  for(const b of document.querySelectorAll('[data-host-team]'))b.disabled=!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(teamPhase);
+}
+async function hostAction(action,extra={}) {
+  if(!state?.isHost)return;
+  if(action==='endMatch'&&!confirm('End this match without awarding a match winner?'))return;
+  try{
+    await api('host',{action,context:state.membership.context,...extra});
+    $('host-feedback').textContent='Updated.';await poll();
+  }catch(e){$('host-feedback').textContent=e.message}
+}
+for(const b of document.querySelectorAll('[data-host-action]'))b.onclick=()=>hostAction(b.dataset.hostAction,{targetId:$('host-participant').value});
+for(const b of document.querySelectorAll('[data-host-team]'))b.onclick=()=>hostAction('team',{targetId:$('host-participant').value,teamId:b.dataset.hostTeam});
+$('host-rules').onsubmit=e=>{e.preventDefault();hostAction('configure',{rules:{rounds:Number($('host-rounds').value),roundMinutes:Number($('host-minutes').value),moveDistance:Number($('host-distance').value),steering:Number($('host-angle').value),moveLocked:$('host-move-lock').checked,steeringLocked:$('host-steer-lock').checked,gooseEnabled:$('host-goose').checked}})};

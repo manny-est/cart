@@ -36,6 +36,7 @@ const base = [
   "-f",
   resolve("compose.public.yaml"),
 ];
+if(process.env.CART_VERIFY_COMPOSE_OVERRIDE)base.push('-f',resolve(process.env.CART_VERIFY_COMPOSE_OVERRIDE));
 function compose(args) {
   return execFileSync("docker", [...base, ...args], {
     env,
@@ -84,7 +85,12 @@ try {
   );
 } finally {
   try {
-    compose(["down", "-v"]);
+    compose(["down"]);
+    // Remove only this uniquely owned test project's data volume explicitly.
+    const owned=`${project}_cart-data`;
+    const label=execFileSync('docker',['volume','inspect',owned,'--format','{{index .Labels "com.docker.compose.project"}}'],{encoding:'utf8'}).trim();
+    assert.equal(label,project);
+    execFileSync('docker',['volume','rm',owned],{stdio:'pipe'});
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

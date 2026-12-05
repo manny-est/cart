@@ -298,6 +298,36 @@
               </section>
             </div>
           </div>
+          <details class="card" id="competition-admin">
+            <summary>Modes, match and control policy</summary>
+            <p id="competition-status"></p>
+            <label>Mode <select id="admin-mode"><option value="coop">Cooperative</option><option value="vs">Red vs Blue</option></select></label>
+            <button type="button" id="save-mode">Apply mode</button>
+            <form id="policy-form">
+              <label>Default move units <input id="policy-distance" type="number" min="1" max="20" step="any" required></label>
+              <label><input id="policy-move-lock" type="checkbox">Exact movement lock</label>
+              <label>Default steering degrees <input id="policy-angle" type="number" min="1" max="10" step="any" required></label>
+              <label><input id="policy-steer-lock" type="checkbox">Exact steering lock</label>
+              <label><input id="policy-goose-lock" type="checkbox">Lock goose saves off in VS</label>
+              <button type="submit">Save server policy</button>
+            </form>
+            <div id="admin-vs-controls" hidden>
+              <p>Match setup is available on the Host phone. These controls override host management.</p>
+              <label>Test cart <select id="admin-cart"><option value="red">Red</option><option value="blue">Blue</option></select></label>
+              <label>Host replacement <select id="admin-host-target"></select></label>
+              <button type="button" id="admin-transfer">Assign host</button>
+              <label>Team participant <select id="admin-team-target"></select></label>
+              <button type="button" data-admin-team="red">Move to Red</button>
+              <button type="button" data-admin-team="blue">Move to Blue</button>
+              <button type="button" data-match-action="shuffle">Shuffle teams</button>
+              <button type="button" data-match-action="start">Start match</button>
+              <button type="button" data-match-action="pause">Server pause</button>
+              <button type="button" data-match-action="resume">Server resume</button>
+              <button type="button" data-match-action="endRound">End round as draw</button>
+              <button type="button" data-match-action="endMatch">End match</button>
+            </div>
+            <p id="policy-feedback" role="status"></p>
+          </details>
           <div class="admin-reference">
             <details class="card" id="player-details">
               <summary>Players this run</summary>
@@ -323,8 +353,7 @@
             <details class="card" id="settings-details">
               <summary>Effective settings</summary>
               <p class="hint">
-                Read only. Change .env and recreate the container to update
-                these values.
+                Read only. Use control policy above for persistent unit settings; environment-only settings require container recreation.
               </p>
               <div id="settings"></div>
             </details>
@@ -386,6 +415,7 @@
               Passwords, cookies and CSRF tokens remain hidden.
             </p>
             <p id="api-instance"></p>
+            <p id="api-enrollment" class="hint"></p>
             <label for="api-command">Command example</label>
             <select id="api-command"></select>
             <textarea

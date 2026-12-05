@@ -51,6 +51,7 @@
           <span>Playing as <strong id="guest-player"></strong></span
           ><button id="guest-leave" type="button">Leave game</button>
         </div>
+        <p id="guest-team" role="status"></p>
         <div class="phone-card readiness">
           <h1 id="guest-ready">Ready to drive</h1>
           <progress
@@ -79,6 +80,7 @@
             <select id="guest-angle" aria-label="Steering increment"></select
           ></label>
         </div>
+        <p id="guest-locks" class="hint" role="status" hidden></p>
         <div class="phone-pad" aria-label="Driving controls">
           <button
             type="button"
@@ -146,6 +148,37 @@
           </button>
         </div>
         <p id="reaction-feedback" role="status"></p>
+        <details id="host-panel" class="phone-card" hidden>
+          <summary>Host controls</summary>
+          <p id="host-summary"></p>
+          <p>Hosting transfers after 90 seconds away. Keep this phone connected.</p>
+          <form id="host-rules">
+            <label>Scheduled rounds <input id="host-rounds" type="number" min="1" max="20" value="5" required></label>
+            <label>Minutes per round <input id="host-minutes" type="number" min="2" max="20" value="8" required></label>
+            <label>Move units <input id="host-distance" type="number" min="1" max="20" value="5" step="any" required></label>
+            <label><input id="host-move-lock" type="checkbox">Lock exact move distance</label>
+            <label>Steering degrees <input id="host-angle" type="number" min="1" max="10" value="10" step="any" required></label>
+            <label><input id="host-steer-lock" type="checkbox">Lock exact steering</label>
+            <label><input id="host-goose" type="checkbox">Allow goose saves (server policy permitting)</label>
+            <button type="submit">Save match setup</button>
+          </form>
+          <div class="host-actions">
+            <button type="button" data-host-action="start">Start match</button>
+            <button type="button" data-host-action="pause">Pause</button>
+            <button type="button" data-host-action="resume">Resume</button>
+            <button type="button" data-host-action="endRound">End round as draw</button>
+            <button type="button" data-host-action="endMatch">End match</button>
+            <button type="button" data-host-action="shuffle">Shuffle teams</button>
+          </div>
+          <label>Participant <select id="host-participant"></select></label>
+          <div class="host-actions">
+            <button type="button" data-host-action="transfer">Transfer host</button>
+            <button type="button" data-host-team="red">Move to Red</button>
+            <button type="button" data-host-team="blue">Move to Blue</button>
+            <button type="button" data-host-action="remove">Remove participant</button>
+          </div>
+          <p id="host-feedback" role="status"></p>
+        </details>
         <p class="phone-footnote">
           One press, one command. Steering stays where you leave it. Everyone
           shares this cart.

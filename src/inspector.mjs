@@ -150,13 +150,13 @@ export class ApiInspector {
   }
 }
 
-export function instanceExamples(base, config, reveal) {
+export function instanceExamples(base, config, reveal, controls = null, context = null) {
   const token = reveal ? config.apiToken : hidden;
   return [
-    ["forward", { distance: 5 }],
-    ["reverse", { distance: 5 }],
-    ["steerLeft", { angleDeg: 10 }],
-    ["steerRight", { angleDeg: 10 }],
+    ["forward", { distance: controls?.moveDistance.default ?? 5 }],
+    ["reverse", { distance: controls?.moveDistance.default ?? 5 }],
+    ["steerLeft", { angleDeg: controls?.steering.default ?? 10 }],
+    ["steerRight", { angleDeg: controls?.steering.default ?? 10 }],
     ["steerCenter", {}],
     ["stop", {}],
     ["honk", { durationMs: 300 }],
@@ -164,6 +164,7 @@ export function instanceExamples(base, config, reveal) {
   ].map(([command, parameters]) => {
     const body = {
       requestId: `example-${randomUUID()}`,
+      ...(context ?? {}),
       payload: {
         command,
         user: "Example player",

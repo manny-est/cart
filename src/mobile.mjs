@@ -41,6 +41,7 @@ export function registerMobile(
 ) {
   let enabled = config.mobileEnabled ?? false;
   let runId = game.world.runId;
+  let joinSequence = 0;
   const identities = new Map(
     store.mobileIdentities(runId).map((x) => [x.key, x]),
   );
@@ -52,7 +53,7 @@ export function registerMobile(
   function expire(ids) {
     if (!ids.length) return;
     game.cancelPendingOwners(new Set(ids.map((s) => s.id)));
-    for (const s of ids) sessions.delete(s.sid);
+    for (const s of ids) { game.guestLeft?.(s); sessions.delete(s.sid); }
   }
   function cleanup() {
     expire([...sessions.values()].filter((s) => s.expiresAt <= now()));
@@ -81,7 +82,7 @@ export function registerMobile(
       reactions: reactions.filter(
         (r) =>
           game.now() - r.at < REACTION_LIFETIME_MS &&
-          r.levelInstanceId === game.world.levelInstanceId,
+          r.levelInstanceId === (game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId),
       ),
       publicOrigin: config.publicOrigin ?? null,
     };
@@ -119,6 +120,7 @@ export function registerMobile(
     if (csrf && !same(req.headers["x-csrf-token"], s.csrf))
       fail(403, "CSRF_REQUIRED", "Refresh the controller and try again.");
     s.lastSeen = now();
+    game.guestTouch?.(s);
     return s;
   }
   function player(s) {
@@ -128,6 +130,8 @@ export function registerMobile(
   }
   const reactions = [];
   function controllerState(s) {
+    const competitive = game.controller?.(s);
+    if (competitive) return competitive;
     const snapshot = game.state();
     const p = player(s),
       result = game.results.get(s.lastId);
@@ -139,6 +143,7 @@ export function registerMobile(
       acceptedCount: p?.acceptedCount ?? 0,
       phase: game.world.phase,
       gooseDriving: game.world.goose.stage !== "idle",
+      goose: snapshot.goose,
       level: game.world.level,
       lights: game.world.lights,
       steering: game.world.cart.steering,
@@ -157,6 +162,7 @@ export function registerMobile(
             actualDistance: result.actualDistance,
           }
         : null,
+      mode: "coop",
       settings: {
         moveDistance: game.settings().moveDistance,
         steering: game.settings().steering,
@@ -291,11 +297,13 @@ export function registerMobile(
       id: randomUUID(),
       identity,
       joinedAt: now(),
+      joinedSequence: ++joinSequence,
       lastSeen: now(),
       expiresAt: now() + lifetime,
       lastId: null,
     };
     sessions.set(s.sid, s);
+    game.guestJoined?.(s);
     bootstraps.delete(cookie(req, "cart_join"));
     setCookie(req, reply, "cart_join", "", 0);
     setCookie(req, reply, "cart_guest", s.sid, lifetime / 1000);
@@ -310,6 +318,7 @@ export function registerMobile(
         "requestId",
         "expectedLevelInstanceId",
         "expectedAttemptId",
+        "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision",
         "payload",
       ]) ||
       typeof b.requestId !== "string" ||
@@ -349,22 +358,23 @@ export function registerMobile(
         retryAfterMs: s.nextReactionAt - game.now(),
       });
     s.nextReactionAt = game.now() + 2000;
+    const current = game.mode === "vs" ? game.engine.world.carts.find(c => c.id === game.members.memberForSession(s.id)?.teamId) : game.world;
     const reaction = {
       name: s.identity.name,
       emoji: req.body.reaction,
       position: {
-        x: game.world.cart.x,
+        x: current.cart.x,
         y:
           6.5 -
-          (game.world.phase === "FALLING"
+          (current.phase === "FALLING"
             ? Math.min(
                 28,
-                ((game.now() - game.world.phaseSince) / 1000) ** 2 * 12,
+                ((current.phaseElapsedMs ?? (game.now() - current.phaseSince)) / 1000) ** 2 * 12,
               )
             : 0),
-        z: game.world.cart.z,
+        z: current.cart.z,
       },
-      levelInstanceId: game.world.levelInstanceId,
+      levelInstanceId: game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId,
       at: game.now(),
       id: randomUUID(),
     };
@@ -372,6 +382,23 @@ export function registerMobile(
     if (reactions.length > 100) reactions.shift();
     changed({ type: "reaction", ...reaction });
     return { ok: true, nextAllowedAt: s.nextReactionAt };
+  });
+  function removeParticipant(id) {
+    if(game.mode!=='vs')fail(409,'VS_REQUIRED','Enable VS first.');
+    if(!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase==='PAUSED'?game.engine.world.pausedPhase:game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
+    const member=game.members.find(id);
+    const targets=[...sessions.values()].filter(s=>game.members.memberForSession(s.id)?.id===member.id);
+    expire(targets);
+    if(member.integration)game.members.removeMember(member.id);
+    changed();return {ok:true};
+  }
+  app.post("/api/v1/mobile/host", (req) => {
+    const s=authenticate(req,true);
+    if(req.body?.action==='remove'){
+      game.members.assertHost(s.id,req.body.context);
+      return removeParticipant(req.body.targetId);
+    }
+    const result=game.hostAction(s,req.body);changed();return result;
   });
   app.post("/api/v1/mobile/leave", (req, reply) => {
     const s = authenticate(req, true);
@@ -428,5 +455,5 @@ export function registerMobile(
     ...[...sessions.values()].flatMap((s) => [s.sid, s.csrf]),
     ...[...bootstraps.entries()].flatMap(([sid, b]) => [sid, b.csrf]),
   ];
-  return { publicState, adminState, cleanup, protectedSecrets };
+  return { publicState, adminState, cleanup, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
 }

@@ -534,3 +534,8 @@ The owner stopped publication/deployment before the proposed 1.3.2 maintenance r
 ### Approved compact administrator layout
 
 The owner selected less scrolling with goose status near driving controls. Place Test drive beside stacked Game controls and Goose helper on desktop, stack them in reading order on phones, and put Players this run and Effective settings in keyboard-accessible collapsed disclosures below. Preserve existing controls, confirmations, authentication and mobile/API behavior. Publication/deployment hold remains in force.
+
+
+## Competitive upgrade supersession (2.0.0)
+
+The complete competitive product requirements and A01–A38 verification checklist are summarized in README.md (Cooperative and Red vs Blue) and tracked in COMPETITIVE_ACCEPTANCE.md. They supersede historical release holds and once-per-run rescue descriptions above. Co-op is preserved/default; optional VS uses one shared course/two physical carts, transferable authenticated phone Host separate from server admin, fixed scheduled rounds, persistent independent control defaults/exact locks, default-disabled VS saves and locally synthesized effects. Runtime keeps co-op and competition separate in the existing SQLite volume and does not run the inactive mode. Follow the owner scope for all acceptance details; no deferred feature is silently removed from this integrated release.
