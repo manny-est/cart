@@ -260,3 +260,14 @@ test("a lobby enabled with only absent guests stays hostless until a fresh heart
   m.touch("early");
   assert.equal(m.state().host.name, "Later");
 });
+
+
+test("existing guest host order uses recorded successful joins when timestamps tie", (t)=>{
+  const f=fixture(t),m=f.members;m.disable();
+  m.enable([
+    {key:'name:second',name:'Second',sessionId:'a-second',joinedAt:100000,joinedSequence:2},
+    {key:'name:first',name:'First',sessionId:'z-first',joinedAt:100000,joinedSequence:1},
+  ]);
+  assert.equal(m.state().host.name,'First');
+  assert.deepEqual(m.state().roster.map(p=>p.name),['First','Second']);
+});

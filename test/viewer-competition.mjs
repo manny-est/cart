@@ -71,6 +71,15 @@ try{
     }
   }
   console.log('Instanced shared deck:',JSON.stringify(await page.evaluate(()=>window.cartView().renderPerformance)));
+  for(const [i,c] of carts.entries()){c.cart={x:0,z:i?2:-2,heading:0,steering:0,wheelTravel:0};c.attemptId+='-contact';}
+  at+=100;await send();
+  await page.waitForFunction(()=>window.cartView().carts.some(c=>c.labelLift>0));
+  const labels=await page.evaluate(()=>window.cartView().carts.map(c=>c.labelBounds));
+  const [redLabel,blueLabel]=labels;
+  assert.ok(redLabel.right<=blueLabel.left||blueLabel.right<=redLabel.left||redLabel.bottom<=blueLabel.top||blueLabel.bottom<=redLabel.top,'Touching carts retain separate projected team labels');
+  for(const c of carts){c.cart={...course.spawns[c.id],steering:0,wheelTravel:0};c.attemptId+='-reset';}
+  at+=100;await send();
+
   assert.equal(await page.locator('[data-join-qr]').isVisible(),true);
   assert.equal(await page.locator('[data-join-link]').textContent(),'http://cart.example/join');
   assert.ok((await page.locator('#competition-hud').textContent()).includes('Synthetic Host'));
@@ -159,6 +168,11 @@ try{
   assert.ok(goose.onScreenSamples>0,'The rescue goose projects onto the shared view');
   state.phase='LOBBY';state.aborted=true;at+=100;await send();
   await page.locator('#announcement').filter({hasText:'Partial scores retained'}).waitFor();
+  state={...state,...carts[0],mode:'coop',level:1,levelInstanceId:'synthetic-coop',phase:'ACTIVE',phaseSince:at,course,battery:{...battery},lights:false,goose:{stage:'idle',used:true,honks:0},feed:[],events:[]};
+  at+=100;await send();
+  await page.waitForFunction(()=>window.cartView().state.mode==='coop'&&window.cartView().renderPerformance.qualityScale===1&&window.cartView().renderPerformance.shadowSize===2048);
+  assert.equal((await page.evaluate(()=>window.cartView().renderPerformance)).pixelRatio,1,'Returning to co-op restores its original drawing resolution');
+
   assert.deepEqual(errors,[]);
   console.log('Two-cart viewer, team roofs/branding, normal and reduced-motion bags/clubs/fall/respawn/goose, shared-course QR day/night, all Web Audio effects/reverse motor graphs, dedup, volume, pause, mute and reconnect passed. Synthetic screenshots:',output);
 }finally{await browser.close();await new Promise(r=>server.close(r));}

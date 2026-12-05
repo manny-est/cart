@@ -130,9 +130,9 @@ async function refresh() {
     renderManual();
     const goose = manual.state.goose;
     $("goose-status").textContent =
-      `Levels ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.used ? "Summon used" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
+      `${d.state.mode==='vs'?'Rounds':'Levels'} ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.disabledReason ? `Disabled: ${goose.disabledReason}` : goose.used ? "Summon used" : goose.lastRefund && goose.honks===19 ? "Refunded: no pre-drive route" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
     $("reset-goose").disabled =
-      goose.stage !== "idle" || !["ACTIVE", "PAUSED"].includes(d.state.phase);
+      d.state.mode === "vs" || goose.stage !== "idle" || !["ACTIVE", "PAUSED"].includes(d.state.phase);
     if (manualReceipt) {
       const result = d.state.feed.find((row) => row.id === manualReceipt.id);
       if (result) {

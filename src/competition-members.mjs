@@ -24,6 +24,7 @@ export class CompetitionMembers {
     onCancel = () => {},
     context = () => ({ matchId: null, roundId: null }),
     phase = () => "LOBBY",
+    setupPhase = phase,
     limit = 1000,
   } = {}) {
     this.store = store;
@@ -32,6 +33,7 @@ export class CompetitionMembers {
     this.onCancel = onCancel;
     this.getContext = context;
     this.getPhase = phase;
+    this.getSetupPhase = setupPhase;
     this.limit = limit;
     const savedAssignments = store?.setting("competitionAssignments", []);
     this.history = new Map(
@@ -68,7 +70,7 @@ export class CompetitionMembers {
     this.hostSessionId = null;
     this.hostAbsentSince = null;
     this.idleSince = null;
-    for (const guest of [...guests].sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || String(a.sessionId).localeCompare(String(b.sessionId)))) {
+    for (const guest of [...guests].sort((a, b) => (a.joinedSequence ?? Infinity) - (b.joinedSequence ?? Infinity) || (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || String(a.sessionId).localeCompare(String(b.sessionId)))) {
       if ((guest.expiresAt ?? Infinity) <= this.now()) continue;
       this.join({ ...guest, kind: "mobile" }, { preserveActivity: true });
     }
@@ -309,7 +311,7 @@ export class CompetitionMembers {
     return this.publicMember(member);
   }
   assertSetup() {
-    if (!setupPhases.has(this.getPhase()))
+    if (!setupPhases.has(this.getSetupPhase()))
       fail(409, "TEAMS_FROZEN", "Teams can change only in the lobby or a result intermission.");
   }
   setTeam(sessionId, targetId, teamId, expected, { admin = false } = {}) {

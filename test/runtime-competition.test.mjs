@@ -527,3 +527,17 @@ test("server-admin competitive removal revokes mobile sessions and integration e
   assert.equal((await f.state()).membership.roster.length,0);
   assert.equal((await f.app.inject({url:'/api/v1/mobile/state',headers:a.headers})).statusCode,401);
 });
+
+
+test("pausing racing never unlocks teams, but paused result intermission permits team management without unlocking rules", async (t)=>{
+  const f=await race(t);
+  ok(await f.host(f.a,'pause'));
+  assert.equal((await f.host(f.a,'team',{targetId:f.b.state.memberId,teamId:'red'})).statusCode,409);
+  ok(await f.host(f.a,'endRound'));
+  const result=await f.state();assert.equal(result.phase,'PAUSED');assert.equal(result.pausedPhase,'ROUND_RESULT');
+  ok(await f.host(f.a,'team',{targetId:f.b.state.memberId,teamId:'red'}));
+  assert.equal((await f.controller(f.b)).teamId,'red');
+  assert.equal((await f.host(f.a,'configure',{rules:{moveDistance:9}})).statusCode,409);
+  assert.equal((await f.state()).rules.moveDistance,result.rules.moveDistance);
+  assert.deepEqual((await f.state()).scores,result.scores);
+});

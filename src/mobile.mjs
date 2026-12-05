@@ -41,6 +41,7 @@ export function registerMobile(
 ) {
   let enabled = config.mobileEnabled ?? false;
   let runId = game.world.runId;
+  let joinSequence = 0;
   const identities = new Map(
     store.mobileIdentities(runId).map((x) => [x.key, x]),
   );
@@ -142,6 +143,7 @@ export function registerMobile(
       acceptedCount: p?.acceptedCount ?? 0,
       phase: game.world.phase,
       gooseDriving: game.world.goose.stage !== "idle",
+      goose: snapshot.goose,
       level: game.world.level,
       lights: game.world.lights,
       steering: game.world.cart.steering,
@@ -295,6 +297,7 @@ export function registerMobile(
       id: randomUUID(),
       identity,
       joinedAt: now(),
+      joinedSequence: ++joinSequence,
       lastSeen: now(),
       expiresAt: now() + lifetime,
       lastId: null,
@@ -382,7 +385,7 @@ export function registerMobile(
   });
   function removeParticipant(id) {
     if(game.mode!=='vs')fail(409,'VS_REQUIRED','Enable VS first.');
-    if(!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
+    if(!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase==='PAUSED'?game.engine.world.pausedPhase:game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
     const member=game.members.find(id);
     const targets=[...sessions.values()].filter(s=>game.members.memberForSession(s.id)?.id===member.id);
     expire(targets);

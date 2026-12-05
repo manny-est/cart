@@ -17,7 +17,8 @@ export class Runtime {
     this.members=new CompetitionMembers({store,now:this.now,onChange:()=>{},
       onCancel:(id,reason,key)=>{this.cancelPendingOwners(new Set([id??key]));},
       context:()=>({matchId:this.engine.world.matchId,roundId:this.engine.world.roundId}),
-      phase:()=>this.engine.world.phase});
+      phase:()=>this.engine.world.phase,
+      setupPhase:()=>this.engine.world.phase==='PAUSED'?this.engine.world.pausedPhase:this.engine.world.phase});
     if(!store.setting('competition')) { this.engine.world.setupRules={...this.engine.world.setupRules,moveDistance:this.policy.moveDistance,steering:this.policy.steering}; }
     if(this.mode==='vs')this.members.enable();
   }
@@ -55,7 +56,7 @@ export class Runtime {
       runId:s.matchId,gooseAchievement:this.coop.gooseAchievement,controlPolicy:this.effectivePolicy(),serverControlPolicy:this.policy,
       feed:this.feed,competition:{...match,hostName:m.host?.name??null,serverGooseLockedOff:this.policy.gooseLockedOff},membership:m};
   }
-  guest(s){return {key:this.config.useUserGuid?`guid:${s.identity.guid}`:`name:${s.identity.key}`,name:s.identity.name,kind:'mobile',sessionId:s.id,joinedAt:s.joinedAt,lastSeen:s.lastSeen,expiresAt:s.expiresAt}}
+  guest(s){return {key:this.config.useUserGuid?`guid:${s.identity.guid}`:`name:${s.identity.key}`,name:s.identity.name,kind:'mobile',sessionId:s.id,joinedAt:s.joinedAt,joinedSequence:s.joinedSequence,lastSeen:s.lastSeen,expiresAt:s.expiresAt}}
   guestJoined(s){if(this.mode==='vs')this.members.join(this.guest(s))}
   guestTouch(s){if(this.mode==='vs'){if(!this.members.memberForSession(s.id))this.guestJoined(s);this.members.touch(s.id)}}
   guestLeft(s,reason='left'){if(this.mode==='vs')this.members.removeSession(s.id,reason)}
@@ -66,7 +67,7 @@ export class Runtime {
     return {mode:'vs',serverTime:this.now(),name:s.identity.name,teamId:m.teamId,memberId:m.id,
       isHost:snapshot.membership.host?.id===m.id,membership:snapshot.membership,competition:snapshot.competition,
       nextAllowedAt:p?.nextAllowedAt??0,cooldownMs:this.config.cooldownMs,acceptedCount:p?.acceptedCount??0,
-      phase:snapshot.phase==='RACING'?c.phase:snapshot.phase,gooseDriving:c.goose.stage!=='idle',level:snapshot.level,
+      phase:snapshot.phase==='RACING'?c.phase:snapshot.phase,gooseDriving:c.goose.stage!=='idle',goose:c.goose,level:snapshot.level,
       lights:c.lights,steering:c.cart.steering,battery:c.battery,terrain:terrainAt(snapshot.course,c.cart),
       runId:this.world.runId,levelInstanceId:snapshot.roundId,attemptId:c.attemptId,
       expectedMatchId:snapshot.matchId,expectedRoundId:snapshot.roundId,expectedCartId:c.id,

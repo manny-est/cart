@@ -246,7 +246,7 @@ try {
     const g = await view.evaluate(
       () => window.cartView({ visuals: true }).clubRoof,
     );
-    assert.ok(g.clearance > 0.25);
+    assert.ok(g.clearance > 0.25, `Moving clubs retain >0.25 roof clearance; observed ${g.clearance} (highest ${g.highestClub}, roof ${g.roofUnderside})`);
     assert.equal(g.coverIntersectsRoof, false);
   }
   await view.locator("canvas").hover();

@@ -1,6 +1,7 @@
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
 import { GOOSE_TIMING } from "./goose.mjs";
 import { CartSound } from "./sound.mjs";
+import { RenderQuality } from "./render-quality.mjs";
 import { renderJoinPanel } from "./join-qr.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -41,6 +42,8 @@ let scene,
   lastSpeed = 0;
 const feedNodes = new Map();
 const cartVisuals = new Map();
+const renderQuality = new RenderQuality();
+const basePixelRatio = Math.min(devicePixelRatio, 2);
 const renderTiming = { frames: 0, elapsedMs: 0, maxFrameMs: 0, lastFrameMs: 0, submitMs: 0 };
 let primaryVisual = null;
 const teamColors = { red: "#df4d45", blue: "#438de8" };
@@ -150,7 +153,9 @@ function makeCart(parts = {}) {
       const club = new THREE.Group();
       club.position.set(
         ((j % 2) - 0.5) * 0.5,
-        1.7,
+        // At maximum bob/sway, mounted club geometry stays at least .28
+        // below the roof (.31 in the full animation-phase sweep).
+        1.6,
         (Math.floor(j / 2) - 0.5) * 0.5,
       );
       bag.add(club);
@@ -625,7 +630,7 @@ function resetView(force = false) {
 function setup() {
   scene = new THREE.Scene();
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(basePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1068,6 +1073,39 @@ function updateCartVisual(view, state, dt, now) {
     clubs[6].head.visible = !state.gooseAchievement;
     view.energy = energy; view.lastSpeed = lastSpeed;
 }
+function labelBounds(view) {
+  if (!view.label.visible || !view.cart.visible || !camera) return null;
+  camera.updateMatrixWorld();
+  const point = view.label.getWorldPosition(new THREE.Vector3()).project(camera);
+  const width = view.label.scale.x * camera.zoom * innerWidth / (camera.right - camera.left);
+  const height = view.label.scale.y * camera.zoom * innerHeight / (camera.top - camera.bottom);
+  const x = (point.x * .5 + .5) * innerWidth, y = (-point.y * .5 + .5) * innerHeight;
+  return { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 };
+}
+function separateTeamLabels() {
+  if (state.mode !== "vs") return;
+  const views = state.carts.map(c => cartVisuals.get(c.id ?? c.teamId));
+  for (const v of views) v.label.position.y = 9;
+  if (views.length !== 2) return;
+  camera.updateMatrixWorld();
+  const [a, b] = views.map(view => ({ view, bounds: labelBounds(view) }));
+  if (!a.bounds || !b.bounds || a.bounds.right <= b.bounds.left || b.bounds.right <= a.bounds.left || a.bounds.bottom <= b.bounds.top || b.bounds.bottom <= a.bounds.top) return;
+  // Lift the label already higher on screen, with a stable ID tie break. This
+  // changes only the label and resets every frame, never cart/camera positions.
+  const [upper, lower] = a.bounds.top < b.bounds.top || (a.bounds.top === b.bounds.top && a.view.id < b.view.id) ? [a, b] : [b, a];
+  const world = upper.view.label.getWorldPosition(new THREE.Vector3());
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(upper.view.cart.getWorldQuaternion(new THREE.Quaternion()));
+  const rise = (world.clone().add(up).project(camera).y - world.clone().project(camera).y) * innerHeight / 2;
+  if (rise > .01) upper.view.label.position.y += (upper.bounds.bottom - lower.bounds.top + 4) / rise;
+}
+function applyRenderQuality(settings) {
+  renderer.setPixelRatio(basePixelRatio * settings.qualityScale);
+  if (sun.shadow.mapSize.x !== settings.shadowSize) {
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+    sun.shadow.mapSize.set(settings.shadowSize, settings.shadowSize);
+    sun.shadow.needsUpdate = true;
+  }
+}
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now(),
@@ -1075,6 +1113,8 @@ function animate() {
   renderTiming.lastFrameMs = now - last;
   renderTiming.maxFrameMs = Math.max(renderTiming.maxFrameMs, now - last);
   renderTiming.elapsedMs += now - last; renderTiming.frames++;
+  const quality = renderQuality.sample(now - last, state?.mode ?? "coop", !document.hidden, connected);
+  if (quality) applyRenderQuality(quality);
   last = now;
   updateFeed();
   if (state) {
@@ -1096,6 +1136,7 @@ function animate() {
       camera.updateProjectionMatrix();
     }
     controls.update();
+    separateTeamLabels();
   }
   const submitted = performance.now();
   renderer.render(scene, camera);
@@ -1213,6 +1254,9 @@ window.cartView = (options = {}) => ({
   reducedMotion: reduced,
   renderPerformance: {
     ...renderTiming,
+    ...renderQuality.settings(),
+    pixelRatio: renderer?.getPixelRatio() ?? null,
+    drawingBuffer: renderer ? [renderer.domElement.width, renderer.domElement.height] : null,
     averageFrameMs: renderTiming.frames ? renderTiming.elapsedMs / renderTiming.frames : null,
     drawCalls: renderer?.info.render.calls ?? null,
     triangles: renderer?.info.render.triangles ?? null,
@@ -1223,6 +1267,7 @@ window.cartView = (options = {}) => ({
   carts: [...cartVisuals.values()].filter(v => v.cart.visible).map(v => ({
     id: v.id, rendered: { ...v.display }, bagCount: v.bags.length, clubCount: v.clubs.length,
     roofColor: v.cart.userData.roof.material.color.getHexString(), labelVisible: v.label.visible,
+    labelBounds: labelBounds(v), labelLift: v.label.position.y - 9,
     bagsDetached: v.bags.every(b => b.parent === scene),
     bagPositions: v.bags.map(b => b.position.toArray()),
     bagRotations: v.bags.map(b => b.rotation.toArray().slice(0, 3)),
