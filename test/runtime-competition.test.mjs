@@ -360,3 +360,121 @@ test("committed round score recovers as paused intermission without awarding twi
   assert.deepEqual(next.scores, { red: 1, blue: 0 });
   assert.notEqual(next.roundId, before.roundId);
 });
+
+test("enabling VS preserves old guest enrollment but elects only a recently connected guest", async (t) => {
+  const f = await fixture(t);
+  const early = await f.guest("Early");
+  f.advance(60000);
+  const connected = await f.guest("Connected");
+  await f.mode();
+  const state = await f.state();
+  assert.equal(state.membership.roster.length, 2);
+  assert.equal(state.membership.host.name, "Connected");
+  assert.equal(state.membership.roster.find((member) => member.name === "Early").connected, false);
+  assert.equal((await f.controller(early)).isHost, false);
+  assert.equal((await f.controller(connected)).isHost, true);
+});
+
+test("administrator pause remains operator-only after process replacement and host match abort", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cart-vs-adminpause-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "cart.sqlite"), f = await fixture(t, {}, path);
+  await f.mode();
+  const a = await f.guest("Alex");
+  await f.guest("Blair");
+  ok(await f.host(a, "start", { rules: {} }));
+  f.tick(181);
+  ok(await f.post("/api/v1/admin/competition", { action: "pause" }));
+  await f.app.close();
+  const g = await fixture(t, {}, path);
+  const recovered = await g.state();
+  assert.equal(recovered.phase, "PAUSED");
+  assert.equal(recovered.pauseAuthority, "admin");
+  const host = await g.guest("Alex");
+  await g.guest("Blair");
+  const denied = await g.host(host, "resume");
+  assert.equal(denied.statusCode, 409);
+  assert.equal(denied.json().error, "ADMIN_PAUSED");
+  ok(await g.host(host, "endMatch"));
+  const start = await g.host(host, "start");
+  assert.equal(start.statusCode, 409);
+  assert.equal(start.json().error, "ADMIN_PAUSED");
+  ok(await g.post("/api/v1/admin/competition", { action: "resume" }));
+  assert.equal((await g.state()).phase, "LOBBY");
+  ok(await g.host(host, "start"));
+  assert.equal((await g.state()).phase, "COUNTDOWN");
+});
+
+test("simultaneous transfers from the old host produce one winner and immediately reject the loser", async (t) => {
+  const f = await fixture(t);
+  await f.mode();
+  const a = await f.guest("Alex"), b = await f.guest("Blair"), c = await f.guest("Casey");
+  const state = await f.controller(a);
+  const responses = await Promise.all([b, c].map((target) => f.post("/api/v1/mobile/host", {
+    action: "transfer", targetId: target.state.memberId, context: state.membership.context,
+  }, a.headers)));
+  assert.deepEqual(responses.map((response) => response.statusCode).sort(), [200, 403]);
+  const current = await f.state();
+  assert.equal(current.membership.roster.filter((member) => member.host).length, 1);
+  assert.ok([b.state.memberId, c.state.memberId].includes(current.membership.host.id));
+  assert.equal((await f.controller(a)).isHost, false);
+});
+
+test("host exact lock sources differ from server locks and integration removal requires reenrollment", async (t) => {
+  const f = await fixture(t);
+  await f.mode();
+  const a = await f.guest("Alex");
+  await f.guest("Blair");
+  const bot = ok(await f.post("/api/v1/players/join", { user: "Bot" }, f.apiHeaders));
+  ok(await f.host(a, "configure", { rules: { rounds: 3, moveDistance: 9, moveLocked: true, steering: 3, steeringLocked: true } }));
+  ok(await f.host(a, "remove", { targetId: bot.member.id }));
+  assert.ok(!(await f.state()).membership.roster.some((member) => member.id === bot.member.id));
+  ok(await f.host(a, "start"));
+  f.tick(181);
+  const state = await f.controller(a);
+  assert.equal(state.settings.moveDistance.lockSource, "host");
+  assert.equal(state.settings.steering.lockSource, "host");
+  assert.equal(state.settings.moveDistance.default, 9);
+  assert.equal(state.settings.steering.default, 3);
+  const removed = await f.post("/api/v1/commands", command(bot.context, { command: "stop", user: "Bot" }), f.apiHeaders);
+  assert.equal(removed.statusCode, 409);
+  assert.equal(removed.json().error, "ENROLLMENT_REQUIRED");
+  const newEnrollment = ok(await f.post("/api/v1/players/join", { user: "Bot" }, f.apiHeaders));
+  assert.equal(newEnrollment.member.teamId, bot.member.teamId);
+  assert.notEqual(newEnrollment.member.id, bot.member.id);
+});
+
+test("ending an operator-paused match unlocks setup policies without clearing the operator pause", async (t) => {
+  const f = await race(t);
+  ok(await f.post("/api/v1/admin/competition", { action: "pause" }));
+  ok(await f.host(f.a, "endMatch"));
+  assert.equal((await f.state()).rulesFrozen, false);
+  ok(await f.post("/api/v1/admin/control-policy", { moveDistance: 11, moveLocked: true }));
+  const state = await f.state();
+  assert.equal(state.pauseAuthority, "admin");
+  assert.equal(state.controlPolicy.moveDistance, 11);
+  assert.equal((await f.host(f.a, "start")).json().error, "ADMIN_PAUSED");
+});
+
+test("late racing guests drive immediately without changing existing teams, host or round", async (t) => {
+  const f = await race(t);
+  const before = await f.state();
+  const existingTeams = before.membership.roster.map(({ id, teamId }) => ({ id, teamId }));
+  const late = await f.guest("Late guest");
+  assert.equal(late.state.phase, "ACTIVE");
+  assert.equal(late.state.isHost, false);
+  const afterJoin = await f.state();
+  assert.equal(afterJoin.phase, "RACING");
+  assert.equal(afterJoin.roundId, before.roundId);
+  assert.equal(afterJoin.membership.host.id, before.membership.host.id);
+  for (const member of existingTeams)
+    assert.equal(afterJoin.membership.roster.find(({ id }) => id === member.id).teamId, member.teamId);
+  assert.equal(afterJoin.membership.roster.length, existingTeams.length + 1);
+  const receipt = ok(await f.post("/api/v1/mobile/commands", command(late.state, {
+    command: "forward", distance: 5,
+  }), late.headers), 202);
+  assert.equal(receipt.cartId, late.state.teamId);
+  f.tick(20);
+  assert.equal(f.app.game.players.get("name:late guest").acceptedCount, 1);
+  assert.ok(["completed", "blocked"].includes(f.app.game.results.get(receipt.id).status));
+});

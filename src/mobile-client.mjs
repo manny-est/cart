@@ -101,7 +101,9 @@ function render() {
         : state?.gooseDriving
           ? "The goose has the wheel"
           : state?.phase !== "ACTIVE"
-            ? `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
+            ? state?.mode === "vs" && ["MATCH_RESULT","ROUND_RESULT"].includes(state.phase)
+              ? `${state.phase === "MATCH_RESULT" ? "Match" : "Round"} ${((state.phase === "MATCH_RESULT" ? state.competition.winner : state.competition.result?.winner) ?? "draw").replace(/^(red|blue)$/, "$1 wins")}`
+              : `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
             : "Ready to drive";
   $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
   $("guest-cooldown").value = wait;
@@ -306,17 +308,30 @@ function renderHost() {
   $('host-panel').hidden=!state.isHost;
   if(!state.isHost)return;
   const m=state.membership, c=state.competition;
-  $('host-summary').textContent=`Red ${m.counts?.red??0} · Blue ${m.counts?.blue??0} · Round ${c.round} · ${c.phase}${!m.counts?.red||!m.counts?.blue?' · Both teams need a participant':''}`;
+  $('host-summary').textContent=`Roster Red ${m.counts?.red??0} / Blue ${m.counts?.blue??0} · Score Red ${c.scores.red} / Blue ${c.scores.blue} · Round ${c.round} · ${c.phase}${!m.counts?.red||!m.counts?.blue?' · Both teams need a participant':''}`;
   const select=$('host-participant'), value=select.value;
   select.replaceChildren();
   for(const member of m.roster){const o=document.createElement('option');o.value=member.id;o.textContent=`${member.name} · ${member.teamId}${member.connected?'':' · away'}`;select.append(o)}
   select.value=value;
   const frozen=!['LOBBY','MATCH_RESULT'].includes(c.phase);
-  for(const e of $('host-rules').elements)e.disabled=frozen;
-  for(const [id,rule] of [['host-distance',state.settings.moveDistance],['host-angle',state.settings.steering]]){
-    if(rule.lockSource==='server'){ $(id).value=rule.default;$(id).disabled=true; }
+  const setup=c.setupRules??c.rules, serverLocked=state.competition.serverGooseLockedOff;
+  if(!document.activeElement?.closest('#host-rules')){
+    for(const [id,key] of [['host-rounds','rounds'],['host-minutes','roundMinutes'],['host-distance','moveDistance'],['host-angle','steering']])$(id).value=setup[key];
+    for(const [id,key] of [['host-move-lock','moveLocked'],['host-steer-lock','steeringLocked'],['host-goose','gooseEnabled']])$(id).checked=!!setup[key];
   }
-  if(state.competition.serverGooseLockedOff){$('host-goose').checked=false;$('host-goose').disabled=true}
+  for(const e of $('host-rules').elements)e.disabled=frozen;
+  for(const [id,lock,rule] of [['host-distance','host-move-lock',state.settings.moveDistance],['host-angle','host-steer-lock',state.settings.steering]]){
+    if(rule.lockSource==='server'){
+      $(id).value=rule.default;$(id).disabled=true;$(lock).checked=true;$(lock).disabled=true;
+      $(id).title='Locked by server admin';
+    }
+  }
+  if(serverLocked){$('host-goose').checked=false;$('host-goose').disabled=true;$('host-goose').title='Locked off by server admin'}
+  for(const b of document.querySelectorAll('[data-host-action]')){
+    const a=b.dataset.hostAction;
+    b.disabled=(a==='start'&&frozen)||(a==='resume'&&c.phase!=='PAUSED')||(['pause','endRound'].includes(a)&&!['COUNTDOWN','RACING','ROUND_RESULT','PAUSED'].includes(c.phase))||(['shuffle','remove'].includes(a)&&!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(c.phase));
+  }
+  for(const b of document.querySelectorAll('[data-host-team]'))b.disabled=!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(c.phase);
 }
 async function hostAction(action,extra={}) {
   if(!state?.isHost)return;

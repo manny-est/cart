@@ -198,3 +198,75 @@ test('admin pause survives end/restart and host cannot clear or start around it'
 test('frozen rules reject configuration while paused and old attempts do not execute in new rounds', () => {
   const f = fixture(); f.start(); f.command('red', 'forward'); f.e.pause(); assert.throws(() => f.e.configure({ moveDistance: 10 }), { error: 'RULES_FROZEN' }); f.e.resume(); f.e.endRound(); f.step(10); f.step(3); f.step(1); assert.equal(f.e.getCart('red').cart.x, 0); assert.equal(f.e.world.rules.moveDistance, 5);
 });
+
+test('ending a paused round commits one draw and retains the appropriate pause authority', () => {
+  for (const authority of ['host', 'admin']) for (const rounds of [1, 5]) {
+    const f = fixture(); f.start({ rounds }); f.e.pause(authority); f.e.endRound();
+    assert.equal(f.e.world.result.reason, 'host_ended'); assert.equal(f.e.world.result.round, 1); assert.deepEqual(f.e.world.scores, { red: 0, blue: 0 });
+    if (rounds === 1 && authority === 'host') assert.equal(f.e.world.phase, 'MATCH_RESULT');
+    else { assert.equal(f.e.world.phase, 'PAUSED'); assert.equal(f.e.world.pausedPhase, rounds === 1 ? 'MATCH_RESULT' : 'ROUND_RESULT'); }
+    if (authority === 'admin') { assert.equal(f.e.world.pauseAuthority, 'admin'); assert.throws(() => f.e.resume('host'), { error: 'ADMIN_PAUSED' }); }
+    const restored = new Competition({ saved: f.e.snapshot() }); assert.deepEqual(restored.world.result, f.e.world.result);
+  }
+});
+
+test('stop cancels older unexecuted horns and lights before they can trigger a rescue', () => {
+  const f = fixture(); f.start({ gooseEnabled: true }); const c = f.e.getCart('red'); c.goose.honks = 19;
+  const h = f.command('red', 'honk'), l = f.command('red', 'lights', { enabled: true }), s = f.command('red', 'stop'); f.step(1 / 60);
+  assert.equal(h.status, 'cancelled'); assert.equal(l.status, 'cancelled'); assert.equal(s.status, 'completed'); assert.equal(c.goose.honks, 19); assert.equal(c.goose.used, false); assert.equal(c.lights, false); assert.ok(!f.events.some((e) => e.type === 'honk' || e.type === 'goose'));
+});
+
+test('forcing rescue off leaves ordinary manual driving active while cancelling a live helper', () => {
+  const f = fixture(); f.start({ gooseEnabled: true }); f.flat(); const manual = f.command('blue', 'forward', { distance: 20 }); f.step(.1);
+  const c = f.e.getCart('red'); assert.equal(f.e.summonGoose(c), true); f.e.forceGooseOff(); f.step(1);
+  assert.equal(manual.status, 'completed'); assert.equal(c.goose.stage, 'idle'); assert.equal(c.goose.used, true); assert.equal(f.e.planners.size, 0); assert.equal(f.e.paths.size, 0);
+});
+
+test('a rescue freezes its presentation and planning during pause, then resumes safely', () => {
+  const f = fixture(); f.start({ gooseEnabled: true }); const c = f.e.getCart('red'); f.e.summonGoose(c); f.step(1); f.e.pause();
+  const elapsed = c.goose.elapsedMs, planningSteps = c.goose.planningSteps; f.step(10);
+  assert.equal(c.goose.stage, 'walking'); assert.equal(c.goose.elapsedMs, elapsed); assert.equal(c.goose.planningSteps, planningSteps);
+  const view = f.e.state(); assert.ok(Math.abs(view.serverTime - view.carts[0].goose.since - elapsed) < 1e-6); f.e.resume(); f.step(1); assert.ok(c.goose.elapsedMs > elapsed);
+});
+
+test('only genuine untouched pre-drive route failure refunds and announces the reason', () => {
+  for (const state of [{}, { moved: true }, { drivingStarted: true }, { contacted: true }]) {
+    const f = fixture(); f.start({ gooseEnabled: true }); const c = f.e.getCart('red'); f.e.summonGoose(c); Object.assign(c.goose, state);
+    f.e.planners.set('red', (function* () { return []; })()); f.step(1 / 60);
+    const refunded = Object.keys(state).length === 0;
+    assert.equal(c.goose.used, !refunded); assert.equal(c.goose.stage, 'idle');
+    assert.equal(f.events.some((e) => e.type === 'gooseRefund'), refunded);
+    if (refunded) { assert.equal(c.goose.honks, 19); assert.equal(c.goose.refundReason, 'unrouteable_before_drive'); }
+  }
+});
+
+test('replanning after displacement cannot extend the five-second stalled-driver allowance', () => {
+  const f = fixture(); f.start({ gooseEnabled: true }); f.flat(); const c = f.e.getCart('red');
+  Object.assign(c.goose, { used: true, stage: 'driving', elapsedMs: 0, stallMs: 3500, moved: true, drivingStarted: true });
+  f.e.paths.set('red', [{ ...c.cart, x: c.cart.x + 10, travel: .5, steering: 0 }]); f.step(1 / 60);
+  assert.equal(c.goose.stage, 'boarding');
+  f.e.planners.set('red', (function* () { while (true) yield null; })()); f.step(1.6);
+  assert.equal(c.goose.stage, 'idle'); assert.equal(c.goose.used, true); assert.ok(f.events.some((e) => e.type === 'gooseStalled')); assert.ok(!f.events.some((e) => e.type === 'gooseRefund'));
+});
+
+test('initial planning cannot wait indefinitely after its visible boarding interval', () => {
+  const f = fixture(); f.start({ gooseEnabled: true }); const c = f.e.getCart('red'); f.e.summonGoose(c);
+  f.e.planners.set('red', (function* () { while (true) yield null; })()); f.step(11.7);
+  assert.equal(c.goose.stage, 'idle'); assert.equal(c.goose.used, true); assert.equal(f.e.planners.size, 0); assert.ok(f.events.some((e) => e.type === 'gooseStalled')); assert.ok(!f.events.some((e) => e.type === 'gooseRefund'));
+});
+
+test('an enabled goose actually drives the shared course to a supported finish and cannot act after a new match', () => {
+  let awards = 0; const f = fixture({ gooseAchievement: () => awards++ }); f.start({ rounds: 1, gooseEnabled: true });
+  f.e.world.course = generateCompetitiveCourse('goose-shared-course', 1);
+  for (const c of f.e.world.carts) Object.assign(c.cart, f.e.world.course.spawns[c.id]);
+  f.e.summonGoose(f.e.getCart('red')); f.step(40);
+  assert.equal(f.e.world.phase, 'MATCH_RESULT'); assert.equal(f.e.world.result.winner, 'red'); assert.equal(awards, 1); assert.ok(footprintSupported(f.e.world.course, f.e.getCart('red').cart));
+  const previous = f.e.world.roundId; f.start({ rounds: 1 }); assert.notEqual(f.e.world.roundId, previous); f.step(2); assert.equal(f.e.getCart('red').cart.x, 0); assert.equal(awards, 1); assert.equal(f.e.paths.size, 0); assert.equal(f.e.planners.size, 0);
+});
+
+test('a supported depleted cart can win when its physical opponent pushes it across the finish', () => {
+  const f = fixture(); f.start({ rounds: 1 }); f.flat(); const a = f.e.getCart('red'), b = f.e.getCart('blue');
+  Object.assign(a.cart, { x: 122.8, z: 0, heading: 0 }); Object.assign(b.cart, { x: 129.9, z: 0, heading: 0 });
+  b.phase = 'RECHARGING'; b.phaseElapsedMs = 0; b.battery.remainingMs = 0;
+  f.command('red', 'forward'); f.step(.1); assert.equal(f.e.world.phase, 'MATCH_RESULT'); assert.equal(f.e.world.result.winner, 'blue'); assert.equal(b.falls, 0);
+});

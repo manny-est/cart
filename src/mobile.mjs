@@ -363,10 +363,10 @@ export function registerMobile(
         x: current.cart.x,
         y:
           6.5 -
-          (game.world.phase === "FALLING"
+          (current.phase === "FALLING"
             ? Math.min(
                 28,
-                ((game.now() - game.world.phaseSince) / 1000) ** 2 * 12,
+                ((game.now() - current.phaseSince) / 1000) ** 2 * 12,
               )
             : 0),
         z: current.cart.z,
@@ -387,8 +387,10 @@ export function registerMobile(
       if (!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase)) fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
       const m=game.members.state().roster.find(m=>m.id===req.body.targetId);
       const target=[...sessions.values()].find(t=>game.members.memberForSession(t.id)?.id===m?.id);
-      if (!target) fail(404,'PARTICIPANT_NOT_FOUND','Choose a current mobile participant.');
-      expire([target]); changed(); return {ok:true};
+      if (!m) fail(404,'PARTICIPANT_NOT_FOUND','Choose a current participant.');
+      if (target) expire([target]);
+      if (game.members.memberForKey && m.integration) game.members.removeMember(m.id);
+      changed(); return {ok:true};
     }
     const result=game.hostAction(s,req.body); changed(); return result;
   });

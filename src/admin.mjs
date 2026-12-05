@@ -505,7 +505,7 @@ function renderCompetition(d){
   $('admin-vs-controls').hidden=!vs;
   $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:'Cooperative game selected';
   if(!document.activeElement?.closest('#competition-admin')){
-    const p=d.state.controlPolicy;
+    const p=d.state.serverControlPolicy;
     $('admin-mode').value=d.state.mode;
     $('policy-distance').value=p.moveDistance;$('policy-angle').value=p.steering;
     $('policy-move-lock').checked=p.moveLocked;$('policy-steer-lock').checked=p.steeringLocked;$('policy-goose-lock').checked=p.gooseLockedOff??false;

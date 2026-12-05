@@ -11,13 +11,14 @@ export class Runtime {
     this.coop=new Game(store,config,{...options,now:this.now});
     this.mode=store.setting('mode','coop');
     this.engine=new Competition({saved:store.setting('competition'),now:this.now,
-      persist:s=>store.saveSetting('competition',s),onEvent:this.onEvent,
+      persist:s=>{try{store.saveSetting('competition',s)}catch{this.ready=false;fail(503,'STORAGE_UNAVAILABLE','Storage failed; recover the data volume before restarting.')}},onEvent:this.onEvent,
       hasTeams:()=>this.members?.hasTeams()??false,
       gooseAchievement:()=>{this.coop.gooseAchievement=true;store.saveSetting('gooseAchievement',true)}});
     this.members=new CompetitionMembers({store,now:this.now,onChange:()=>{},
       onCancel:(id,reason,key)=>{this.cancelPendingOwners(new Set([id??key]));},
       context:()=>({matchId:this.engine.world.matchId,roundId:this.engine.world.roundId}),
       phase:()=>this.engine.world.phase});
+    if(!store.setting('competition')) { this.engine.world.setupRules={...this.engine.world.setupRules,moveDistance:this.policy.moveDistance,steering:this.policy.steering}; }
     if(this.mode==='vs')this.members.enable();
   }
   get world(){return this.coop.world}
@@ -42,10 +43,10 @@ export class Runtime {
   playerList(){return this.coop.playerList()}
   effectivePolicy(){return this.mode==='vs'&&this.engine.world.rulesFrozen?this.engine.world.rules:this.policy}
   state(){
-    if(this.mode!=='vs')return {...this.coop.state(),schemaVersion:2,mode:'coop',controlPolicy:this.policy};
+    if(this.mode!=='vs')return {...this.coop.state(),schemaVersion:2,mode:'coop',controlPolicy:this.policy,serverControlPolicy:this.policy};
     this.cleanup();const s=this.engine.state(),m=this.members.state();
     return {...s,schemaVersion:2,mode:'vs',serverTime:this.now(),level:s.round||1,levelInstanceId:s.roundId,
-      runId:s.matchId,gooseAchievement:this.coop.gooseAchievement,controlPolicy:this.effectivePolicy(),
+      runId:s.matchId,gooseAchievement:this.coop.gooseAchievement,controlPolicy:this.effectivePolicy(),serverControlPolicy:this.policy,
       feed:this.feed,competition:{...s,course:undefined,carts:undefined,...m,hostName:m.host?.name??null,serverGooseLockedOff:this.policy.gooseLockedOff},membership:m};
   }
   guest(s){return {key:this.config.useUserGuid?`guid:${s.identity.guid}`:`name:${s.identity.key}`,name:s.identity.name,kind:'mobile',sessionId:s.id,joinedAt:s.joinedAt,lastSeen:s.lastSeen,expiresAt:s.expiresAt}}
@@ -97,7 +98,7 @@ export class Runtime {
     const player={...old,key,name,mode:this.config.useUserGuid?'guid':'name',guid:this.config.useUserGuid?p.userGuid.toLowerCase():undefined,
       acceptedCount:(old?.acceptedCount??0)+1,lastCommand:p.command,lastSeen:now,nextAllowedAt:options.bypassCooldown?Math.max(now,old?.nextAllowedAt??0):now+this.config.cooldownMs};
     this.coop.persist(player);this.players.set(key,player);
-    const receipt={id:randomUUID(),status:'accepted',acceptedAt:now,nextAllowedAt:player.nextAllowedAt,matchId:this.engine.world.matchId,roundId:this.engine.world.roundId,cartId,teamId:cartId,attemptId:cart.attemptId,settingsRevision:this.effectivePolicy().revision};
+    const receipt={id:randomUUID(),status:'accepted',acceptedAt:now,nextAllowedAt:player.nextAllowedAt,matchId:this.engine.world.matchId,roundId:this.engine.world.roundId,cartId,teamId:cartId,attemptId:cart.attemptId,settingsRevision:this.effectivePolicy().revision??this.effectivePolicy().settingsRevision};
     const r={...receipt,user:name,command:p.command,parameters:Object.fromEntries(['distance','angleDeg','durationMs','enabled'].filter(k=>p[k]!==undefined).map(k=>[k,p[k]])),sequence:++this.coop.sequence,actualDistance:0,diagnostic:!!diagnostic};
     this.results.set(r.id,r);this.feed.push(r);
     this.engine.enqueue(cartId,p,{r,owner:owner??key,onOutcome:(status,reason)=>{r.status=status;if(reason)r.reason=reason;this.onEvent({type:'result',command:r})}});
@@ -106,7 +107,7 @@ export class Runtime {
     this.onEvent({type:'accepted',command:r});return receipt;
   }
   cancelPendingOwners(owners){this.coop.cancelPendingOwners(owners);for(const id of owners)this.engine.cancelOwner(id)}
-  step(dt){this.cleanup();if(this.mode==='vs'){
+  step(dt){if(!this.ready)return;this.cleanup();if(this.mode==='vs'){
     this.engine.step(dt);
     if(this.engine.world.phase==='RACING'&&!this.members.hasActivity())this.engine.pause('inactivity');
   }else this.coop.step(dt)}
@@ -121,7 +122,7 @@ export class Runtime {
   }
   setPolicy(input){
     const policy=validatePolicy(input,this.policy);
-    const active=this.mode==='vs'&&!['LOBBY','MATCH_RESULT'].includes(this.engine.world.phase);
+    const active=this.mode==='vs'&&this.engine.world.rulesFrozen;
     if(active&&['moveDistance','steering','moveLocked','steeringLocked'].some(k=>policy[k]!==this.policy[k]))fail(409,'MATCH_RULES_FROZEN','End the match before changing control units.');
     this.store.saveSetting('controlPolicy',policy);this.coop.policy=policy;
     if(this.mode!=='vs'||!this.engine.world.rulesFrozen){
@@ -143,6 +144,8 @@ export class Runtime {
       if(p[locked]){r[key]=p[key];r[locked]=true;r[key==='steering'?'steeringLockSource':'moveLockSource']='server'}
     }
     if(p.gooseLockedOff&&r.gooseEnabled)fail(409,'GOOSE_DISABLED','Server admin locked VS saves off.');
+    if(r.moveLocked&&!r.moveLockSource)r.moveLockSource='host';
+    if(r.steeringLocked&&!r.steeringLockSource)r.steeringLockSource='host';
     return {...r,revision:p.revision};
   }
   hostAction(s,body){

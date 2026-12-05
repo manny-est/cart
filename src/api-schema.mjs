@@ -26,6 +26,10 @@ export const commandSchema = {
     requestId: { type: "string", minLength: 1, maxLength: 128 },
     expectedLevelInstanceId: { type: "string", minLength: 1, maxLength: 128 },
     expectedAttemptId: { type: "string", minLength: 1, maxLength: 128 },
+    expectedMatchId: {type:"string",minLength:1,maxLength:128,description:"Required for new VS commands; from enrollment or state."},
+    expectedRoundId: {type:"string",minLength:1,maxLength:128,description:"Required for new VS commands."},
+    expectedCartId: {type:"string",enum:["red","blue"],description:"Required VS consistency guard. Membership determines routing."},
+    expectedMembershipRevision: {type:"integer",minimum:0,description:"Optional enrollment revision guard; phones include this."},
     payload: {
       oneOf: COMMANDS.map((command) => ({
         type: "object",
@@ -52,7 +56,7 @@ export const openapi = {
     title: "API Golf Cart",
     version: pkg.version,
     description:
-      "One shared cart. Viewing is open. Controller commands require the integration token; admin test commands use the password session. Admin mutations require a session cookie and X-CSRF-Token from admin/state.",
+      "Cooperative cart or optional Red/Blue shared-course competition. Viewing is open. Controller commands require the integration token; admin test commands use the password session. Admin mutations require a session cookie and X-CSRF-Token from admin/state.",
   },
   components: {
     securitySchemes: {
@@ -473,3 +477,17 @@ openapi.paths["/api/v1/admin/cooldown"] = {
     },
   },
 };
+
+const matchContext={type:'object',additionalProperties:false,required:['generation','matchId','roundId','phase'],properties:{generation:{type:'string'},matchId:{type:['string','null']},roundId:{type:['string','null']},phase:{type:'string',enum:['LOBBY','COUNTDOWN','RACING','ROUND_RESULT','INTERMISSION','MATCH_RESULT','PAUSED']}}};
+const matchRules={type:'object',additionalProperties:false,properties:{rounds:{type:'integer',minimum:1,maximum:20,default:5},roundMinutes:{type:'number',minimum:2,maximum:20,default:8},moveDistance:{type:'number',minimum:1,maximum:20,default:5},steering:{type:'number',minimum:1,maximum:10,default:10},moveLocked:{type:'boolean',default:false},steeringLocked:{type:'boolean',default:false},gooseEnabled:{type:'boolean',default:false}}};
+const management={type:'object',required:['action','context'],properties:{action:{type:'string',enum:['configure','start','pause','resume','endRound','endMatch','team','shuffle','transfer','remove']},context:matchContext,rules:matchRules,targetId:{type:'string'},teamId:{enum:['red','blue']}}};
+openapi.paths['/api/v1/players/join']={post:{summary:'Enroll an authenticated integration in VS; no host authority',security:[{controller:[]}],requestBody:jsonBody({type:'object',additionalProperties:false,required:['user'],properties:{user:{type:'string',minLength:1,maxLength:48},userGuid:{type:'string',description:'Stable UUID required in GUID mode.'}}}),responses:{200:response('Sanitized member, current expectedMatchId/expectedRoundId/expectedCartId/expectedAttemptId context and membershipRevision'),400:response('Invalid identity'),401:response('Bearer token required'),409:response('VS not enabled')}}};
+openapi.paths['/api/v1/mobile/host']={post:{summary:'Current session Host management, guarded by lobby/match/round/phase',security:[{guestSession:[]}],parameters:guestCsrf,requestBody:jsonBody(management),responses:{200:response('Updated state or member'),401:response('Guest required'),403:response('CSRF/origin/Host required'),409:response('Stale context, frozen rules, locked server policy, empty team or server-admin pause')}}};
+for(const [path,schema,summary] of [
+ ['mode',{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{enum:['coop','vs']}}},'Select co-op or VS while no live match exists'],
+ ['control-policy',{type:'object',additionalProperties:false,properties:{moveDistance:{type:'number',minimum:1,maximum:20},steering:{type:'number',minimum:1,maximum:10},moveLocked:{type:'boolean'},steeringLocked:{type:'boolean'},gooseLockedOff:{type:'boolean'}}},'Persist server defaults and independent exact locks'],
+ ['competition',{...management,required:['action']},'Server-admin competitive match/host override'],
+])openapi.paths['/api/v1/admin/'+path]={post:{summary,security:[{adminSession:[]}],parameters:guestCsrf.map(p=>({...p,description:'Admin session CSRF token from admin/state.'})),requestBody:jsonBody(schema),responses:{200:response('Updated state/policy/member'),400:response('Invalid setting/action'),401:response('Server admin required'),403:response('CSRF/origin rejected'),409:response('Phase, policy or frozen rules conflict')}}};
+openapi.paths['/api/v1/commands'].post.description='Existing co-op envelope remains compatible. VS requires integration enrollment first and all four expected context guards. Membership selects the cart; opponent targeting is rejected. Identical authorized requestId retry returns original receipt before context/cooldown checks; changed content conflicts. Explicit locked-value conflicts return 409 CONTROL_VALUE_LOCKED with effectiveValue without spending cooldown. Omitted values bind effective defaults at admission.';
+openapi.paths['/api/v1/state'].get.description+=' Schema version 2 adds mode. VS represents course once and two carts, plus phase/round/scores/timers/rules and sanitized membership. No arbitrary canonical cart alias is exposed in VS. Events are bounded and carry unique context IDs; reconnect establishes a silent audio baseline.';
+openapi.paths['/api/v1/mobile/state'].get.description='Compact authenticated controller state with own cooldown/result/team/cart guards, effective controls/lock sources and sanitized roster/Host/match status. No course geometry, Three.js, private GUIDs or privileged credentials. Poll once per second while visible; long absence can transfer Host after90 seconds.';

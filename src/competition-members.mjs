@@ -68,8 +68,10 @@ export class CompetitionMembers {
     this.hostSessionId = null;
     this.hostAbsentSince = null;
     this.idleSince = null;
-    for (const guest of [...guests].sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || String(a.sessionId).localeCompare(String(b.sessionId))))
-      this.join({ ...guest, kind: "mobile" });
+    for (const guest of [...guests].sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || String(a.sessionId).localeCompare(String(b.sessionId)))) {
+      if ((guest.expiresAt ?? Infinity) <= this.now()) continue;
+      this.join({ ...guest, kind: "mobile" }, { preserveActivity: true });
+    }
     this.changed();
     return this.state();
   }
@@ -104,7 +106,7 @@ export class CompetitionMembers {
     this.nextTie = team === "red" ? "blue" : "red";
     return team;
   }
-  join({ key, name, kind = "mobile", sessionId, joinedAt, expiresAt = Infinity }) {
+  join({ key, name, kind = "mobile", sessionId, joinedAt, lastSeen, expiresAt = Infinity }, { preserveActivity = false } = {}) {
     this.ensureActive();
     this.tick();
     if (typeof key !== "string" || !key || !["mobile", "integration"].includes(kind) ||
@@ -140,12 +142,14 @@ export class CompetitionMembers {
       if (!existingSession) {
         this.sessions.set(sessionId, {
           id: sessionId, key, sequence: ++this.joinSequence,
-          joinedAt: joinedAt ?? this.now(), lastSeen: this.now(), expiresAt,
+          joinedAt: joinedAt ?? this.now(),
+          lastSeen: preserveActivity && Number.isFinite(lastSeen) ? Math.min(lastSeen, this.now()) : this.now(),
+          expiresAt,
           connections: new Map(), explicitDisconnectedAt: null,
         });
         member.sessions.add(sessionId);
       }
-      this.touch(sessionId);
+      if (!preserveActivity) this.touch(sessionId);
     } else {
       member.integration = true;
       member.lastIntegrationAt = this.now();

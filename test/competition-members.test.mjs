@@ -230,3 +230,33 @@ test("enabling VS enrolls existing guests by server join order", (t) => {
   assert.equal(m.state().host.name, "Early");
   assert.equal(m.state().roster[0].name, "Early");
 });
+
+test("enabling preserves disconnected guest rosters but only connected guests elect a host", (t) => {
+  const f = fixture(t), m = f.members;
+  m.disable();
+  m.enable([
+    { key: "name:early", name: "Early", sessionId: "early", joinedAt: 1, lastSeen: 1 },
+    { key: "name:connected", name: "Connected", sessionId: "connected", joinedAt: 2, lastSeen: 100000 },
+    { key: "name:expired", name: "Expired", sessionId: "expired", joinedAt: 0, lastSeen: 100000, expiresAt: 99999 },
+  ]);
+  assert.equal(m.state().roster.length, 2);
+  assert.equal(m.state().roster[0].name, "Early");
+  assert.equal(m.state().roster[0].connected, false);
+  assert.equal(m.state().host.name, "Connected");
+  m.touch("early");
+  assert.equal(m.state().host.name, "Connected");
+});
+
+test("a lobby enabled with only absent guests stays hostless until a fresh heartbeat", (t) => {
+  const f = fixture(t), m = f.members;
+  m.disable();
+  m.enable([
+    { key: "name:early", name: "Early", sessionId: "early", joinedAt: 1, lastSeen: 1 },
+    { key: "name:later", name: "Later", sessionId: "later", joinedAt: 2, lastSeen: 2 },
+  ]);
+  assert.equal(m.state().host, null);
+  m.touch("later");
+  assert.equal(m.state().host.name, "Later");
+  m.touch("early");
+  assert.equal(m.state().host.name, "Later");
+});

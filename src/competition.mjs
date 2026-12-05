@@ -162,8 +162,9 @@ export class Competition {
     const phase = this.world.phase === 'PAUSED' ? this.world.pausedPhase : this.world.phase;
     if (!['RACING', 'COUNTDOWN'].includes(phase)) fail('INVALID_PHASE', 'Only a live round can end as a draw.');
     const pause = this.world.phase === 'PAUSED' ? { authority: this.world.pauseAuthority, reason: this.world.pauseReason } : null;
+    if (pause) { this.setPhase(phase); this.world.pauseAuthority = null; this.world.pauseReason = null; delete this.world.pausedPhase; }
     this.finishRound(null, 'host_ended');
-    if (pause) this.pause(pause.authority, pause.reason);
+    if (pause && (this.world.phase !== 'MATCH_RESULT' || pause.authority === 'admin')) this.pause(pause.authority, pause.reason);
   }
   endMatch() {
     const adminPause = this.world.pauseAuthority === 'admin';
@@ -226,15 +227,22 @@ export class Competition {
   }
   cancelAll(reason, { rescues = true } = {}) { for (const c of this.world.carts) { this.cancelCart(c.id, reason); if (rescues) this.endGoose(c); } }
   stop(id) { const c = this.getCart(id); this.cancelCart(id, 'admin_stop'); this.endGoose(c); this.persist(); }
-  forceGooseOff() { this.world.rules.gooseEnabled = false; for (const c of this.world.carts) { this.cancelCart(c.id, 'goose_disabled'); this.endGoose(c); } this.persist(); this.event('gooseDisabled'); }
+  forceGooseOff() { this.world.rules.gooseEnabled = false; for (const c of this.world.carts) { if (c.goose.stage !== 'idle') { this.cancelCart(c.id, 'goose_disabled'); this.endGoose(c); } } this.persist(); this.event('gooseDisabled'); }
   endGoose(c) { c.goose.stage = 'idle'; this.planners.delete(c.id); this.paths.delete(c.id); }
   summonGoose(c) {
     if (!this.world.rules.gooseEnabled || c.goose.used || c.phase !== 'ACTIVE' || this.world.phase !== 'RACING') return false;
-    this.cancelCart(c.id, 'goose_rescue'); Object.assign(c.goose, { used: true, stage: 'walking', elapsedMs: 0, stallMs: 0, moved: false, drivingStarted: false, contacted: false, planningSteps: 0 }); this.planners.set(c.id, gooseRoute(this.world.course, c.cart)); this.persist(); this.event('goose', c); return true;
+    this.cancelCart(c.id, 'goose_rescue'); Object.assign(c.goose, { used: true, stage: 'walking', elapsedMs: 0, stallMs: 0, moved: false, drivingStarted: false, contacted: false, planningSteps: 0, rescueElapsedMs: 0, planningWaitMs: 0, progressDistance: 0 }); this.planners.set(c.id, gooseRoute(this.world.course, c.cart)); this.persist(); this.event('goose', c); return true;
   }
   stepGoose(c, ms) {
     const g = c.goose; if (g.stage === 'idle') return;
     g.elapsedMs += ms;
+    g.rescueElapsedMs = (g.rescueElapsedMs ?? 0) + ms;
+    // The visible approach/boarding sequence is intentional waiting. Once that
+    // ends, initial planning gets at most five further simulation seconds.
+    if (!g.drivingStarted && this.planners.has(c.id) && g.rescueElapsedMs >= GOOSE_TIMING.walkMs + GOOSE_TIMING.boardMs) {
+      g.planningWaitMs = (g.planningWaitMs ?? 0) + ms;
+      if (g.planningWaitMs >= 5000) { this.endGoose(c); this.persist(); this.event('gooseStalled', c); return; }
+    }
     if (g.drivingStarted) {
       g.stallMs += ms;
       if (g.stallMs >= 5000) { this.endGoose(c); this.persist(); this.event('gooseStalled', c); return; }
@@ -259,10 +267,21 @@ export class Competition {
   }
   executeInstant(c) {
     const list = this.instants.get(c.id) ?? []; this.instants.set(c.id, []);
+    const pending = (a) => !['completed', 'cancelled', 'suppressed', 'blocked'].includes(a.r.status);
+    const current = (a) => a.attemptId === c.attemptId && a.roundId === this.world.roundId && a.matchId === this.world.matchId;
+    // Stop precedes all older unfinished work, including effects already pulled
+    // from the instant queue for this tick. Later intentions remain independent.
+    for (const stop of list.filter((a) => a.p.command === 'stop')) {
+      if (!current(stop)) { this.outcome(stop, 'cancelled', 'context_changed'); continue; }
+      const sequence = stop.r.sequence ?? Infinity;
+      this.cancelCart(c.id, 'player_stop', sequence);
+      for (const earlier of list) if (earlier !== stop && pending(earlier) && (earlier.r.sequence ?? 0) < sequence) this.outcome(earlier, 'cancelled', 'player_stop');
+      this.endGoose(c); this.outcome(stop, 'completed'); this.persist();
+    }
     for (const a of list) {
-      if (a.attemptId !== c.attemptId) { this.outcome(a, 'cancelled', 'attempt_changed'); continue; }
-      if (a.p.command === 'stop') { this.cancelCart(c.id, 'player_stop', a.r.sequence ?? Infinity); this.endGoose(c); this.outcome(a, 'completed'); this.persist(); }
-      else if (a.p.command === 'lights') { c.lights = a.p.enabled ?? !c.lights; this.outcome(a, 'completed'); this.persist(); this.event('lights', c); }
+      if (!pending(a)) continue;
+      if (!current(a)) { this.outcome(a, 'cancelled', 'context_changed'); continue; }
+      if (a.p.command === 'lights') { c.lights = a.p.enabled ?? !c.lights; this.outcome(a, 'completed'); this.persist(); this.event('lights', c); }
       else if (a.p.command === 'honk') {
         if (c.lastHornAt !== null && this.simTime - c.lastHornAt < 1000) this.outcome(a, 'suppressed', 'shared_horn_cooldown');
         else { c.lastHornAt = this.simTime; if (this.world.rules.gooseEnabled && !c.goose.used) { c.goose.honks++; if (c.goose.honks >= 20) this.summonGoose(c); else this.persist(); } this.outcome(a, 'completed'); this.event('honk', c, { durationMs: a.p.durationMs ?? 300 }); }
@@ -288,7 +307,8 @@ export class Competition {
     c.phase = 'RESPAWNING'; return false;
   }
   step(dt = 1 / 60) {
-    const ms = Math.max(0, Math.min(.25, dt)) * 1000; if (!ms || this.world.phase === 'PAUSED') return;
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const ms = Math.min(.25, dt) * 1000; if (this.world.phase === 'PAUSED') return;
     this.simTime += ms; this.checkpoint += ms;
     if (this.world.phase === 'COUNTDOWN') {
       const before = Math.ceil(this.world.countdownRemainingMs / 1000); this.world.countdownRemainingMs = Math.max(0, this.world.countdownRemainingMs - ms);
@@ -368,7 +388,12 @@ export class Competition {
       if (distance > 1e-8) {
         const first = !c.battery.started; c.battery.started = true;
         c.cart.wheelTravel = previous.wheelTravel + distance * ((a?.p.command === 'reverse' || (this.paths.get(c.id)?.[0]?.travel ?? 1) < 0) ? -1 : 1);
-        if (c.goose.stage === 'driving') { c.goose.moved = true; c.goose.stallMs = 0; }
+        if (c.goose.stage === 'driving') {
+          c.goose.moved = true;
+          c.goose.progressDistance = (c.goose.progressDistance ?? 0) + distance;
+          // Penetration tolerances or resting contact jitter are not progress.
+          if (c.goose.progressDistance >= .25) { c.goose.stallMs = 0; c.goose.progressDistance = 0; }
+        }
         if (first) this.persist();
       }
       if (a) {
@@ -377,7 +402,7 @@ export class Competition {
         else if (a.remaining <= 1e-7) { this.outcome(a, 'completed'); this.active.delete(c.id); }
       }
       if (!supported(this.world.course, c.cart)) { c.falls++; c.roundFalls++; this.cancelCart(c.id, 'falling'); this.endGoose(c); c.phase = 'FALLING'; c.phaseSince = this.now(); c.phaseElapsedMs = 0; this.persist(); this.event('fall', c); }
-      else if (c.phase === 'ACTIVE' && crossedFinish(this.world.course, previous, c.cart)) { winners.add(c.id); this.event('finish', c); if (c.goose.stage === 'driving') this.awardGoose(); }
+      else if (['ACTIVE', 'RECHARGING'].includes(c.phase) && crossedFinish(this.world.course, previous, c.cart)) { winners.add(c.id); this.event('finish', c); if (c.goose.stage === 'driving') this.awardGoose(); }
     }
   }
   state() {
