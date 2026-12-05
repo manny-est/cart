@@ -369,7 +369,7 @@ export function registerMobile(
           (current.phase === "FALLING"
             ? Math.min(
                 28,
-                ((game.now() - current.phaseSince) / 1000) ** 2 * 12,
+                ((current.phaseElapsedMs ?? (game.now() - current.phaseSince)) / 1000) ** 2 * 12,
               )
             : 0),
         z: current.cart.z,

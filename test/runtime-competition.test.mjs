@@ -541,3 +541,19 @@ test("pausing racing never unlocks teams, but paused result intermission permits
   assert.equal((await f.state()).rules.moveDistance,result.rules.moveDistance);
   assert.deepEqual((await f.state()).scores,result.scores);
 });
+
+
+test("paused VS fall reactions use the frozen cart fall time rather than wall-clock absence", async (t)=>{
+  const f=await race(t);
+  f.app.game.engine.world.course.platforms=[];
+  f.tick(31);
+  const fallen=(await f.state()).carts.find(c=>c.id===f.b.state.teamId);
+  assert.equal(fallen.phase,'FALLING');
+  ok(await f.host(f.a,'pause'));f.advance(20000);
+  ok(await f.post('/api/v1/mobile/reactions',{reaction:'😂'},f.b.headers));
+  const reaction=(await f.state()).mobile.reactions.at(-1);
+  assert.equal(reaction.position.x,fallen.cart.x);
+  assert.equal(reaction.position.z,fallen.cart.z);
+  const expected=6.5-Math.min(28,(fallen.phaseElapsedMs/1000)**2*12);
+  assert.ok(Math.abs(reaction.position.y-expected)<1e-8);
+});

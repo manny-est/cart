@@ -139,6 +139,15 @@ try{
   await page.waitForFunction(()=>!window.cartView().connected);
   await page.waitForTimeout(1300);at+=1500;await send();
   assert.equal((await page.evaluate(()=>window.cartView().audio)).played.finish,1);
+  const beforeRestore=await page.evaluate(()=>window.cartView().renderPerformance);
+  if(beforeRestore.qualityScale===.6)assert.equal(beforeRestore.shadowFilter,'basic','Lowest quality uses the cheaper shadow filter while retaining shadows');
+  assert.equal(beforeRestore.shadowsEnabled,true);
+  const competitiveState=state;
+  state={...state,...carts[0],mode:'coop',level:1,levelInstanceId:'first-coop-restore',phase:'ACTIVE',phaseSince:at,course,battery:{...battery},lights:false,goose:{stage:'idle',used:true,honks:0},feed:[],events:[]};
+  at+=100;await send();
+  await page.waitForFunction(()=>window.cartView().renderPerformance.qualityScale===1&&window.cartView().renderPerformance.shadowSize===2048&&window.cartView().renderPerformance.shadowFilter==='pcf-soft');
+  console.log('Quality restored:',JSON.stringify({before:beforeRestore,after:await page.evaluate(()=>window.cartView().renderPerformance)}));
+  state=competitiveState;
   // A separate viewer reads reduced-motion at startup. Inspect actual object
   // transforms during a fall, then its bag reattachment and a permitted goose.
   await page.close();
@@ -170,7 +179,8 @@ try{
   await page.locator('#announcement').filter({hasText:'Partial scores retained'}).waitFor();
   state={...state,...carts[0],mode:'coop',level:1,levelInstanceId:'synthetic-coop',phase:'ACTIVE',phaseSince:at,course,battery:{...battery},lights:false,goose:{stage:'idle',used:true,honks:0},feed:[],events:[]};
   at+=100;await send();
-  await page.waitForFunction(()=>window.cartView().state.mode==='coop'&&window.cartView().renderPerformance.qualityScale===1&&window.cartView().renderPerformance.shadowSize===2048);
+  await page.waitForFunction(()=>window.cartView().state.mode==='coop'&&window.cartView().renderPerformance.qualityScale===1&&window.cartView().renderPerformance.shadowSize===2048&&window.cartView().renderPerformance.shadowFilter==='pcf-soft');
+  assert.equal((await page.evaluate(()=>window.cartView().renderPerformance)).shadowsEnabled,true,'Adaptive quality retains world shadows');
   assert.equal((await page.evaluate(()=>window.cartView().renderPerformance)).pixelRatio,1,'Returning to co-op restores its original drawing resolution');
 
   assert.deepEqual(errors,[]);

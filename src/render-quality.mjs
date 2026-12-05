@@ -1,4 +1,4 @@
-// Viewer-only quality policy. It changes raster resolution, never world geometry,
+// Viewer-only quality policy. It changes raster resolution and shadow filtering, never world geometry,
 // simulation, update admission, DOM overlays, or the number of rendered frames.
 export class RenderQuality {
   constructor() {
@@ -16,6 +16,7 @@ export class RenderQuality {
     return {
       qualityScale: [1, .75, .6][this.level],
       shadowSize: this.level ? 1024 : 2048,
+      shadowFilter: this.level === 2 ? "basic" : "pcf-soft",
       qualityChanges: this.changes,
       qualityWindowFrameMs: this.lastWindowFrameMs,
     };

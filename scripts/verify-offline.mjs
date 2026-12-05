@@ -25,6 +25,9 @@ try {
     "-d",
     "--name",
     name,
+    "--memory=384m",
+    "--cpus=1",
+    "--pids-limit=128",
     "--network",
     "none",
     "--read-only",
@@ -68,6 +71,11 @@ try {
         "run",
         "--rm",
         "--init",
+        "--name",
+        name + "-browser",
+        "--memory=2g",
+        "--cpus=4",
+        "--pids-limit=512",
         "--network",
         `container:${name}`,
         "--shm-size=256m",
@@ -97,6 +105,7 @@ try {
     "Offline runtime passed using independent temporary credentials.",
   );
 } finally {
+  try { docker(["rm", "-f", name + "-browser"]); } catch {}
   try {
     docker(["rm", "-f", name]);
   } catch {}

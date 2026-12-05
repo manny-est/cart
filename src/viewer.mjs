@@ -1100,6 +1100,16 @@ function separateTeamLabels() {
 }
 function applyRenderQuality(settings) {
   renderer.setPixelRatio(basePixelRatio * settings.qualityScale);
+  const filter = settings.shadowFilter === "basic" ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+  if (renderer.shadowMap.type !== filter) {
+    renderer.shadowMap.type = filter;
+    // Shadow filtering is compiled into material programs. Refresh all existing
+    // materials, including the inactive co-op cart, so restoration is immediate.
+    const dirty = new Set();
+    scene.traverse(o => { for (const m of [].concat(o.material ?? [])) dirty.add(m); });
+    for (const m of dirty) m.needsUpdate = true;
+    sun.shadow.needsUpdate = true;
+  }
   if (sun.shadow.mapSize.x !== settings.shadowSize) {
     sun.shadow.map?.dispose(); sun.shadow.map = null;
     sun.shadow.mapSize.set(settings.shadowSize, settings.shadowSize);
@@ -1255,6 +1265,8 @@ window.cartView = (options = {}) => ({
   renderPerformance: {
     ...renderTiming,
     ...renderQuality.settings(),
+    shadowFilter: renderer?.shadowMap.type === THREE.BasicShadowMap ? "basic" : "pcf-soft",
+    shadowsEnabled: !!renderer?.shadowMap.enabled && !!sun?.castShadow,
     pixelRatio: renderer?.getPixelRatio() ?? null,
     drawingBuffer: renderer ? [renderer.domElement.width, renderer.domElement.height] : null,
     averageFrameMs: renderTiming.frames ? renderTiming.elapsedMs / renderTiming.frames : null,
