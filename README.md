@@ -11,7 +11,7 @@
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
-> **1.4.0:** mixed course hazards, crossable sand, a goose rescue per ten-level band, and compact admin controls.
+> **2.0.0:** optional Red vs Blue on one shared course, transferable phone Host, exact control locks, and local sound effects.
 
 One cart. Everyone drives. Coworkers join by phone or send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
@@ -39,8 +39,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v1.4.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v1.4.0/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v2.0.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v2.0.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -56,7 +56,7 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:1.4.0}"
+    image: "${CART_IMAGE:-mannyest/cart:2.0.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -98,7 +98,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:1.4.0
+  mannyest/cart:2.0.0
 ```
 
 ## Join and drive from a phone
@@ -149,7 +149,7 @@ CART_PORT=3000
 | `LOGO_FILE`                     | Empty                 | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled.                                            |
 | `TRUSTED_PROXY_CIDRS`           | Empty                 | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust.   |
 | `CART_PORT`                     | `3000`                | Compose host port (or `IP:PORT` binding); container port stays 3000.                                                         |
-| `CART_IMAGE`                    | `mannyest/cart:1.4.0` | Optional portable Compose image override, such as `mannyest/cart:latest`.                                                    |
+| `CART_IMAGE`                    | `mannyest/cart:2.0.0` | Optional portable Compose image override, such as `mannyest/cart:latest`.                                                    |
 | `PORT`                          | `3000`                | Advanced direct-container application port; update the published container port and health check if changing this.           |
 | `DATA_PATH`                     | `/data/cart.sqlite`   | Advanced SQLite path. Keep it in the persistent `/data` mount.                                                               |
 
@@ -241,9 +241,71 @@ Phone controllers include **👍 🤬 😂 🪿** reactions. They spawn beside t
 ![Short clubs and the earned goose-head cover](docs/images/short-clubs-cover.png)
 ![A reaction rising near the cart (detail)](docs/images/cart-reaction.png)
 
-## Unreleased course variety preview (1.4.0)
+## Course hazards
 
 New seeded v3 courses mix solid boxes, bushes in visible planting beds and flagged cup markers. Solid footprints match the visible beds/marker rings; putting-green tint is decorative. Irregular flat sand bunkers are crossable and slow movement to **25% forward speed / 50% reverse speed**. The same requested distance, steering, player cooldown and collision rules apply; backing out is intentionally quicker. The viewer, phone and admin controls indicate sand drag. A protected 1.5-cart route remains clear grass. Existing saved courses remain unchanged on upgrade until a new level/new game generates a v3 layout. Water is deferred.
+
+## Cooperative and Red vs Blue
+
+Co-op remains the default after upgrade. Server admin enables VS in **Modes, match and control policy** at `/admin`; it preserves the exact saved co-op course, progress, charge, players and cosmetics. Only the selected mode runs. Return to co-op after ending the competitive match; safe restart returns its cart to spawn without changing its saved course or progress.
+
+VS places Red and Blue on **one physical course**. Equal carts bump, block, slide and push each other off shared edges. Passing areas surround a shared narrow section, both teams use the same hazards/finish, and left/right spawn sides alternate each round. Each cart has independent commands, steering, lights, battery, falls, attempts, horn suppression and optional goose saves. A blocked respawn uses a supported alternate start position or waits visibly; it never spawns inside the opponent. Pushing starts battery drain. Battery depletion affects only that cart, which remains pushable until safely repositioned.
+
+![Red and Blue sharing the course and activity feed](docs/images/vs-shared-course.png)
+
+![Two labeled team carts and QR on a shared night course](docs/images/vs-night.png)
+
+### Host and match setup
+
+The first eligible joined phone guest becomes **Host**. Existing connected guests are ordered by successful join sequence when VS is enabled. Spectators, failed joins, API integrations and password administrators do not claim the role. New participants join the smaller roster with alternating tied assignments; reconnects preserve assignments. Late joins can drive immediately during racing. Names follow the existing casual identity model; they are not proof of real-world identity.
+
+The Host phone gains a panel for teams/shuffle, match setup, Start/Pause/Resume/End, removing participants and transferring Host. Transfer takes effect immediately, preserves play/cooldowns, and removes old management authority. The host remains a normal player with the same five-second driving cooldown. Server admin retains password-only policies, secrets, inspector, mobile controls, host replacement and emergency pause. Host cannot clear a server-admin pause, including after restart or ending a match.
+
+Phone polling aggregates tabs sharing one session. The connected indicator uses a 30-second heartbeat window; Host transfers after 90 seconds since the last heartbeat (or explicit disconnect), to the earliest connected eligible phone guest. Leave/kick/session expiry transfers immediately. A returning replaced host remains a player. Keep the Host phone visible/connected: long backgrounding can transfer hosting. Integrations count as recently active for 90 seconds after enrollment/accepted activity. After every participant becomes absent, a further 90-second idle grace pauses the race; a returning Host or server admin resumes it.
+
+Default matches have **five scheduled rounds**, configurable 1–20 before Start. Each round uses a **three-second countdown**, **eight-minute racing limit** (configurable 2–20 minutes), then a **ten-second result interval**. All scheduled rounds play. A sole valid finisher earns one point; same-simulation-step finishes and timeouts draw with no points. A finish in the final permitted step beats timeout. Equal final scores draw. End round consumes that round as a draw. End match aborts with visible partial scores and no match winner. Empty-team intermission waits for enrollment. New match keeps sessions/teams/cooldowns but resets scores/falls/budgets.
+
+![Phone Host setup with server policy locks](docs/images/vs-host.png)
+
+### Control defaults, exact locks and saves
+
+Server admin persistently sets independent movement (1–20 units, default 5) and steering (1–10 degrees, default 10) defaults/exact locks. Omitted command parameters use the effective value. A conflicting explicit value returns `409 CONTROL_VALUE_LOCKED` with `effectiveValue`, without consuming cooldown. `steerCenter` always centers to zero. Server locks override Host match choices and apply to API, phones and admin test driving; only the existing explicit admin cooldown exemption bypasses a cooldown.
+
+Start freezes rounds, time, units/locks and goose policy. Team changes are permitted only in lobby/result intermission. Pause does not unlock rules; end the match before changing effective units. Co-op policy changes affect new admission and cancel invalid unstarted commands while an executing command keeps its accepted value. Settings carry a revision and cancellation outcomes remain visible.
+
+**VS goose saves are off by default.** A Host may enable them before Start only if server admin has not locked them off. Honks/reactions/earned covers still work with saves disabled. When enabled, each team has one non-stacking opportunity per ten-round band. The goose remains collidable; approach/boarding takes 6.5 seconds, then planning waits at most 5 seconds. After driving starts, five seconds without meaningful progress terminates the rescue, including replanning. Opponent contact cannot cause a refund. Server admin forcing saves off immediately cancels rescues, preserving consumed allowances and unrelated ordinary driving.
+
+Co-op retains one consumed rescue per ten-level band, triggered by 20 executed unsuppressed honks in one level. Finishes, falls, same-level restarts, skips within a band and replacement cannot refill it. Only genuine pre-drive route failure refunds (reported explicitly), or the clearly labeled server-admin test reset overrides consumption. Current code/image comparison did not reproduce an every-level replenishment bug; lifecycle regressions verify consumption rather than claiming an unobserved cause.
+
+### VS integrations and snapshots
+
+Co-op payloads remain unchanged. For VS, first POST `/api/v1/players/join` with the controller bearer token and `{"user":"Example player"}` (plus stable `userGuid` in GUID mode). The response contains sanitized `member`, `context` and `membershipRevision`. Re-enrollment refreshes current context and grants no Host authority.
+
+```json
+{
+  "requestId": "new-intention-001",
+  "expectedMatchId": "from-enrollment",
+  "expectedRoundId": "from-enrollment",
+  "expectedCartId": "red",
+  "expectedAttemptId": "from-enrollment",
+  "payload": { "command": "forward", "user": "Example player", "distance": 5 }
+}
+```
+
+Use those four current guards on every new VS command. Membership determines the target; cart/team fields cannot choose the opponent. Phones also include `expectedMembershipRevision`. Rejected stale work consumes no cooldown. An identical authenticated accepted retry returns the original receipt even after team/round changes; a changed request with the same ID conflicts. No cross-restart exactly-once guarantee exists. Each cart has five pending drive slots; a normal stop affects only the caller's cart. Receipts/results include resolved cart/team/context. Acceptance and actual completion/blocking remain distinct.
+
+Public state schema2 adds `mode`; VS represents course once and a two-entry `carts` collection, scores, phase/timers, rules, sanitized membership/Host and bounded uniquely identified events. There is no arbitrary canonical cart in VS. Phone state omits course geometry and the rendering library. Host mutations require the authenticated guest session, origin/CSRF checks and current `context` (generation, matchId, roundId, phase); stale management actions cannot affect later play. See live OpenAPI and `/docs` for contracts.
+
+### Sound, recovery and upgrade
+
+Use **Enable sound**, mute and local volume on each shared viewer. Original Web Audio synthesis supplies quiet actual-motion/reverse motors, impacts/club rattle, falls/respawn, finish/win/draw, allowed goose, battery and countdown cues. Playback starts only after browser activation. Voices/event history are bounded; reconnect establishes a silent baseline and does not replay old effects. Pause/background/disconnect stops motors. Phones remain silent. No music, paid service or third-party sound assets are required. Physical speaker quality and mobile Safari are not established by headless tests.
+
+All persistence remains in one SQLite volume. Co-op world/player records retain their format with an additive schema version; separate settings hold VS state, assignment history and server policy. SQLite transactions preserve score/result transitions and rescue consumption; timers/batteries checkpoint every five simulation seconds and at graceful shutdown. Crash recovery may lose up to five seconds of drain; downtime consumes none. Queues, effects, retry caches, guest sessions and Host authority never replay after process restart.
+
+Racing recovers paused on the same course with fresh safe attempts; fresh enrollments on both teams are required before resume. Countdown recovers paused and resumes a full three seconds. Paused racing stays paused. A committed nonfinal result recovers paused with its saved result interval and score; Resume continues it. Final results wait for New Match. Lobby recovers setup. Persisted operator pause remains operator-only over every recovered phase. Assignment history/cooldowns survive separately from fresh enrollment.
+
+Before upgrade, take a consistent closed-database or SQLite online backup and record the previous exact image/config. Verify the published image with disposable state before replacing only the Cart service. Preserve the volume, secrets, port, proxy origin and operator mode. Rollback uses the previous image plus its compatible database backup; do not rely on older software understanding new competitive state. Never use `down -v` or prune shared Docker resources. Existing environment variables retain startup semantics; new control/match policies are persistent admin settings, not extra environment overrides.
+
 
 ## Controller API
 

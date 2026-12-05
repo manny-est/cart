@@ -96,3 +96,8 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 | util-deprecate | 1.0.2 | MIT | Runtime |
 | wrappy | 1.0.2 | ISC | Runtime |
 | ws | 8.23.1 | MIT | Runtime |
+
+
+## Original synthesized sound
+
+`src/sound.mjs` creates Cart effects from Web Audio oscillators/noise in the browser. These original project sounds/code are distributed under the repository MIT license. No third-party recordings, streamed audio or additional attribution/license is required. Phones do not load this audio engine.

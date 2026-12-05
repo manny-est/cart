@@ -11,7 +11,7 @@ FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4b
 ARG SOURCE_COMMIT=unknown
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Cart" \
-      org.opencontainers.image.description="One shared golf cart, API controls and collective driving chaos" \
+      org.opencontainers.image.description="Shared-course golf cart co-op, Red vs Blue and phone/API controls" \
       org.opencontainers.image.source="https://github.com/manny-est/cart" \
       org.opencontainers.image.url="https://github.com/manny-est/cart" \
       org.opencontainers.image.version=$VERSION \
