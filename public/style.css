@@ -1139,11 +1139,12 @@ summary {
 .view-controls { display: grid; grid-template-columns: auto auto; width: 310px; }
 .view-controls #reset-view, .view-controls small { grid-column: 1 / -1; justify-self: end; }
 .view-controls .volume { justify-self: end; }
-.activity-panel { bottom: 14rem; }
+.activity-panel { bottom: 12.5rem; }
+.activity-panel #feed { max-height: min(28vh, max(6rem, calc(50vh - 17rem))); }
 @media (max-width: 700px) {
   .view-controls { width: 205px; max-width: 205px; gap: .35rem; }
   .view-controls button { padding: .6rem; font-size: .72rem; }
   .view-controls .volume { font-size: .65rem; gap: .3rem; }
   .view-controls input { width: 45px; }
-  .activity-panel { bottom: 15rem; }
+  .activity-panel { bottom: 12.5rem; }
 }
