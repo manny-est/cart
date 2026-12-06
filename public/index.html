@@ -82,6 +82,7 @@
     </aside>
     <div id="reactions" aria-label="Player reactions" aria-live="polite"></div>
     <div id="announcement" role="status"></div>
+    <section id="celebration" role="status" aria-live="polite" hidden></section>
     <div id="horn" aria-live="polite" hidden>HONK!</div>
     <footer class="game-footer">
       <div class="course-label">
@@ -93,15 +94,18 @@
         <button id="reset-view">Reset view</button
         ><button id="sound">Enable sound</button
         ><label class="volume"
-          >Volume
+          >Effects
           <input
             id="volume"
-            aria-label="Local horn volume"
+            aria-label="Local sound effects volume"
             type="range"
             min="0"
             max="1"
             step="0.05"
             value="0.25" /></label
+        ><button id="music" aria-pressed="false">Enable music</button
+        ><label class="volume">Music
+          <input id="music-volume" aria-label="Local background music volume" type="range" min="0" max="1" step="0.05" value="0.1" /></label
         ><small>Drag to orbit · scroll to zoom</small>
       </div>
     </footer>

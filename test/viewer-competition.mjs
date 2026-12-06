@@ -132,6 +132,35 @@ try{
   await page.waitForFunction(()=>document.body.classList.contains('dark'));
   assert.equal(await page.locator('[data-join-qr]').isVisible(),true);
   await page.screenshot({path:join(output,'vs-night.png')});
+  // Music has its own activated loop/mix; muting effects leaves it playing.
+  await page.locator('#music').click();
+  await page.waitForFunction(()=>window.cartView().music.playing);
+  let music=await page.evaluate(()=>window.cartView().music);
+  assert.equal(music.volume,.1);assert.equal(music.sources,1);assert.ok(music.duration>16);
+  await page.locator('#music-volume').fill('0.2');await page.locator('#music-volume').dispatchEvent('input');
+  assert.equal((await page.evaluate(()=>window.cartView().music)).volume,.2);
+  assert.equal((await page.evaluate(()=>window.cartView().audio)).volume,.5);
+  const musicStarts=(await page.evaluate(()=>window.cartView().music)).starts;
+  await send();await send();assert.equal((await page.evaluate(()=>window.cartView().music)).starts,musicStarts);
+  state.phase='PAUSED';at+=100;await send();assert.equal((await page.evaluate(()=>window.cartView().music)).sources,0);
+  state.phase='RACING';at+=100;await send();await page.waitForFunction(()=>window.cartView().music.playing);
+  // Round burst is smaller; match winner comes from final scores, not last round.
+  state.phase='ROUND_RESULT';state.result={winner:'blue'};state.scores={red:3,blue:1};at+=100;await send();
+  assert.equal(await page.locator('#celebration .confetti i').count(),12);
+  state.phase='MATCH_RESULT';state.winner='red';at+=100;await send();
+  await page.locator('#celebration h1').filter({hasText:'RED WINS THE MATCH!'}).waitFor();
+  assert.ok((await page.locator('#celebration').textContent()).includes('RED 3 — 1 BLUE'));
+  assert.equal(await page.locator('#celebration .confetti i').count(),64);
+  await page.screenshot({path:join(output,'match-victory.png')});
+  await page.waitForTimeout(4100);assert.equal(await page.locator('#celebration .confetti i').count(),0);
+  await send();assert.equal(await page.locator('#celebration .confetti i').count(),0,'Snapshots do not replay celebration');
+  await page.evaluate(()=>window.cartTestSocket.onclose());await send();
+  assert.equal(await page.locator('#celebration .confetti i').count(),0,'Reconnect result is static');
+  assert.equal((await page.evaluate(()=>window.cartView().music)).sources,1);
+  state.winner=null;state.matchId='drawn-match';at+=100;await send();
+  assert.ok((await page.locator('#celebration').textContent()).includes('MATCH DRAW'));
+  assert.equal(await page.locator('#celebration .confetti i').count(),0);
+  state.phase='RACING';at+=100;await send();assert.equal(await page.locator('#celebration').isVisible(),false);
   await page.getByRole('button',{name:'Mute sound',exact:true}).click();
   assert.equal((await page.evaluate(()=>window.cartView().audio)).enabled,false);
   // Reconnecting with completed recent effects establishes a silent baseline.
@@ -156,6 +185,11 @@ try{
   await page.waitForFunction(()=>window.cartTestSocket&&window.cartView?.().renderer);
   state.events=[];state.phase='RACING';at+=100;await send();
   assert.equal(await page.evaluate(()=>window.cartView().reducedMotion),true);
+  state.phase='MATCH_RESULT';state.winner='blue';at+=100;await send();
+  assert.ok((await page.locator('#celebration').textContent()).includes('BLUE WINS THE MATCH!'));
+  assert.equal(await page.locator('#celebration .confetti i').count(),0,'Reduced motion retains static winner and score');
+  state.phase='RACING';at+=100;await send();
+
   await page.waitForFunction(()=>window.cartView().logoLoaded);await send();
   carts.forEach(c=>{c.cart.x+=2;c.cart.wheelTravel+=2;});at+=100;await send();
   await page.waitForTimeout(100);

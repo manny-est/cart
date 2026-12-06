@@ -4,9 +4,9 @@ One cart. Everyone drives. A lightweight shared-screen department game with **op
 
 ![Actual game with QR joining](https://raw.githubusercontent.com/manny-est/cart/main/docs/images/mobile-game-qr.png)
 
-One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:2.0.0**; also available as **latest** for linux/amd64 and linux/arm64.
+One non-root Node/Fastify container, Three.js on the shared screen, SQLite storage and vanilla phone controls. No accounts, native app, cloud QR service, external database, server GPU or runtime internet connection. Current stable image: **mannyest/cart:2.1.0**; also available as **latest** for linux/amd64 and linux/arm64.
 
-Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v2.0.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
+Full documentation: [GitHub README](https://github.com/manny-est/cart#readme), [release notes](https://github.com/manny-est/cart/releases/tag/v2.1.0), [security guidance](https://github.com/manny-est/cart/blob/main/SECURITY.md).
 
 ## Install without a source build
 
@@ -15,7 +15,7 @@ Create a directory with this `compose.yaml`:
 ```yaml
 services:
   cart:
-    image: mannyest/cart:2.0.0
+    image: mannyest/cart:2.1.0
     ports:
       - "3000:3000"
     environment:
@@ -58,7 +58,7 @@ docker compose up -d --wait
 
 Open `http://YOUR_HOST:3000`, administration at `/admin`, and phone joining at `/join`. Change the left port to publish another host port, such as `8085:3000`; the right port stays 3000. The published volume preserves your game when containers are replaced. Do not run multiple application instances against the same world volume.
 
-You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v2.0.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v2.0.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
+You can also download [the release Compose](https://github.com/manny-est/cart/releases/download/v2.1.0/compose.public.yaml) and [environment template](https://github.com/manny-est/cart/releases/download/v2.1.0/env.example), which include configurable host port/image overrides. No custom Docker subnet is imposed.
 
 For `docker run`, use a plain unquoted environment file with generated hex/URL-safe values:
 
@@ -66,7 +66,7 @@ For `docker run`, use a plain unquoted environment file with generated hex/URL-s
 docker run -d --name golf-cart -p 3000:3000 --env-file .env \
   -v cart-data:/data --init --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
-  --restart unless-stopped mannyest/cart:2.0.0
+  --restart unless-stopped mannyest/cart:2.1.0
 ```
 
 ## Invite phones
@@ -160,7 +160,11 @@ Current proxy/image examples, battery/mobile/goose help, environment recreation 
 Seeded courses mix boxes, solid bushes and flagged cups. Irregular sand is crossable at one-quarter forward speed or one-half reverse speed, with a protected grass route. Existing saved courses remain intact until progression. Goose availability renews each ten-level band without stacking; Admin shows status and can reset availability without resetting progress. Compact desktop controls keep driving beside game/goose tools; phone layouts stack, with player history/settings in expandable sections. Water hazards are deferred.
 
 
-## New in 2.0.0
+## New in 2.1.0
+
+Competitive courses now rotate through five route silhouettes and progressively add length, bends and shared narrow bridges. Quiet original arcade music has independent local enable/mute/volume. Final match victories have team-colored confetti, a prominent winner/final score and a larger flourish than round wins. Existing saved courses remain unchanged until the next round. No extra service or runtime download.
+
+## Competitive features
 
 Optional Red vs Blue places two colliding team carts on one shared course. Server admin enables VS; first eligible joined phone guest becomes Host with transfer/succession, team and fixed scheduled-round controls. Default five rounds,3-second countdown, 8-minute limit and 10-second result interval; same-step finishes/timeouts draw. Host uses normal cooldowns and cannot clear a password-admin pause. Co-op remains default and its saved geometry/progress stays separate.
 

@@ -1,6 +1,8 @@
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
 import { GOOSE_TIMING } from "./goose.mjs";
 import { CartSound } from "./sound.mjs";
+import { CartMusic } from "./music.mjs";
+import { Celebration } from "./celebration.mjs";
 import { RenderQuality } from "./render-quality.mjs";
 import { renderJoinPanel } from "./join-qr.mjs";
 import * as THREE from "three";
@@ -309,8 +311,8 @@ function renderCompetition() {
   const message = {
     LOBBY: m.aborted ? "Match ended. Partial scores retained." : "Join a team. The host will start the match.",
     COUNTDOWN: `Ready… ${Math.max(1, seconds)}`,
-    ROUND_RESULT: m.result?.winner ? `${String(m.result.winner).toUpperCase()} wins the round!` : "Round draw. No points.",
-    MATCH_RESULT: m.winner ? `${String(m.winner).toUpperCase()} wins the match!` : "Match draw.",
+    ROUND_RESULT: "",
+    MATCH_RESULT: "",
     PAUSED: "Match paused.",
     INTERMISSION: "Waiting for both teams before the next round.",
     ABORTED: "Match ended. Partial scores retained.",
@@ -787,6 +789,8 @@ function receive(next) {
   syncCartVisuals();
   renderCompetition();
   soundEffects.update(state, true, !document.hidden);
+  music.update(state, true, !document.hidden);
+  celebration.update(state);
   const changedAttempt = previous && previous.attemptId !== state.attemptId;
   if (changedAttempt) Object.assign(display, state.cart);
   const messages = {
@@ -854,6 +858,8 @@ function receive(next) {
       node.dataset.acceptedAt = r.acceptedAt;
   }
 }
+const celebration = new Celebration($("celebration"), { reduced });
+const music = new CartMusic({ volume: localStorage.getItem("cart-music-volume") ?? .1 });
 const soundEffects = new CartSound({ volume: localStorage.getItem("cart-volume") ?? .25 });
 $("sound").onclick = async () => {
   try {
@@ -868,8 +874,21 @@ $("volume").oninput = (e) => {
   localStorage.setItem("cart-volume", e.target.value);
   soundEffects.setVolume(e.target.value);
 };
+$("music").onclick = async () => {
+  try {
+    if (music.enabled) music.mute(); else await music.enable();
+    $("music").textContent = music.enabled ? "Mute music" : "Enable music";
+    $("music").setAttribute("aria-pressed", String(music.enabled));
+  } catch { $("music").textContent = "Music unavailable"; }
+};
+$("music-volume").value = music.volume;
+$("music-volume").oninput = (e) => {
+  localStorage.setItem("cart-music-volume", e.target.value);
+  music.setVolume(e.target.value);
+};
 addEventListener("visibilitychange", () => {
-  if (document.hidden) soundEffects.disconnect();
+  if (document.hidden) { soundEffects.disconnect(); music.disconnect(); }
+  else music.update(state, connected, true);
 });
 function honk(e) {
   $("horn").hidden = false;
@@ -899,6 +918,7 @@ function connect() {
   ws.onclose = () => {
     connected = false;
     soundEffects.disconnect();
+    music.disconnect(); celebration.disconnect();
     $("connection").textContent = "Reconnecting…";
     $("connection").className = "offline";
     setTimeout(connect, 1200);
@@ -1261,6 +1281,7 @@ function clubRoofClearance() {
 window.cartView = (options = {}) => ({
   connected,
   audio: soundEffects.diagnostics(),
+  music: music.diagnostics(),
   reducedMotion: reduced,
   renderPerformance: {
     ...renderTiming,

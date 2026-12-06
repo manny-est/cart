@@ -103,6 +103,7 @@ try {
     await page.goto(target.origin);
     await page.waitForFunction(() => window.cartView?.().connected && window.cartView().carts?.length === 2);
     await page.getByRole("button", { name: "Enable sound", exact: true }).click();
+    await page.getByRole("button", { name: "Enable music", exact: true }).click();
     pages.push(page);
   }
   // Start the measured window only after both viewers have loaded/unlocked audio.
@@ -162,8 +163,9 @@ try {
     }
     if (performance.now() >= nextViewerSample) {
       for (const [index, page] of pages.entries()) {
-        const sample = await page.evaluate(() => ({ ...window.cartSoakTransport, audio: window.cartView().audio, renderPerformance: window.cartView().renderPerformance }));
+        const sample = await page.evaluate(() => ({ ...window.cartSoakTransport, audio: window.cartView().audio, music: window.cartView().music, renderPerformance: window.cartView().renderPerformance }));
         assert.ok(sample.audio.motors <= 2 && sample.audio.voices <= 12, "Audio graphs must remain bounded.");
+        assert.ok(sample.music.enabled && sample.music.sources <= 1, "Music remains independently enabled and bounded.");
         metrics.viewerSamples[index] = sample;
       }
       nextViewerSample = performance.now() + 10000;
@@ -172,7 +174,7 @@ try {
   }
   metrics.actualDurationMs = Math.round(performance.now() - started);
   metrics.participantsWithAcceptedActivity = integrations.filter((player) => player.accepted > 0).length;
-  metrics.viewerSamples = await Promise.all(pages.map((page) => page.evaluate(() => ({ ...window.cartSoakTransport, audio: window.cartView().audio, renderPerformance: window.cartView().renderPerformance }))));
+  metrics.viewerSamples = await Promise.all(pages.map((page) => page.evaluate(() => ({ ...window.cartSoakTransport, audio: window.cartView().audio, music: window.cartView().music, renderPerformance: window.cartView().renderPerformance }))));
   responseSamples.sort((a, b) => a - b);
   metrics.responseP95Ms = Math.round(responseSamples[Math.floor(responseSamples.length * .95)] ?? 0);
   metrics.maximumResponseMs = Math.round(metrics.maximumResponseMs);

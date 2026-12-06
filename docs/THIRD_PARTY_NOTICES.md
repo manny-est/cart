@@ -100,4 +100,4 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 
 ## Original synthesized sound
 
-`src/sound.mjs` creates Cart effects from Web Audio oscillators/noise in the browser. These original project sounds/code are distributed under the repository MIT license. No third-party recordings, streamed audio or additional attribution/license is required. Phones do not load this audio engine.
+`src/music.mjs` composes the original local arcade background loop; `src/sound.mjs` creates Cart effects from Web Audio oscillators/noise in the browser. These original project sounds/code are distributed under the repository MIT license. No third-party recordings, streamed audio or additional attribution/license is required. Phones do not load this audio engine.

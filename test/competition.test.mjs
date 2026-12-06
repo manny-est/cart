@@ -25,7 +25,32 @@ test('competitive seed corpus has supported equal spawns, valid bounded-steering
     assert.ok(!intersects({ ...course.spawns.red, ...CART }, { ...course.spawns.blue, ...CART }));
     assert.ok(course.platforms.some((p) => p.width === 14)); assert.ok(course.platforms.some((p) => p.width === 34));
     assert.equal(course.finish.width, 28); assert.equal(course.dark, (seed + 1) % 4 === 0);
-    assert.equal(course.obstacles.length, 4); assert.ok(course.obstacles.some((p) => p.kind === 'hole'));
+    assert.ok(course.obstacles.length >= 4 && course.obstacles.length <= 10); assert.ok(course.obstacles.some((p) => p.kind === 'hole'));
+  }
+});
+
+test('rounds vary visibly, grow in complexity and retain real supported routes deterministically', () => {
+  for (const seed of ['department', 'polish-0', 'polish-4']) {
+    let previous;
+    const shapes = new Set();
+    for (let round = 1; round <= 20; round++) {
+      const course = generateCompetitiveCourse(seed, round);
+      assert.ok(!course.fallback, `Unexpected fallback ${seed}/${round}`);
+      assert.ok(validateCompetitiveCourse(course));
+      assert.deepEqual(course, generateCompetitiveCourse(seed, round));
+      assert.notEqual(course.template, previous?.template);
+      assert.ok(Math.max(...course.route.map(p => Math.abs(p.z))) > 7, 'Clearly curved silhouette');
+      if (previous && round <= 7) {
+        assert.ok(course.length > previous.length - 3);
+        assert.ok(course.bridges >= previous.bridges);
+        assert.ok(course.complexity > previous.complexity);
+      }
+      shapes.add(course.template); previous = course;
+    }
+    assert.equal(shapes.size, 5);
+    const third = generateCompetitiveCourse(seed, 3), fifth = generateCompetitiveCourse(seed, 5);
+    assert.notEqual(third.template, fifth.template);
+    assert.ok(fifth.length > third.length);
   }
 });
 

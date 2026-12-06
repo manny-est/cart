@@ -1111,3 +1111,40 @@ summary {
 .admin-workspace .hint {
   line-height: 1.5;
 }
+
+/* Result cards never intercept controls, QR or gameplay. One bounded flourish. */
+.celebration { position: fixed; left: 50%; top: 23%; transform: translateX(-50%); width: min(42vw, 620px); text-align: center; pointer-events: none; color: #fffdf2; background: #173e32f5; border: 3px solid var(--team, #dbc67c); border-radius: 18px; padding: 1.5rem; z-index: 5; box-shadow: 0 12px 45px #102d2930; }
+.celebration[hidden] { display: none; }
+.celebration.red { --team: #df4d45; }
+.celebration.blue { --team: #438de8; }
+.celebration h1 { font-size: clamp(1.3rem, 3vw, 3rem); line-height: 1.1; margin: .65rem 0; color: var(--team, #f0df9b); }
+.celebration p { margin: .4rem 0; letter-spacing: .08em; }
+.match-victory { border-top-width: 12px; }
+.match-victory p:last-of-type { font-size: 1.35rem; font-weight: bold; }
+.round-victory { top: 21%; width: min(34vw, 430px); padding: .8rem 1rem; }
+.round-victory h1 { font-size: clamp(1rem, 2vw, 1.7rem); }
+.celebration.flourish h1 { animation: victory-flourish .7s ease-out; }
+.confetti { position: fixed; inset: -30vh -40vw; overflow: hidden; height: 95vh; }
+.confetti i { position: absolute; top: -5%; left: var(--x); width: 9px; height: 15px; background: var(--team); opacity: 0; animation: victory-confetti 3.3s var(--delay) ease-out forwards; }
+.confetti i:nth-child(3n) { background: #ffe7a1; }
+.confetti i:nth-child(4n) { background: #fffdf2; }
+.round-victory .confetti { height: 40vh; }
+.round-victory .confetti i { animation-duration: 1.4s; width: 6px; height: 9px; }
+@keyframes victory-confetti { 0% { opacity: 0; transform: translate(0, -10px) rotate(0); } 10% { opacity: .95; } 85% { opacity: .8; } 100% { opacity: 0; transform: translate(var(--drift), 85vh) rotate(620deg); } }
+@keyframes victory-flourish { from { transform: scale(.85); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .celebration * { animation: none !important; } }
+@media (max-width: 700px) { .celebration { width: 74vw; top: 30%; padding: 1rem; } }
+
+/* Reserve space above the independent effects/music rows. */
+.view-controls { display: grid; grid-template-columns: auto auto; width: 310px; }
+.view-controls #reset-view, .view-controls small { grid-column: 1 / -1; justify-self: end; }
+.view-controls .volume { justify-self: end; }
+.activity-panel { bottom: 12.5rem; }
+.activity-panel #feed { max-height: min(28vh, max(6rem, calc(50vh - 17rem))); }
+@media (max-width: 700px) {
+  .view-controls { width: 205px; max-width: 205px; gap: .35rem; }
+  .view-controls button { padding: .6rem; font-size: .72rem; }
+  .view-controls .volume { font-size: .65rem; gap: .3rem; }
+  .view-controls input { width: 45px; }
+  .activity-panel { bottom: 12.5rem; }
+}
