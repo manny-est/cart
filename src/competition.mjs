@@ -15,11 +15,25 @@ const LIVE = new Set(['COUNTDOWN', 'RACING', 'ROUND_RESULT', 'INTERMISSION', 'PA
 // Separate competitive profile: two equal spawn routes merge into one shared neck,
 // with room to pass on both sides. All render geometry is collision geometry.
 export function generateCompetitiveCourse(seed, round = 1) {
-  const rng = random(`${seed}:competitive-v1:${round}`);
+  const rng = random(`${seed}:competitive-v2:${round}`);
+  const progression = Math.min(6, Math.max(0, round - 1));
+  // A seeded rotation guarantees different silhouettes in consecutive rounds,
+  // including rounds three and five, rather than tiny changes to one template.
+  const profiles = ['sweeping-arc', 's-bends', 'dogleg', 'double-bends', 'chicane'];
+  const profile = (Math.floor(random(`${seed}:profiles`)() * profiles.length) + round - 1) % profiles.length;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const length = 136 + Math.floor(rng() * 24), amplitude = attempt === 3 ? 0 : 2 + rng() * 2;
-    const center = (x) => amplitude * Math.sin(Math.PI * 2 * smooth((x - 30) / (length - 60)));
-    const width = (x) => x >= length * .43 && x <= length * .56 ? 14 : 34;
+    const length = 174 + progression * 14 + Math.floor(rng() * 16);
+    const amplitude = attempt === 3 ? 0 : (18 + progression * 2 + rng() * 4) * (1 - attempt * .2);
+    const mirror = rng() < .5 ? -1 : 1;
+    const center = (x) => {
+      const t = smooth((x - 30) / (length - 60));
+      const shapes = [Math.sin(Math.PI * t), Math.sin(2 * Math.PI * t),
+        smooth(t / .35) - smooth((t - .65) / .35),
+        Math.sin(3 * Math.PI * t), Math.sin(2 * Math.PI * t) + .3 * Math.sin(4 * Math.PI * t)];
+      return mirror * amplitude * (profile === 3 ? .55 : 1) * shapes[profile];
+    };
+    const bridges = progression < 2 ? [.5] : progression < 6 ? [.32, .68] : [.25, .5, .75];
+    const width = (x) => bridges.some(t => Math.abs(x / length - t) < .035) ? 14 : 34;
     const platforms = [];
     for (let x = -12; x < length + 12; x += 2) {
       const z = center(x), nextZ = center(x + 2);
@@ -30,12 +44,17 @@ export function generateCompetitiveCourse(seed, round = 1) {
     const spawnSide = round % 2 ? 1 : -1;
     const spawns = { red: { x: 0, z: -5 * spawnSide, heading: 0 }, blue: { x: 0, z: 5 * spawnSide, heading: 0 } };
     const route = Array.from({ length: Math.ceil(length) + 1 }, (_, x) => ({ x, z: center(x) }));
-    const course = { seed, level: round, generator: 'shared-competition-v1', template: 'shared-neck', length, dark: round % 4 === 0, platforms, obstacles: [], surfaces: [], spawn: { x: 0, z: 0, heading: 0 }, spawns, finish, route, startPadVersion: 1, clearance: { cartScale: 1.5, minimumObstacleGap: 10.5 } };
+    const course = { seed, level: round, generator: 'shared-competition-v2', template: profiles[profile], complexity: progression + 1, bridges: bridges.length, length, dark: round % 4 === 0, platforms, obstacles: [], surfaces: [], spawn: { x: 0, z: 0, heading: 0 }, spawns, finish, route, startPadVersion: 1, clearance: { cartScale: 1.5, minimumObstacleGap: 10.5 } };
     // Mixed hazards lie outside the validated central route. The neck itself stays
     // shared and unsegregated; the broader sections permit overtaking.
-    for (const [i, fraction] of [.23, .32, .7, .8].entries()) {
-      const x = length * fraction, z = center(x) + (i % 2 ? -1 : 1) * (10 + rng());
-      const o = { x, z, length: 3.5, width: 3.5, heading: 0, kind: ['box', 'bush', 'hole'][i % 3] };
+    const hazardCount = 4 + 2 * Math.floor(progression / 2);
+    for (let i = 0; i < hazardCount; i++) {
+      const fraction = .18 + .64 * i / (hazardCount - 1);
+      if (bridges.some(t => Math.abs(t - fraction) < .065)) continue;
+      const cx = length * fraction, heading = Math.atan2(center(cx + .1) - center(cx - .1), .2);
+      const offset = (i % 2 ? -1 : 1) * (11 + rng());
+      const x = cx - Math.sin(heading) * offset, z = center(cx) + Math.cos(heading) * offset;
+      const o = { x, z, length: 3.5, width: 3.5, heading, kind: ['box', 'bush', 'hole'][course.obstacles.length % 3] };
       if (o.kind === 'hole') Object.assign(o, { shape: 'circle', radius: 1.75, segments: 64, greenRadius: 2.5 });
       course.obstacles.push(o);
     }

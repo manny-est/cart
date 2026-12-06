@@ -37,7 +37,7 @@
         <p>POST /api/v1/players/join with the controller bearer token and user (plus userGuid in GUID mode). Copy the returned context into each new command: expectedMatchId, expectedRoundId, expectedCartId and expectedAttemptId. Membership determines your cart; you cannot select the opponent. Re-enroll to refresh context. Existing co-op callers need no new fields. Identical authorized retries return their original receipt before stale-context/cooldown checks; new intentions need new IDs.</p>
         <pre>{"requestId":"move-new-001","expectedMatchId":"from-enrollment","expectedRoundId":"from-enrollment","expectedCartId":"red","expectedAttemptId":"from-enrollment","payload":{"command":"forward","user":"Example player","distance":5}}</pre>
         <h2>Sound and restart</h2>
-        <p>Enable sound on each shared viewer, then use mute/local volume. Original local synthesis follows actual movement, impacts, falls, respawn, results, goose, battery and countdown. Voices are bounded; old effects do not replay on reconnect. Hidden/paused/disconnected viewers stop motors. Phones remain silent. Slow VS viewers adapt raster resolution/shadow detail while QR/HUD remain full resolution; co-op restores its original quality.</p>
+        <p>Enable sound on each shared viewer, then use mute/local volume. Original local synthesis follows actual movement, impacts, falls, respawn, results, goose, battery and countdown. Voices are bounded; old effects do not replay on reconnect. Hidden/paused/disconnected viewers stop motors. Use Enable music for a quiet original arcade loop, with independent music mute and volume (10% default). Music stops on pause/background/disconnect; both volume settings are local. Phones remain silent. Slow VS viewers adapt raster resolution/shadow detail while QR/HUD remain full resolution; co-op restores its original quality.</p>
         <p>Racing recovers paused on the saved layout with fresh safe attempts and no queued work. Enroll both teams before Resume. Interrupted countdown restarts three seconds; committed nonfinal results retain score/result interval and recover paused; final results wait for New Match. Server-admin pause remains operator-only. SQLite persists scores/rescue consumption durably; timer/battery checkpoints may lose up to five seconds after a crash. Downtime consumes none. Co-op progress remains separate.</p>
         <p>Back up the persistent SQLite data and previous image/config before upgrade. Verify disposable state first and replace only the existing Cart service. Rollback restores the compatible backup with the prior image. Preserve secrets, ports, proxy and the data volume.</p>
       </section>
@@ -240,6 +240,6 @@ return msg;</pre
           player cooldowns remain.
         </p>
       </section>
-    </main>
+    <h2>Course variety and victories</h2><p>New rounds rotate through arcs, S-bends, doglegs, double bends and chicanes. Length, bends and shared bridge count ramp through round seven, then remain bounded. Saved courses stay unchanged until progression. Round wins receive a small burst; match wins show the winning team, final score and a larger team-colored confetti flourish. Draws are neutral. Reduced-motion viewers receive static cards; reconnect does not replay the flourish.</p></main>
   </body>
 </html>

@@ -539,3 +539,8 @@ The owner selected less scrolling with goose status near driving controls. Place
 ## Competitive upgrade supersession (2.0.0)
 
 The complete competitive product requirements and A01–A38 verification checklist are summarized in README.md (Cooperative and Red vs Blue) and tracked in COMPETITIVE_ACCEPTANCE.md. They supersede historical release holds and once-per-run rescue descriptions above. Co-op is preserved/default; optional VS uses one shared course/two physical carts, transferable authenticated phone Host separate from server admin, fixed scheduled rounds, persistent independent control defaults/exact locks, default-disabled VS saves and locally synthesized effects. Runtime keeps co-op and competition separate in the existing SQLite volume and does not run the inactive mode. Follow the owner scope for all acceptance details; no deferred feature is silently removed from this integrated release.
+
+
+## Competitive presentation feedback (2.1.0)
+
+Owner feedback of 2026-12-06 requires visibly different route shapes/curves/bends/narrow bridges and increasing complexity, quiet arcade background music with separate local music volume/mute while retaining effects, and a distinct match-win sequence with team confetti/prominent winner/final score/brief flourish. Round wins are smaller. Preserve saved courses and operator state; apply new generation only at normal round progression. See releases/2.1.0.md and BUILD_STATUS.md for evidence.

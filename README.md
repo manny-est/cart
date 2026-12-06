@@ -11,7 +11,7 @@
 [![Build and release](https://github.com/manny-est/cart/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/manny-est/cart/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/manny-est/cart/blob/main/LICENSE)
 
-> **2.0.0:** optional Red vs Blue on one shared course, transferable phone Host, exact control locks, and local sound effects.
+> **2.1.0:** five visibly different competitive course shapes with growing difficulty, quiet arcade music with separate controls, and team-colored match victory celebrations.
 
 One cart. Everyone drives. Coworkers join by phone or send API commands to maneuver a shared golf cart through floating obstacle courses. Persistent steering, awkward reversals, exposed edges, and bouncing golf clubs make cooperation frustrating and fun.
 
@@ -39,8 +39,8 @@ Create a fresh directory and download the release's portable configuration; no s
 
 ```bash
 mkdir golf-cart && cd golf-cart
-curl -fL https://github.com/manny-est/cart/releases/download/v2.0.0/compose.public.yaml -o compose.yaml
-curl -fL https://github.com/manny-est/cart/releases/download/v2.0.0/env.example -o .env.example
+curl -fL https://github.com/manny-est/cart/releases/download/v2.1.0/compose.public.yaml -o compose.yaml
+curl -fL https://github.com/manny-est/cart/releases/download/v2.1.0/env.example -o .env.example
 cp .env.example .env
 chmod 600 .env
 # Edit .env: set TWO different, long random secrets.
@@ -56,7 +56,7 @@ This is the complete portable [compose.public.yaml](https://github.com/manny-est
 ```yaml
 services:
   cart:
-    image: "${CART_IMAGE:-mannyest/cart:2.0.0}"
+    image: "${CART_IMAGE:-mannyest/cart:2.1.0}"
     ports:
       - "${CART_PORT:-3000}:3000"
     environment:
@@ -98,7 +98,7 @@ docker run -d --name golf-cart \
   --security-opt no-new-privileges:true --memory 384m --cpus 1 \
   -v cart-data:/data \
   --restart unless-stopped \
-  mannyest/cart:2.0.0
+  mannyest/cart:2.1.0
 ```
 
 ## Join and drive from a phone
@@ -149,7 +149,7 @@ CART_PORT=3000
 | `LOGO_FILE`                     | Empty                 | Optional mounted PNG/JPEG/WebP up to 2 MiB, read at startup when logo is enabled.                                            |
 | `TRUSTED_PROXY_CIDRS`           | Empty                 | Exact proxy peer IPs/CIDRs to trust for forwarded host/protocol/client address; see SECURITY.md. Never use wildcard trust.   |
 | `CART_PORT`                     | `3000`                | Compose host port (or `IP:PORT` binding); container port stays 3000.                                                         |
-| `CART_IMAGE`                    | `mannyest/cart:2.0.0` | Optional portable Compose image override, such as `mannyest/cart:latest`.                                                    |
+| `CART_IMAGE`                    | `mannyest/cart:2.1.0` | Optional portable Compose image override, such as `mannyest/cart:latest`.                                                    |
 | `PORT`                          | `3000`                | Advanced direct-container application port; update the published container port and health check if changing this.           |
 | `DATA_PATH`                     | `/data/cart.sqlite`   | Advanced SQLite path. Keep it in the persistent `/data` mount.                                                               |
 
@@ -298,7 +298,7 @@ Public state schema2 adds `mode`; VS represents course once and a two-entry `car
 
 ### Sound, recovery and upgrade
 
-Use **Enable sound**, mute and local volume on each shared viewer. Original Web Audio synthesis supplies quiet actual-motion/reverse motors, impacts/club rattle, falls/respawn, finish/win/draw, allowed goose, battery and countdown cues. Playback starts only after browser activation. Voices/event history are bounded; reconnect establishes a silent baseline and does not replay old effects. Pause/background/disconnect stops motors. Phones remain silent. Under sustained slow rendering, VS automatically reduces canvas resolution and shadow detail; HTML QR/HUD/feed remain sharp, the same complete world is drawn, and co-op restores its original quality. Overlapping cart labels separate on screen. No music, paid service or third-party sound assets are required. Physical speaker quality and mobile Safari are not established by headless tests.
+Use **Enable sound**, mute and local volume on each shared viewer. Original Web Audio synthesis supplies quiet actual-motion/reverse motors, impacts/club rattle, falls/respawn, finish/win/draw, allowed goose, battery and countdown cues. Playback starts only after browser activation. Voices/event history are bounded; reconnect establishes a silent baseline and does not replay old effects. Pause/background/disconnect stops motors. Phones remain silent. Under sustained slow rendering, VS automatically reduces canvas resolution and shadow detail; HTML QR/HUD/feed remain sharp, the same complete world is drawn, and co-op restores its original quality. Overlapping cart labels separate on screen. Use **Enable music** for a quiet original arcade loop, with independent music mute/volume (default 10%). Effects and music volumes persist locally; enabling/muting one does not change the other. Music uses one reusable loop and stops on pause/background/disconnect. No paid service or third-party sound assets are required. Physical speaker quality and mobile Safari are not established by headless tests.
 
 All persistence remains in one SQLite volume. Co-op world/player records retain their format with an additive schema version; separate settings hold VS state, assignment history and server policy. SQLite transactions preserve score/result transitions and rescue consumption; timers/batteries checkpoint every five simulation seconds and at graceful shutdown. Crash recovery may lose up to five seconds of drain; downtime consumes none. Queues, effects, retry caches, guest sessions and Host authority never replay after process restart.
 
@@ -468,3 +468,13 @@ Original source and procedural assets are **MIT licensed**; see [LICENSE](https:
 Transiently buffered viewers skip stale snapshots and receive the current state when writable again; persistent send-buffer stalls are reclaimed after a 15-second grace. One instance owns one world. This is a friendly department game, with a 64-viewer safeguard rather than a large-scale multiplayer benchmark. Keep clocks sane for timestamp cooldowns. Public internet hosting, TLS and integration identity policy are separate operator decisions. See [SECURITY.md](https://github.com/manny-est/cart/blob/main/SECURITY.md) for trusted-LAN and HTTPS deployment guidance, proxy trust configuration and private vulnerability reporting. Headless checks verify audio activation/synthesis; physical speaker output depends on the viewing device.
 
 Docker Hub uses the [compact installation guide](docs/DOCKERHUB.md), which stays below its 25,000-character description limit and links to this complete README. The workflow's optional **documentation_only** manual input can refresh an already published version from trusted main without rebuilding or republishing images; fork/PR refs cannot receive its credentials.
+
+### Course variety and victory (2.1.0)
+
+New competitive rounds rotate through sweeping arcs, S-bends, doglegs, double bends and chicanes. A match seed determines their order; consecutive rounds and rounds three/five have different silhouettes. Length, bends and bridge count ramp over the first seven rounds, then stay bounded while layouts keep varying. Wide starts/finishes and passing areas remain, with one to three narrow shared bridges and mixed hazards; real cart-footprint/steering validation and a bounded fallback protect playability. Existing saved layouts, including an in-progress competitive course, remain unchanged until the next round.
+
+Round wins get a small burst. A match win gets a prominent team-colored announcement, final Red/Blue score, 64-piece confetti and brief flourish; draws have a neutral result. Reduced motion uses a static card. Reconnect/repeated snapshots show results without replaying the celebration; expired particles are removed. QR, Host and controls remain available.
+
+![Five competitive course shapes](docs/images/vs-course-variety.svg)
+
+![Competitive match victory](docs/images/vs-match-victory.png)

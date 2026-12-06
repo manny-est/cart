@@ -169,7 +169,7 @@ try{
   await hostClick(blue,'endRound');
   await until(async()=>(await publicState()).phase==='MATCH_RESULT','One scheduled round did not finish the match');
   const final=await publicState();assert.deepEqual(final.scores,{red:0,blue:0});assert.equal(final.winner,null);
-  await viewer.locator('#announcement').filter({hasText:'Match draw'}).waitFor();
+  await viewer.locator('#celebration').filter({hasText:'MATCH DRAW'}).waitFor();
   await viewer.waitForFunction(()=>window.cartView().audio.played.draw>=1);
   await blue.screenshot({path:join(output,'blue-host-result.png'),fullPage:true});
   await viewer.screenshot({path:join(output,'match-draw.png')});
