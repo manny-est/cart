@@ -267,13 +267,18 @@ try {
   app.game.world.battery = { remainingMs: 1, started: true };
   app.game.world.lights = true;
   app.game.step();
-  await view.waitForFunction(
-    () => window.cartView().state.phase === "RECHARGING",
-  );
+  // Sample the actual rendered tilt and phase together. A software-rendered
+  // screenshot can outlast the two-second recharge and must not move the check
+  // into the next ACTIVE phase, where a level cart is correct.
+  const chargingFrame = await view.waitForFunction(() => {
+    const v = window.cartView();
+    return v.state.phase === "RECHARGING" && Math.abs(v.rechargeTilt) > 0
+      ? { phase: v.state.phase, tilt: v.rechargeTilt } : false;
+  });
+  const chargingPose = await chargingFrame.jsonValue();
+  assert.equal(chargingPose.phase, "RECHARGING");
+  assert.ok(Math.abs(chargingPose.tilt) > 0);
   await view.screenshot({ path: join(output, "battery-empty.png") });
-  assert.ok(
-    await view.evaluate(() => Math.abs(window.cartView().rechargeTilt) > 0),
-  );
   await view.waitForFunction(() => window.cartView().state.phase === "ACTIVE");
   assert.equal(app.game.world.falls, 0);
   app.game.world.falls++;
