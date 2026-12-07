@@ -74,6 +74,8 @@ try {
     document.querySelector("#guest-team").textContent.includes("Holding cargo"),
   );
   await b.locator('[data-guest-command="raise"]').click();
+  await a.locator('[data-reaction="😂"]').click();
+  await viewer.locator(".reaction-bubble").filter({hasText:"Harbor One"}).waitFor();
   await viewer.locator("#sound").click();
   await viewer.locator("#music").click();
   await a.screenshot({ path: output + "/phone.png" });

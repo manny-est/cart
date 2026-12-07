@@ -715,7 +715,7 @@ function receive(next) {
     let hud=$('crane-hud');if(!hud){hud=document.createElement('section');hud.id='crane-hud';hud.className='crane-hud';document.querySelector('.hud').append(hud)}hud.hidden=false;
     writeText(hud,`SHIP ${state.job.index} · ${state.loaded}/${state.target} LOADED\n${state.settling} settling · ${state.lost} lost · ${Math.floor(state.remainingMs/60000)}:${String(Math.ceil(state.remainingMs/1000)%60).padStart(2,'0')} left\nHost: ${state.membership.host?.name??'Join to host'}\n${state.crane.holding?`Holding ${state.crane.holdingJobId??'cargo'}`:state.crane.candidate?'Grab ready':'Empty grabber'}${state.crane.loadObstructed?' · Load obstructed: raise or move clear':''}${state.waitingForPad?' · Supply awaits a clear pad':''}${state.crane.queueDepth?` · ${state.crane.queueDepth} queued`:''}`);
     writeText($('announcement'),state.phase==='COUNTDOWN'?`START ${Math.ceil(state.countdownMs/1000)}`:state.phase==='PAUSED'?'Crane paused':state.phase==='LOBBY'?'Join from your phone. Host starts the ship.':'');
-    $('goose-achievement').hidden=true;syncFeed();soundEffects.update(state,true,!document.hidden);music.update(state,true,!document.hidden);celebration.update(state);return;
+    $('goose-achievement').hidden=true;syncReactions();syncFeed();soundEffects.update(state,true,!document.hidden);music.update(state,true,!document.hidden);celebration.update(state);return;
   }
   if(craneView){craneView.dispose();craneView=null;courseId=null;$('crane-hud').hidden=true;document.body.classList.remove('crane-mode');soundEffects.disconnect();celebration.disconnect();}
   if (
@@ -827,11 +827,15 @@ function receive(next) {
         }[state.goose.stage]
       : "";
   if (state.mode !== "vs") writeText($("announcement"), messages[state.phase] ?? gooseMessage);
+  syncReactions();
+  syncFeed();
+}
+function syncReactions(){
   const reactions = (state.mobile?.reactions ?? [])
     .filter(
       (r) =>
         state.serverTime - r.at < REACTION_LIFETIME_MS &&
-        (!r.levelInstanceId || r.levelInstanceId === state.levelInstanceId),
+        (!r.levelInstanceId || r.levelInstanceId === (state.mode==='crane'?state.roundId:state.levelInstanceId)),
     )
     .slice(-12);
   const holder = $("reactions");
@@ -849,7 +853,6 @@ function receive(next) {
       bubble.append(name);
       holder.append(bubble);
     }
-  syncFeed();
 }
 function syncFeed(){
   for (const r of state.feed) {

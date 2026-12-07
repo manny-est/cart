@@ -366,7 +366,7 @@ export function registerMobile(
       position: {
         x: current.cart.x,
         y:
-          6.5 -
+          game.mode==='crane'?game.crane.w.crane.y+3:6.5 -
           (current.phase === "FALLING"
             ? Math.min(
                 28,
