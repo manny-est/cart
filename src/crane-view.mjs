@@ -201,6 +201,8 @@ export class CraneView {
     this.grabber.position.set(h.x, h.y, h.z);
     this.grabber.rotation.y = h.yaw;
     const held = s.cargo.find((c) => c.id === h.holding);
+    const grip = held ?? s.cargo.find((c) => c.id === h.candidate);
+    this.grabber.scale.x = grip?.size === "long" ? 2 : 1;
     if (held) {
       this.grabber.position.set(
         held.position[0],

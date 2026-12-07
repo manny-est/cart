@@ -389,6 +389,15 @@ export class Crane {
   }
   attach(b) {
     if (!b) return;
+    if (
+      this.w.holding !== b.cargo.id ||
+      !Number.isFinite(this.w.holdingYawOffset)
+    ) {
+      const axis = b.quaternion.vmult(new C.Vec3(1, 0, 0)),
+        yaw = Math.atan2(-axis.z, axis.x);
+      this.w.holdingYawOffset =
+        Math.round((yaw - this.w.crane.yaw) / Math.PI) * Math.PI;
+    }
     const length = 24 - this.w.crane.y + 2;
     this.constraint = new C.DistanceConstraint(this.anchor, b, length, 150);
     this.physics.addConstraint(this.constraint);
@@ -400,6 +409,7 @@ export class Crane {
     if (this.constraint) this.physics.removeConstraint(this.constraint);
     this.constraint = null;
     this.w.holding = null;
+    this.w.holdingYawOffset = null;
   }
   event(type, extra = {}) {
     this.events.push({
@@ -483,6 +493,21 @@ export class Crane {
     }
     return false;
   }
+  aligned(b) {
+    const up = b.quaternion.vmult(new C.Vec3(0, 1, 0));
+    if (up.y < 0.8) return true; // Exposed-face recovery of tipped/inverted loads.
+    const axis = b.quaternion.vmult(new C.Vec3(1, 0, 0)),
+      yaw = Math.atan2(-axis.z, axis.x),
+      delta = yaw - this.w.crane.yaw;
+    const tolerance =
+      (Math.max(15, this.w.rules.yawLocked ? this.w.rules.yaw / 2 + 5 : 15) *
+        Math.PI) /
+      180;
+    return (
+      Math.abs(Math.atan2(Math.sin(2 * delta), Math.cos(2 * delta)) / 2) <=
+      tolerance + 1e-6
+    );
+  }
   candidate() {
     if (this.w.holding) return null;
     const h = this.w.crane;
@@ -494,7 +519,7 @@ export class Crane {
             Math.hypot(b.position.x - h.x, b.position.z - h.z) <= 1.8 &&
             Math.abs(h.y - (top + 1)) <= 1.4 &&
             b.velocity.length() < 2 &&
-            this.exposed(b)
+            this.aligned(b) && this.exposed(b)
           );
         })
         .sort(
@@ -813,7 +838,7 @@ export class Crane {
       const b = this.bodies.get(this.w.holding);
       b.wakeUp();
       const target = new C.Quaternion();
-      target.setFromEuler(0, h.yaw, 0);
+      target.setFromEuler(0, h.yaw + (this.w.holdingYawOffset ?? 0), 0);
       const inverse = b.quaternion.conjugate(),
         delta = target.mult(inverse);
       const direction = delta.w < 0 ? -1 : 1;
@@ -919,7 +944,8 @@ export class Crane {
       fail("INVALID_PHASE", "Pause a loading round.");
     if (this.w.phase !== "PAUSED") {
       this.w.pausedPhase = this.w.phase;
-      this.w.phase = "PAUSED";this.w.attemptId=uuid();
+      this.w.phase = "PAUSED";
+      this.w.attemptId = uuid();
     }
     if (authority === "admin" || this.w.pauseAuthority !== "admin")
       this.w.pauseAuthority = authority;
