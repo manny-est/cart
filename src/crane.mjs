@@ -631,7 +631,7 @@ export class Crane {
     };
   }
   checkAdmission(p) {
-    if (this.w.phase !== "LOADING")
+    if (this.w.phase !== "LOADING" || this.w.remainingMs <= 0)
       fail("WORLD_NOT_ACTIVE", "Crane is not loading.");
     if (
       !["stop", "honk", "lights"].includes(p.command) &&
@@ -747,6 +747,14 @@ export class Crane {
     a.elapsed = 0;
   }
   step(dt) {
+    if (this.w.phase === "LOADING" && this.w.remainingMs <= 0) {
+      const full =
+        this.w.cargo.length === this.w.job.manifest.length &&
+        this.w.cargo.every((c) => c.stableMs >= 2000 && c.loaded);
+      this.result(full ? "success" : "timeout");
+      return;
+    }
+    if (!(dt > 0)) return;
     if (!["COUNTDOWN", "LOADING"].includes(this.w.phase)) return;
     if (this.w.phase === "COUNTDOWN") {
       this.w.countdownMs = Math.max(0, this.w.countdownMs - dt * 1000);
@@ -928,6 +936,7 @@ export class Crane {
     this.w.pauseAuthority = null;
     this.w.operatorPause = false;
     if (this.w.phase === "COUNTDOWN") this.w.countdownMs = 3000;
+    if (this.w.phase === "LOADING" && this.w.remainingMs <= 0) this.step(0);
     this.persist();
   }
   activate() {
