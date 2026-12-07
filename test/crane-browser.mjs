@@ -98,6 +98,7 @@ try {
   await admin.locator("#dashboard").waitFor();
   await admin.locator("#competition-admin").evaluate((n) => (n.open = true));
   await admin.locator("#crane-admin").waitFor();
+  assert.ok((await admin.locator("#competition-status").textContent()).includes("Crane"));assert.ok(!(await admin.locator("#status").textContent()).includes("undefined"));
   await admin.locator('[data-crane-admin="pause"]').click();
   await admin.waitForFunction(() =>
     document

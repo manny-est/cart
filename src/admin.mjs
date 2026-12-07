@@ -24,7 +24,7 @@ const commandLabels = {
 };
 function renderManual() {
   if (!manual) return;
-  if(manual.state.mode==='crane'){for(const b of document.querySelectorAll('[data-command]'))b.disabled=true;return;}
+  if(manual.state.mode==='crane'){for(const b of document.querySelectorAll('[data-command]'))b.disabled=true;$('manual-status').textContent='Use the Crane test-drive controls below. Normal cooldown and motion locks apply.';return;}
   const wait = manual.cooldownDisabled
     ? 0
     : Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
@@ -143,7 +143,7 @@ async function refresh() {
     }
     $("login").hidden = true;
     $("dashboard").hidden = false;
-    $("status").textContent =
+    $("status").textContent = d.state.mode==='crane'?`Crane · ${d.state.phase} · ${d.state.loaded}/${d.state.target} loaded · ${d.state.lost} lost · ${d.connectedViewers} viewers`:
       `Level ${d.state.level} · ${d.state.falls} falls · ${d.state.phase} · ${d.connectedViewers} viewers · ${d.state.queueDepth} queued`;
     $("players").replaceChildren();
     for (const p of d.players) {
@@ -513,7 +513,7 @@ function renderCompetition(d){
     const select=$('crane-admin-host'),old=select.value;select.replaceChildren();for(const m of d.state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
   }
   $('admin-vs-controls').hidden=!vs;
-  $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:'Cooperative game selected';
+  $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:crane?'Crane · shared ship loading':'Cooperative game selected';
   if(!document.activeElement?.closest('#competition-admin')){
     const p=d.state.serverControlPolicy;
     $('admin-mode').value=d.state.mode;
