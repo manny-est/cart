@@ -694,7 +694,7 @@ function receive(next) {
     next.mobile ?? { enabled: false, count: 0, capacity: 50 },
   );
   previous = state;
-  if(previous?.mode!==next.mode){soundEffects.disconnect();music.disconnect();celebration.disconnect();}
+  if(previous?.mode!==next.mode){soundEffects.disconnect();music.disconnect();celebration.disconnect();$('reactions').replaceChildren();$('horn').hidden=true;}
   state = next;
   serverOffset = next.serverTime - Date.now();
   received = performance.now();
@@ -707,7 +707,7 @@ function receive(next) {
   }
   if(state.reviewLabel){let label=$('review-build');if(!label){label=document.createElement('p');label.id='review-build';label.className='review-build';document.body.append(label)}label.textContent=state.reviewLabel;}
   if(state.mode==='crane'){
-    if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();for(const m of (Array.isArray(o.material)?o.material:[o.material]).filter(Boolean))if(!Object.values(materials).includes(m))m.dispose();if(o.isInstancedMesh)o.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false}craneView=new CraneView(scene,camera,controls);soundEffects.disconnect();celebration.disconnect();}
+    if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();for(const m of (Array.isArray(o.material)?o.material:[o.material]).filter(Boolean))if(!Object.values(materials).includes(m))m.dispose();if(o.isInstancedMesh)o.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false;for(const bag of view.bags)bag.visible=false}craneView=new CraneView(scene,camera,controls);soundEffects.disconnect();celebration.disconnect();}
     craneView.update(state);scene.background=new THREE.Color(state.job.dark?'#142939':'#bdd9d5');ambient.intensity=state.job.dark?.65:2.1;sun.intensity=state.job.dark?.4:3;
     document.querySelector('.battery-status').hidden=true;document.querySelector('.counters').hidden=true;if($('competition-hud'))$('competition-hud').hidden=true;
     document.body.classList.toggle('dark',state.job.dark);document.body.classList.add('crane-mode');
@@ -1303,6 +1303,7 @@ function clubRoofClearance() {
 // Read-only diagnostic snapshot used by the small browser acceptance walkthrough.
 window.cartView = (options = {}) => ({
   connected,
+  cartArtifactsVisible:[...cartVisuals.values()].some(v=>v.cart.visible||v.gooseModel.visible||v.bags.some(b=>b.parent===scene&&b.visible)),
   audio: soundEffects.diagnostics(),
   music: music.diagnostics(),
   reducedMotion: reduced,

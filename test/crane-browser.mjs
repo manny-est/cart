@@ -187,8 +187,11 @@ try {
   );
   await operator("mode", { mode: "coop" });
   await viewer.waitForFunction(() => window.cartView().state.mode === "coop");
+  app.game.coop.world.phase='FALLING';app.game.coop.world.phaseSince=Date.now();
+  await viewer.waitForFunction(()=>window.cartView().bagsDetached);
   await operator("mode", { mode: "crane" });
   await viewer.waitForFunction(() => window.cartView().state.mode === "crane");
+  assert.equal(await viewer.evaluate(()=>window.cartView().cartArtifactsVisible),false,'No detached Cart bag survives the game switch');
   assert.deepEqual(errors, []);
   assert.ok(await viewer.locator("[data-join-qr]").isVisible());
   console.log(
