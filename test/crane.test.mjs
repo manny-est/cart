@@ -1,0 +1,298 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  Crane,
+  CRANE_DEFAULTS,
+  generateShip,
+  craneParameters,
+} from "../src/crane.mjs";
+import * as C from "cannon-es";
+const step = (c, s) => {
+  for (let t = 0; t < s - 1e-8; t += 1 / 60) c.step(Math.min(1 / 60, s - t));
+};
+const start = (target = 1) => {
+  const c = new Crane({ policy: { ...CRANE_DEFAULTS, target } });
+  c.start({ admin: true });
+  step(c, 3.1);
+  return c;
+};
+const action = (c, command, extra = {}) => {
+  let outcome;
+  c.enqueue(
+    { command, ...extra },
+    { finish: (status, reason) => (outcome = { status, reason }) },
+  );
+  step(c, 2);
+  return outcome;
+};
+function pose(c, id, pos, q = [0, 0, 0, 1]) {
+  const b = c.bodies.get(id);
+  b.position.set(...pos);
+  b.quaternion.set(...q);
+  b.velocity.setZero();
+  b.angularVelocity.setZero();
+  b.wakeUp();
+  return b;
+}
+test("Crane dock manifest is fixed, bodies and pad supply are bounded", () => {
+  const c = start(10);
+  assert.equal(c.w.job.manifest.length, 10);
+  assert.equal(c.bodies.size, 2);
+  const id = c.w.cargo[0].id,
+    job = c.w.cargo[0].jobId,
+    size = c.w.cargo[0].size;
+  pose(c, id, [0, -6, 8]);
+  step(c, 0.1);
+  assert.equal(c.w.lost, 1);
+  step(c, 2.2);
+  assert.equal(c.w.lost, 1);
+  assert.ok(c.w.pending.some((p) => p.jobId === job));
+  for (const b of [...c.bodies.values()])
+    if (b.position.z > 12) pose(c, b.cargo.id, [b.position.x, 5, -20]);
+  step(c, 0.2);
+  assert.equal(c.w.cargo.find((b) => b.jobId === job).size, size);
+  assert.equal(c.w.job.manifest.length, 10);
+  assert.ok(c.w.cargo.length <= 10);
+});
+test("real grab, hoist, swing, yaw and release retain physical momentum", () => {
+  const c = start();
+  const id = c.candidate();
+  assert.ok(id);
+  assert.equal(action(c, "grab").status, "completed");
+  assert.equal(c.w.holding, id);
+  action(c, "raise", { distance: 4 });
+  action(c, "moveRight", { distance: 10 });
+  const b = c.bodies.get(id);
+  assert.ok(Math.abs(b.position.x - c.w.crane.x) > 0.05);
+  assert.equal(b.cargo.loaded, false);
+  action(c, "rotateLeft", { angleDeg: 90 });
+  assert.ok(Math.abs(b.quaternion.y) > 0.1);
+  const v = b.velocity.length();
+  c.enqueue({ command: "release" }, { finish: () => {} });
+  step(c, 0.02);
+  assert.equal(c.w.holding, null);
+  assert.ok(b.velocity.length() > 0.01 || v > 0.01);
+});
+test("Stop cancels motors while gravity/time continue; pause holds complete scene", () => {
+  const c = start();
+  action(c, "grab");
+  c.enqueue({ command: "moveRight", distance: 10 }, { finish: () => {} });
+  step(c, 0.2);
+  c.enqueue({ command: "stop" }, { finish: () => {} });
+  const x = c.w.crane.x,
+    remaining = c.w.remainingMs;
+  step(c, 1);
+  assert.equal(c.w.crane.x, x);
+  assert.ok(c.w.remainingMs < remaining);
+  c.pause();
+  const before = c.snapshot();
+  step(c, 4);
+  assert.deepEqual(c.snapshot(), before);
+  c.resume();
+  assert.equal(c.active, null);
+  assert.equal(c.queue.length, 0);
+});
+test("only supported released cargo settles; final hold overlaps qualification", () => {
+  const c = start();
+  const id = c.w.cargo[0].id;
+  pose(c, id, [0, 1.01, -10]);
+  step(c, 1.2);
+  assert.equal(c.state().loaded, 1);
+  assert.equal(c.w.phase, "LOADING");
+  step(c, 1.2);
+  assert.equal(c.w.phase, "SUCCESS");
+  const snap = c.snapshot();
+  step(c, 10);
+  assert.deepEqual(c.snapshot(), snap);
+});
+test("hovering, tilted, held and overhanging cargo never count", () => {
+  for (const [pos, q] of [
+    [
+      [0, 10, -10],
+      [0, 0, 0, 1],
+    ],
+    [
+      [0, 1, -10],
+      [1, 0, 0, 0],
+    ],
+    [
+      [29, 1, -10],
+      [0, 0, 0, 1],
+    ],
+  ]) {
+    const c = start();
+    pose(c, c.w.cargo[0].id, pos, q);
+    step(c, 0.1);
+    assert.equal(c.state().loaded, 0);
+  }
+});
+test("counted cargo stays dynamic, wakes on hit and can be knocked overboard", () => {
+  const c = start(3),
+    first = c.w.cargo[0],
+    second = c.w.cargo[1];
+  const a = pose(c, first.id, [0, 1, -10]);
+  step(c, 1.5);
+  assert.equal(first.loaded, true);
+  assert.equal(a.type, C.Body.DYNAMIC);
+  const b = pose(c, second.id, [-4.1, 1, -10]);
+  b.velocity.set(15, 0, 0);
+  let peak = 0,
+    revoked = false;
+  for (let n = 0; n < 48; n++) {
+    step(c, 1 / 60);
+    peak = Math.max(peak, Math.abs(a.position.x));
+    revoked ||= !first.loaded;
+  }
+  assert.ok(peak > 0.05);
+  assert.ok(revoked);
+  pose(c, first.id, [0, -5, 6]);
+  step(c, 0.1);
+  assert.equal(c.w.lost, 1);
+  assert.equal(c.state().target, 3);
+});
+test("coherent held recovery has fresh context, paused motors and one attached instance", () => {
+  const c = start(4);
+  action(c, "grab");
+  action(c, "raise", { distance: 2 });
+  const old = c.context(),
+    saved = c.snapshot(),
+    r = new Crane({ saved });
+  assert.equal(r.w.phase, "PAUSED");
+  assert.notEqual(r.epoch, old.expectedModeEpoch);
+  assert.equal(r.w.holding, saved.holding);
+  assert.equal(r.physics.constraints.length, 1);
+  assert.equal(r.w.cargo.length, saved.cargo.length);
+  assert.equal(r.queue.length, 0);
+  assert.throws(() => r.assertContext(old), { error: "STALE_CONTEXT" });
+  r.resume();
+  step(r, 0.1);
+  assert.equal(r.w.holding, saved.holding);
+});
+test("operator pause remains operator-only through recovery", () => {
+  const c = start();
+  c.pause("admin");
+  const r = new Crane({ saved: c.snapshot() });
+  assert.throws(() => r.resume("host"), { error: "ADMIN_PAUSE" });
+  r.resume("admin");
+  assert.equal(r.w.phase, "LOADING");
+});
+test("deadline resolves support and loss before success and cannot award twice", () => {
+  const c = start();
+  pose(c, c.w.cargo[0].id, [0, 1, -10]);
+  c.w.remainingMs = 500;
+  step(c, 1);
+  assert.equal(c.w.phase, "TIMEOUT");
+  assert.equal(c.w.result.kind, "timeout");
+  const result = c.w.result;
+  step(c, 10);
+  assert.deepEqual(c.w.result, result);
+});
+test("motion locks are independent, omissions bind exact values and yaw allows 90", () => {
+  const r = { ...CRANE_DEFAULTS, horizontalLocked: true };
+  assert.equal(craneParameters({ command: "moveLeft" }, r).distance, 5);
+  assert.throws(
+    () => craneParameters({ command: "moveLeft", distance: 4 }, r),
+    { error: "CONTROL_VALUE_LOCKED" },
+  );
+  assert.equal(
+    craneParameters({ command: "rotateLeft", angleDeg: 90 }, r).angleDeg,
+    90,
+  );
+});
+test("seed corpus packs target without towers and on locked movement lattice", () => {
+  for (let n = 1; n <= 20; n++)
+    for (const horizontal of [1, 5, 7, 10]) {
+      const j = generateShip(`seed-${n}`, n, {
+        ...CRANE_DEFAULTS,
+        target: n,
+        horizontal,
+      });
+      assert.equal(j.manifest.length, n);
+      assert.equal(new Set(j.reference.map((p) => `${p.x}:${p.z}`)).size, n);
+      for (const p of j.reference) {
+        assert.ok(p.x > j.deck.minX + 4 && p.x < j.deck.maxX - 4);
+        assert.ok(p.z > j.deck.minZ + 1 && p.z < 0);
+        assert.ok(
+          Math.abs(
+            (p.x - j.pads[0].x) / horizontal -
+              Math.round((p.x - j.pads[0].x) / horizontal),
+          ) < 1e-8,
+        );
+      }
+    }
+});
+test("retry keeps seed and sizes, next ship changes layout and context", () => {
+  const c = start(6),
+    job = structuredClone(c.w.job),
+    round = c.w.roundId;
+  c.result("aborted");
+  c.start({ admin: true, retry: true });
+  assert.deepEqual(c.w.job, job);
+  assert.notEqual(c.w.roundId, round);
+  c.result("aborted");
+  c.start({ admin: true, next: true });
+  assert.notEqual(c.w.job.seed, job.seed);
+  assert.equal(c.w.job.index, job.index + 1);
+});
+
+test("a supported stable cargo stack counts without latched deliveries", () => {
+  const c = start(3);
+  const [a, b] = c.w.cargo;
+  pose(c, a.id, [0, 1.01, -10]);
+  pose(c, b.id, [0, 3.02, -10]);
+  step(c, 1.5);
+  assert.equal(c.state().loaded, 2);
+  pose(c, a.id, [15, 1.01, -10]);
+  step(c, 0.1);
+  assert.equal(c.w.cargo.find((x) => x.id === b.id).loaded, false);
+});
+test("two-second hold wins at deadline, last-step water loss invalidates it", () => {
+  const c = start();
+  const id = c.w.cargo[0].id;
+  pose(c, id, [0, 1.01, -10]);
+  step(c, 1.9);
+  c.w.remainingMs = 150;
+  step(c, 0.2);
+  assert.equal(c.w.phase, "SUCCESS");
+  const r = start();
+  pose(r, r.w.cargo[0].id, [0, 1.01, -10]);
+  step(r, 1.9);
+  r.w.remainingMs = 100;
+  pose(r, r.w.cargo[0].id, [0, -5, 5]);
+  step(r, 0.2);
+  assert.equal(r.w.phase, "TIMEOUT");
+  assert.equal(r.w.lost, 1);
+});
+test("recover replacement obligation and committed result without duplicate instances", () => {
+  const c = start(2),
+    id = c.w.cargo[0].id;
+  pose(c, id, [0, -5, 5]);
+  step(c, 0.1);
+  const saved = c.snapshot(),
+    r = new Crane({ saved });
+  assert.equal(r.w.lost, 1);
+  assert.equal(r.w.pending.length, saved.pending.length);
+  r.resume();
+  step(r, 4);
+  assert.equal(new Set(r.w.cargo.map((x) => x.jobId)).size, r.w.cargo.length);
+  assert.equal(r.w.lost, 1);
+  r.result("aborted");
+  const result = r.w.result,
+    restored = new Crane({ saved: r.snapshot() });
+  assert.deepEqual(restored.w.result, result);
+  assert.equal(restored.w.phase, "ABORTED");
+});
+test("accessible upside-down cargo is physically righted while hoisted in free space", () => {
+  const c = start();
+  const id = c.w.cargo[0].id,
+    pad = c.w.job.pads[0];
+  pose(c, id, [pad.x, 1.01, pad.z], [1, 0, 0, 0]);
+  assert.ok(c.candidate());
+  action(c, "grab");
+  action(c, "raise", { distance: 5 });
+  step(c, 6);
+  const b = c.bodies.get(id);
+  assert.ok(b.quaternion.vmult(new C.Vec3(0, 1, 0)).y > 0.8);
+  assert.ok(b.position.y > 2);
+  assert.equal(b.cargo.loaded, false);
+});
