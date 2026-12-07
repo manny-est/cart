@@ -92,7 +92,7 @@ export class CraneView {
       );
     }
     for (const p of j.pads) {
-      this.box([10, 0.06, 6], [p.x, 0.03, p.z], "#e5d397");
+      this.box([10, 0.06, 10], [p.x, 0.03, p.z], "#e5d397");
       this.label("PICKUP", [p.x, 0.8, p.z + 4]);
     }
     this.label("← LEFT · SHIP LENGTH · RIGHT →", [cx, 0.5, d.minZ - 4]);

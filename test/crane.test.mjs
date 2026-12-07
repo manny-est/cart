@@ -500,3 +500,5 @@ test("invalid duplicate or missing cargo obligations fail closed without saving 
     assert.deepEqual(bad, original);
   }
 });
+
+ test('replacement spawn checks the complete rotated long-container volume before choosing a pad',()=>{const c=start(2),[a,b]=c.w.cargo,first=c.w.job.pads[0],second=c.w.job.pads[1];c.w.job.manifest[0].size='long';a.size='long';c.w.job.initialYaw=Math.PI/2;pose(c,b.id,[first.x,1.01,first.z+5]);pose(c,a.id,[0,-5,5]);step(c,2.2);const replacement=c.w.cargo.find(x=>x.jobId===a.jobId);assert.ok(replacement);assert.equal(replacement.size,'long');assert.ok(Math.abs(replacement.position[0]-second.x)<.1);assert.ok(c.w.lost===1)});

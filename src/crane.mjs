@@ -529,8 +529,8 @@ export class Crane {
           return (
             a.lowerBound.x < pad.x + 5 &&
             a.upperBound.x > pad.x - 5 &&
-            a.lowerBound.z < pad.z + 3 &&
-            a.upperBound.z > pad.z - 3 &&
+            a.lowerBound.z < pad.z + 5 &&
+            a.upperBound.z > pad.z - 5 &&
             a.lowerBound.y < 4 &&
             a.upperBound.y > 0
           );
