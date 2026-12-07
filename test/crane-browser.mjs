@@ -4,6 +4,8 @@ import { Store } from "../src/store.mjs";
 import { readConfig } from "../src/config.mjs";
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import assert from "node:assert/strict";
 const app = await createApp(
   readConfig({
@@ -31,7 +33,7 @@ const browser = await chromium.launch({
   ],
 });
 const output =
-  process.env.CART_CRANE_TEST_OUTPUT ?? "/mnt/cart/tmp/crane-browser";
+  process.env.CART_CRANE_TEST_OUTPUT ?? join(tmpdir(),"cart-crane-browser");
 await mkdir(output, { recursive: true });
 const errors = [];
 try {

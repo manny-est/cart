@@ -93,6 +93,7 @@ jobs:
           npm run test:viewer-competitive
           node test/crane-browser.mjs
         env:
+          CART_CRANE_TEST_OUTPUT: ${{ runner.temp }}/cart-crane
           CART_COMPETITIVE_TEST_OUTPUT: ${{ runner.temp }}/cart-competitive
           CART_TEST_OUTPUT: ${{ runner.temp }}/cart-vs-viewer
       - name: Save browser evidence on failure
@@ -108,6 +109,7 @@ jobs:
             ${{ runner.temp }}/cart-playtest
             ${{ runner.temp }}/cart-hazards
             ${{ runner.temp }}/cart-competitive
+            ${{ runner.temp }}/cart-crane
             ${{ runner.temp }}/cart-vs-viewer
           retention-days: 3
           if-no-files-found: ignore
