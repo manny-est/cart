@@ -309,6 +309,7 @@ export class Crane {
     };
   }
   install() {
+    this.constraint=null; // A new scene must never retain the prior round's attachment.
     this.physics = new C.World({
       gravity: new C.Vec3(0, -12, 0),
       allowSleep: true,
