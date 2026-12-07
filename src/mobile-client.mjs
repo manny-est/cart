@@ -325,7 +325,7 @@ function renderHost() {
   const vs=state.mode==='vs',crane=state.mode==='crane';
   $('crane-host').hidden=!(crane&&state.isHost);
   $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
-  if(crane){$('guest-team').textContent=`Crane · shared machine${state.isHost?' · Host':''} · ${state.loaded}/${state.target} loaded · ${state.lost} lost · ${state.crane.holding?'Holding cargo':state.crane.candidate?'Grab ready':'Empty'}`;$('host-panel').hidden=true;
+  if(crane){$('guest-team').textContent=`Crane · shared machine${state.isHost?' · Host':''} · ${state.loaded}/${state.target} loaded · ${state.lost} lost · ${state.crane.holding?'Holding cargo':state.crane.candidate?'Grab ready':'Empty'}${state.crane.loadObstructed?' · Load obstructed: raise or move clear':''}`;$('host-panel').hidden=true;
     if(state.isHost){const frozen=!['LOBBY','SUCCESS','TIMEOUT','ABORTED'].includes(state.phase),r=state.setupRules;
       $('crane-host-status').textContent=`${state.phase} · ${state.membership.roster.length} participants · ${Math.ceil(state.remainingMs/1000)} seconds remaining${state.pauseAuthority==='admin'?' · Server admin pause':''}`;
       for(const k of ['target','minutes','horizontal','hoist','yaw','automatic','horizontalLocked','hoistLocked','yawLocked']){const el=$('crane-host-'+k);if(!document.activeElement?.closest('#crane-host-rules')){if(el.type==='checkbox')el.checked=r[k];else el.value=r[k]}el.disabled=frozen||!!state.settings.cranePolicy[k+'Locked']||k.endsWith('Locked')&&!!state.settings.cranePolicy[k]}

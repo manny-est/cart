@@ -550,6 +550,15 @@ export class Crane {
       crane: {
         ...w.crane,
         holding: w.holding,
+        loadObstructed:
+          !!w.holding &&
+          this.bodies.get(w.holding).quaternion.vmult(new C.Vec3(0, 1, 0)).y <
+            0.92 &&
+          this.physics.contacts.some(
+            (c) =>
+              c.bi === this.bodies.get(w.holding) ||
+              c.bj === this.bodies.get(w.holding),
+          ),
         holdingJobId: w.cargo.find((c) => c.id === w.holding)?.jobId ?? null,
         candidate: this.candidate(),
         moving: !!this.active,
@@ -674,10 +683,12 @@ export class Crane {
     };
     const [axis, sign] = axes[p.command];
     a.axis = axis;
+    a.start = h[axis];
     a.target =
       h[axis] +
       sign * (axis === "yaw" ? (p.angleDeg * Math.PI) / 180 : p.distance);
     a.speed = axis === "yaw" ? Math.PI / 3 : axis === "y" ? 4 : 10;
+    const requestedTarget = a.target;
     if (axis === "x")
       a.target = clamp(
         a.target,
@@ -691,6 +702,7 @@ export class Crane {
         this.w.job.dock.maxZ + 2,
       );
     if (axis === "y") a.target = clamp(a.target, 3, 19);
+    a.hitLimit = a.target !== requestedTarget;
     a.elapsed = 0;
   }
   step(dt) {
@@ -728,7 +740,17 @@ export class Crane {
       h[a.axis] += move;
       a.elapsed += dt;
       if (Math.abs(d) < 0.002 || a.elapsed > 5) {
-        a.finish("completed");
+        a.finish(
+          a.hitLimit ? "blocked" : "completed",
+          a.hitLimit ? "mechanical_limit" : undefined,
+          {
+            actualDistance:
+              a.axis === "yaw" ? 0 : Math.abs(h[a.axis] - a.start),
+            ...(a.axis === "yaw"
+              ? { actualAngleDeg: (Math.abs(h.yaw - a.start) * 180) / Math.PI }
+              : {}),
+          },
+        );
         this.active = null;
       }
     }

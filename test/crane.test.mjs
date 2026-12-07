@@ -451,3 +451,31 @@ test("capped later jobs retain seeded geometry and transfer variation, including
   );
   for (const j of jobs) assert.ok(validShip(j, r));
 });
+
+test("rail and hoist limits report blocked execution with actual travel, without replay", () => {
+  const c = start();
+  c.w.crane.x = c.w.job.deck.maxX;
+  let result;
+  c.enqueue(
+    { command: "moveRight", distance: 10 },
+    {
+      finish: (status, reason, details) =>
+        (result = { status, reason, ...details }),
+    },
+  );
+  step(c, 1);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reason, "mechanical_limit");
+  assert.equal(result.actualDistance, 2);
+  c.enqueue(
+    { command: "lower", distance: 2 },
+    {
+      finish: (status, reason, details) =>
+        (result = { status, reason, ...details }),
+    },
+  );
+  step(c, 0.1);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.actualDistance, 0);
+  assert.equal(c.queue.length, 0);
+});

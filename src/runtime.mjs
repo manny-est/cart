@@ -164,7 +164,7 @@ export class Runtime {
     this.coop.persist(player);this.players.set(key,player);
     const receipt={id:randomUUID(),status:'accepted',acceptedAt:now,nextAllowedAt:player.nextAllowedAt,mode:'crane',modeEpoch:this.crane.epoch,roundId:this.crane.w.roundId,attemptId:this.crane.w.attemptId};
     const r={...receipt,user:name,command:p.command,parameters:Object.fromEntries(['distance','angleDeg','durationMs','enabled'].filter(k=>p[k]!==undefined).map(k=>[k,p[k]])),sequence:++this.coop.sequence,actualDistance:0};this.results.set(r.id,r);this.feed.push(r);
-    this.crane.enqueue(p,{owner:owner??key,finish:(status,reason)=>{r.status=status;if(reason)r.reason=reason;this.onEvent({type:'result',command:r})}});
+    this.crane.enqueue(p,{owner:owner??key,finish:(status,reason,details={})=>{r.status=status;Object.assign(r,details);if(reason)r.reason=reason;this.onEvent({type:'result',command:r})}});
     if(body.requestId)this.retries.set(`${key}:${body.requestId}`,{fingerprint,receipt,acceptedAt:now});
     if(!owner&&!options.diagnostic)this.members.integrationActivity(key);this.onEvent({type:'accepted',command:r});return receipt;
   }
