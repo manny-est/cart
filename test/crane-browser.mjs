@@ -187,6 +187,11 @@ try {
       geometries + 12,
     "Repeated rounds dispose outgoing geometry",
   );
+  await operator('crane-policy',{horizontal:7,horizontalLocked:true});await operator('crane',{action:'start'});
+  await b.waitForFunction(()=>document.querySelector('#guest-locks').textContent.includes('Horizontal fixed at 7 units by server admin'));
+  await operator('crane',{action:'endRound'});await operator('crane-policy',{horizontal:5,horizontalLocked:false});
+  await b.locator('#crane-host').evaluate(n=>n.open=true);await b.waitForFunction(()=>!document.querySelector('#crane-host-horizontalLocked').disabled);await b.locator('#crane-host-horizontalLocked').check();await b.locator('#crane-host-rules button').click();await b.locator('[data-crane-action="start"]').click();
+  await b.waitForFunction(()=>document.querySelector('#guest-locks').textContent.includes('Host round rules'));await operator('crane',{action:'endRound'});
   await operator("mode", { mode: "coop" });
   await viewer.waitForFunction(() => window.cartView().state.mode === "coop");
   app.game.coop.world.phase='FALLING';app.game.coop.world.phaseSince=Date.now();

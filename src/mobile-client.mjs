@@ -46,7 +46,7 @@ function setState(next) {
   $('guest-battery').parentElement.firstChild.textContent=crane?'Time ':'Battery ';
   document.querySelector('.phone-footnote').textContent=crane?'One press, one command. Stop holds the load; swing, gravity and time continue. Pause freezes the scene.':'One press, one command. Steering stays where you leave it. Everyone shares this cart.';
   $('cart-phone-pad').hidden=crane;$('crane-phone-pad').hidden=!crane;$('crane-hoist-option').hidden=!crane;
-  if(crane){next.settings.moveDistance={min:1,max:10,default:next.rules.horizontal,locked:next.rules.horizontalLocked,lockSource:'round'};next.settings.steering={min:1,max:90,default:next.rules.yaw,locked:next.rules.yawLocked,lockSource:'round'};const hoist=$('guest-hoist');if(!hoist.options.length||hoist.dataset.rule!==JSON.stringify(next.rules)){hoist.replaceChildren();for(const v of [...new Set([next.rules.hoist,1,2,3,4,5])]){const o=document.createElement('option');o.value=v;o.textContent=`${v} units`;hoist.append(o)}hoist.value=next.rules.hoist;hoist.disabled=next.rules.hoistLocked;hoist.dataset.rule=JSON.stringify(next.rules)}}
+  if(crane){next.settings.moveDistance={min:1,max:10,default:next.rules.horizontal,locked:next.rules.horizontalLocked,lockSource:next.settings.cranePolicy.horizontalLocked?'server':'host'};next.settings.steering={min:1,max:90,default:next.rules.yaw,locked:next.rules.yawLocked,lockSource:next.settings.cranePolicy.yawLocked?'server':'host'};const hoist=$('guest-hoist');if(!hoist.options.length||hoist.dataset.rule!==JSON.stringify(next.rules)){hoist.replaceChildren();for(const v of [...new Set([next.rules.hoist,1,2,3,4,5])]){const o=document.createElement('option');o.value=v;o.textContent=`${v} units`;hoist.append(o)}hoist.value=next.rules.hoist;hoist.disabled=next.rules.hoistLocked;hoist.dataset.rule=JSON.stringify(next.rules)}}
   const signature = JSON.stringify(next.settings);
   if (signature !== optionsSignature) {
     for (const [id, values, rule, unit] of [
@@ -70,7 +70,7 @@ function setState(next) {
   }
   const lockMessages=[];
   for(const [label,rule,unit] of [[state.mode==='crane'?'Horizontal':'Movement',state.settings.moveDistance,'units'],[state.mode==='crane'?'Rotation':'Steering',state.settings.steering,'degrees']])
-    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?'Host match rules':'server admin'}.`);
+    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?(state.mode==='crane'?'Host round rules':'Host match rules'):'server admin'}.`);
   if(state.competition?.serverGooseLockedOff)lockMessages.push('Server admin locks VS saves off.');
   else if(state.mode==='vs'&&!state.competition?.rules.gooseEnabled)lockMessages.push('VS goose saves are off.');
   if(state.goose?.lastRefund&&!state.goose.used&&state.goose.honks===19)lockMessages.push('Goose rescue refunded: no route before driving.');
@@ -322,7 +322,7 @@ setInterval(() => {
 }, 100);
 
 function renderHost() {
-  const vs=state.mode==='vs',crane=state.mode==='crane';
+  const vs=state.mode==='vs',crane=state.mode==='crane';document.body.dataset.team=vs?state.teamId:'';
   $('crane-host').hidden=!(crane&&state.isHost);
   $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
   if(crane){$('guest-team').textContent=`Crane · shared machine${state.isHost?' · Host':''} · ${state.loaded}/${state.target} loaded · ${state.lost} lost · ${state.crane.holding?'Holding cargo':state.crane.candidate?'Grab ready':'Empty'}${state.crane.loadObstructed?' · Load obstructed: raise or move clear':''}`;$('host-panel').hidden=true;
