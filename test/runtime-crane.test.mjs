@@ -105,6 +105,7 @@ test("Crane mobile host transfer revokes authority without changing shared turn 
     a = await f.guest("A"),
     b = await f.guest("B");
   assert.equal(a.state.isHost, true);
+  assert.equal(a.state.cargo,undefined);assert.equal(a.state.events,undefined);assert.equal(a.state.job.deck,undefined);
   assert.equal(b.state.isHost, false);
   ok(await f.host(a, "start"));
   f.tick(3.1);

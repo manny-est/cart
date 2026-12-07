@@ -586,7 +586,7 @@ export class Crane {
       pauseAuthority: w.pauseAuthority,
       rules: w.rules,
       setupRules: w.setupRules,
-      events: this.events,
+      events: geometry?this.events:undefined,
     };
   }
   checkAdmission(p) {
