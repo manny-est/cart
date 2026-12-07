@@ -134,7 +134,7 @@ export function generateShip(seed, index, rules, { fallback = false } = {}) {
   const n = rules.automatic ? 8 + (index % 5) : rules.target,
     step = rules.horizontal;
   const variation = () =>
-    index === 1 || fallback ? 0 : Math.floor(rand() * 3);
+    index === 1 || fallback ? 0 : Math.floor(rand() * 5);
   // Reference centers lie on the actual control lattice, including exact locks.
   const stride =
       Math.ceil((fallback ? 12 : 9 + Math.min(4, index) + variation()) / step) *
