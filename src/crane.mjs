@@ -919,7 +919,7 @@ export class Crane {
       fail("INVALID_PHASE", "Pause a loading round.");
     if (this.w.phase !== "PAUSED") {
       this.w.pausedPhase = this.w.phase;
-      this.w.phase = "PAUSED";
+      this.w.phase = "PAUSED";this.w.attemptId=uuid();
     }
     if (authority === "admin" || this.w.pauseAuthority !== "admin")
       this.w.pauseAuthority = authority;

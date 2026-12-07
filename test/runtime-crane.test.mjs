@@ -294,3 +294,5 @@ test("populated Cart saves and coherent held Crane checkpoint survive file-backe
 });
 
  test('host cannot end a Crane round before it starts or repeat a committed end',async t=>{const f=await fixture(t),g=await f.guest('Phase host');ok(await f.host(g,'endRound'),409);assert.equal(f.app.game.crane.w.phase,'LOBBY');ok(await f.host(g,'start'));ok(await f.host(g,'endRound'));const result=f.app.game.crane.w.result.id;ok(await f.host(g,'endRound'),409);assert.equal(f.app.game.crane.w.result.id,result)});
+
+ test('a pre-pause unaccepted press cannot execute after Resume or spend a fresh turn',async t=>{const f=await fixture(t),g=await f.guest('Paused pilot');ok(await f.host(g,'start'));f.tick(3.1);const old=f.command(await f.controller(g),'raise');ok(await f.host(g,'pause'));ok(await f.host(g,'resume'));const s=await f.controller(g);ok(await f.post('mobile/commands',old,g.headers),409);assert.equal((await f.controller(g)).nextAllowedAt,0);ok(await f.post('mobile/commands',f.command(s,'raise'),g.headers),202)});
