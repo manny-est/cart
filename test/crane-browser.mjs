@@ -79,9 +79,27 @@ try {
   await viewer.locator("#sound").click();
   await viewer.locator("#music").click();
   await a.screenshot({ path: output + "/phone.png" });
+  const verifyQr = async () => {
+    const qr = viewer.locator("[data-join-qr]");
+    await qr.evaluate(async (image) => {
+      await image.decode();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    assert.equal(await viewer.locator("[data-join-link]").getAttribute("href"), url + "/join");
+    assert.ok(await qr.evaluate((image) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 0 && value < 128);
+    }), "QR retains its dark modules across lighting changes");
+  };
+  await verifyQr();
   await viewer.screenshot({ path: output + "/viewer.png" });
   app.game.crane.w.job.dark = true;
   await viewer.waitForFunction(() => document.body.classList.contains("dark"));
+  await verifyQr();
   await viewer.screenshot({ path: output + "/night.png" });
   app.game.crane.w.job.dark = false;
   await a.locator("#crane-host-guest").selectOption({ label: "Harbor Two" });

@@ -1,3 +1,5 @@
+> Unreleased Crane review: [candidate checkpoint](CRANE_STATUS.md). Owner testing and explicit approval are required before any release or production change. The 2.1.0 release record below remains the current production baseline.
+
 # Current checkpoint — Cart 2.1.0 complete
 
 Completed 2026-12-06. [PR #5](https://github.com/manny-est/cart/pull/5) merged normally; immutable release/source `c33b2eda03db5c5b87de2d01edc4f8fff7b7579abc3b2297e981c6a222ade1f1`, tag `v2.1.0`. [PR CI](https://github.com/manny-est/cart/actions/runs/47693415338), [main CI](https://github.com/manny-est/cart/actions/runs/47694404082), and [release CI](https://github.com/manny-est/cart/actions/runs/47694410257) passed, including native linux/amd64 and linux/arm64. Final source tree matches the tested PR tree. This checkpoint/screenshot update is documentation only; no tag or numbered image was overwritten.

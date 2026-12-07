@@ -61,3 +61,5 @@ For a future approved upgrade, take a consistent SQLite/config backup and retain
 7. Try ten loads with a small group; assess clarity/swing/music on actual phones and speakers. Report approval or specific changes against the exact candidate identity.
 
 See [acceptance evidence](CRANE_ACCEPTANCE.md) and [checkpoint](CRANE_STATUS.md). Private preview addresses, credentials and exact lifecycle commands are supplied outside this public checkout.
+
+Synthetic candidate screenshots: [day viewer](images/crane-review.png), [night viewer](images/crane-review-night.png), [stable success](images/crane-review-success.png). These contain only disposable test data and an example hostname.
