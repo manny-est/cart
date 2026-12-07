@@ -218,23 +218,64 @@ export class Crane {
   }
   validateSnapshot() {
     const w = this.w;
-    if (
-      w.schema !== 1 ||
-      !w.job?.manifest?.length ||
-      !Array.isArray(w.cargo) ||
-      w.cargo.length > w.job.manifest.length ||
-      new Set(w.cargo.map((c) => c.jobId)).size !== w.cargo.length ||
-      w.cargo.some(
-        (c) =>
-          ![
-            ...c.position,
-            ...c.velocity,
-            ...c.quaternion,
-            ...c.angularVelocity,
-          ].every(Number.isFinite),
-      ) ||
-      (w.holding && !w.cargo.some((c) => c.id === w.holding))
-    )
+    let valid = false;
+    try {
+      const manifest = w.job.manifest,
+        ids = new Map(manifest.map((j) => [j.id, j.size]));
+      const obligations = [
+        ...w.cargo.map((c) => c.jobId),
+        ...w.pending.map((p) => p.jobId),
+      ];
+      const vector = (v, n) =>
+        Array.isArray(v) && v.length === n && v.every(Number.isFinite);
+      valid =
+        w.schema === 1 &&
+        manifest.length >= 1 &&
+        manifest.length <= 20 &&
+        ids.size === manifest.length &&
+        [...ids.values()].every((s) => ["short", "long"].includes(s)) &&
+        [
+          "LOBBY",
+          "COUNTDOWN",
+          "LOADING",
+          "PAUSED",
+          "SUCCESS",
+          "TIMEOUT",
+          "ABORTED",
+        ].includes(w.phase) &&
+        obligations.length === manifest.length &&
+        new Set(obligations).size === manifest.length &&
+        obligations.every((id) => ids.has(id)) &&
+        new Set(w.cargo.map((c) => c.id)).size === w.cargo.length &&
+        w.cargo.every(
+          (c) =>
+            typeof c.id === "string" &&
+            c.id &&
+            ids.get(c.jobId) === c.size &&
+            vector(c.position, 3) &&
+            vector(c.velocity, 3) &&
+            vector(c.quaternion, 4) &&
+            vector(c.angularVelocity, 3) &&
+            Math.abs(Math.hypot(...c.quaternion) - 1) < 0.05 &&
+            Number.isFinite(c.stableMs) &&
+            c.stableMs >= 0,
+        ) &&
+        w.pending.every((p) => Number.isFinite(p.readyAt) && p.readyAt >= 0) &&
+        (!w.holding || w.cargo.some((c) => c.id === w.holding)) &&
+        ["x", "y", "z", "yaw"].every((k) => Number.isFinite(w.crane[k])) &&
+        w.crane.y >= 3 &&
+        w.crane.y <= 19 &&
+        Number.isFinite(w.remainingMs) &&
+        w.remainingMs >= 0 &&
+        Number.isFinite(w.elapsedMs) &&
+        w.elapsedMs >= 0 &&
+        Number.isFinite(w.countdownMs) &&
+        w.countdownMs >= 0 &&
+        validShip(w.job, craneRules({}, w.rules));
+    } catch {
+      valid = false;
+    }
+    if (!valid)
       fail(
         "INVALID_CRANE_SAVE",
         "Crane snapshot is invalid; retain data and explicitly restart the round.",
@@ -586,7 +627,7 @@ export class Crane {
       pauseAuthority: w.pauseAuthority,
       rules: w.rules,
       setupRules: w.setupRules,
-      events: geometry?this.events:undefined,
+      events: geometry ? this.events : undefined,
     };
   }
   checkAdmission(p) {

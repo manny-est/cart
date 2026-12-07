@@ -479,3 +479,24 @@ test("rail and hoist limits report blocked execution with actual travel, without
   assert.equal(result.actualDistance, 0);
   assert.equal(c.queue.length, 0);
 });
+
+test("invalid duplicate or missing cargo obligations fail closed without saving or mutating the snapshot", () => {
+  const c = start(4),
+    saved = c.snapshot();
+  for (const change of [
+    (w) => w.pending.push({ ...w.pending[0] }),
+    (w) => w.pending.pop(),
+    (w) => (w.cargo[0].quaternion = [0, 0, 0, 0]),
+  ]) {
+    const bad = structuredClone(saved);
+    change(bad);
+    const original = structuredClone(bad);
+    let saves = 0;
+    assert.throws(() => new Crane({ saved: bad, persist: () => saves++ }), {
+      error: "INVALID_CRANE_SAVE",
+      status: 503,
+    });
+    assert.equal(saves, 0);
+    assert.deepEqual(bad, original);
+  }
+});
