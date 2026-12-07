@@ -131,15 +131,20 @@ export class CraneView {
   reset() {
     const d = this.deck;
     if (!d) return;
-    const z = (d.minZ + 28) / 2;
+    const z = (d.minZ + this.dockMax) / 2;
     this.controls.target.set(0, 1, z);
     this.camera.position.set(65, 85, 85 + z);
-    this.camera.zoom = 0.8;
+    this.controls.minZoom = 0.25;
+    this.camera.zoom = Math.min(
+      0.8,
+      80 / (Math.max(d.maxX - d.minX, this.dockMax - d.minZ) + 40),
+    );
     this.camera.updateProjectionMatrix();
     this.controls.update();
   }
   update(s) {
     this.deck = s.job.deck;
+    this.dockMax = s.job.dock.maxZ;
     if (this.roundId !== s.roundId) {
       if (this.roundId) {
         this.dispose();

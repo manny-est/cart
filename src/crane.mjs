@@ -133,11 +133,16 @@ export function generateShip(seed, index, rules, { fallback = false } = {}) {
   };
   const n = rules.automatic ? 8 + (index % 5) : rules.target,
     step = rules.horizontal;
+  const variation = () =>
+    index === 1 || fallback ? 0 : Math.floor(rand() * 3);
   // Reference centers lie on the actual control lattice, including exact locks.
   const stride =
-      Math.ceil((fallback ? 12 : 9 + Math.min(4, index)) / step) * step,
+      Math.ceil((fallback ? 12 : 9 + Math.min(4, index) + variation()) / step) *
+      step,
     depth =
-      Math.ceil((fallback ? 8 : 5 + Math.min(3, index - 1)) / step) * step;
+      Math.ceil(
+        (fallback ? 8 : 5 + Math.min(3, index - 1) + variation()) / step,
+      ) * step;
   const xs = Array.from({ length: 5 }, (_, i) => (i - 2) * stride),
     zs = Array.from({ length: 4 }, (_, i) => -depth * (i + 1));
   const manifest = Array.from({ length: n }, (_, i) => ({
@@ -145,9 +150,12 @@ export function generateShip(seed, index, rules, { fallback = false } = {}) {
     size:
       i > 1 && rand() < Math.min(0.6, 0.15 + index * 0.04) ? "long" : "short",
   }));
+  const transfer =
+    Math.ceil((20 + Math.min(10, index - 1)) / step) * step +
+    variation() * step;
   const pads = [
-    { x: xs[0], z: Math.ceil((20 + Math.min(10, index - 1)) / step) * step },
-    { x: xs[1], z: Math.ceil((20 + Math.min(10, index - 1)) / step) * step },
+    { x: xs[0], z: transfer },
+    { x: xs[1], z: transfer },
   ];
   const job = {
     seed,

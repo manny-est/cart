@@ -440,3 +440,14 @@ test("fresh rounds reset horn suppression and contact timing without replaying o
   action(c, "honk");
   assert.equal(c.events.filter((e) => e.type === "honk").length, 1);
 });
+
+test("capped later jobs retain seeded geometry and transfer variation, including locked lattices", () => {
+  const r = { ...CRANE_DEFAULTS, horizontal: 5, horizontalLocked: true };
+  const jobs = Array.from({ length: 20 }, (_, i) =>
+    generateShip(`later-${i}`, 30, r),
+  );
+  assert.ok(
+    new Set(jobs.map((j) => JSON.stringify([j.deck, j.pads]))).size > 4,
+  );
+  for (const j of jobs) assert.ok(validShip(j, r));
+});
