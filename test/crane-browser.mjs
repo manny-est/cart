@@ -162,6 +162,7 @@ try {
     () => window.cartView().state.phase === "SUCCESS",
   );
   await viewer.locator("#celebration").getByText("SHIP LOADED!").waitFor();
+  await viewer.waitForFunction(()=>window.cartView().audio.played.shipWin===1);
   await viewer.screenshot({ path: output + "/success.png" });
   const geometries = await viewer.evaluate(
     () => window.cartView().renderPerformance.geometries,

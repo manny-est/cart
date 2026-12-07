@@ -73,6 +73,7 @@ export class CartSound {
     if(type==='grab'||type==='release'){this.tone(900,180,.1,.07,'square');return}
     if(type==='splash'){this.tone(140,40,.45,.12,'sawtooth');return}
     if(type==='settled'){this.tone(600,800,.13,.06);return}
+    if(type==='shipHorn'){this.tone(110,110,.45,.1,'triangle');this.tone(147,147,.4,.07,'sine');return}
     if (type === 'honk') {
       this.tone(330, 330, Math.min(1, durationMs / 1000), .09);
       this.tone(415, 415, Math.min(1, durationMs / 1000), .08);
@@ -82,7 +83,8 @@ export class CartSound {
     } else if (type === 'fall') this.tone(950, 100, .7, .12, 'sine');
     else if (type === 'respawn' || type === 'recharge') {
       this.tone(220, 440, .18, .09); this.tone(440, 660, .18, .08, 'triangle', .14);
-    } else if (type === 'finish' || type === 'win') {
+    } else if (type === 'finish' || type === 'win' || type==='shipWin') {
+      if(type==='shipWin'){this.tone(110,110,.55,.1,'triangle');this.tone(147,147,.5,.07,'sine');}
       [392, 494, 587, 784].forEach((f, i) => this.tone(f, f, .24, .08, 'triangle', i * .11));
       // Filtered noise provides a brief original applause texture.
       if (this.voices.size < 12) this.applause();
@@ -136,6 +138,8 @@ export class CartSound {
     if (!this.live || !this.enabled || (state?.serverTime && state.serverTime - at > 1500)) return;
     let type = e.type === 'effect' ? e.effect : e.type;
     if (type === 'result') type = e.winner ? 'win' : 'draw';
+    if(state?.mode==='crane'&&type==='win')type='shipWin';
+    if(state?.mode==='crane'&&type==='honk')type='shipHorn';
     if (type === 'contact' || type === 'blocked') {
       if (at - this.lastContact < 180) return;
       this.lastContact = at;
