@@ -38,6 +38,7 @@ function pose(c, id, pos, q = [0, 0, 0, 1]) {
 test("Crane dock manifest is fixed, bodies and pad supply are bounded", () => {
   const c = start(10);
   assert.equal(c.w.job.manifest.length, 10);
+  assert.equal(c.state().pendingSupply.length, 8);
   assert.equal(c.bodies.size, 2);
   const id = c.w.cargo[0].id,
     job = c.w.cargo[0].jobId,

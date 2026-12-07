@@ -508,6 +508,8 @@ export class Crane {
       this.event("supply");
       changed = true;
     }
+    this.waitingForPad =
+      this.w.pending.some((p) => p.readyAt <= this.w.elapsedMs) && !changed;
     return changed;
   }
   context() {
@@ -537,12 +539,22 @@ export class Crane {
       crane: {
         ...w.crane,
         holding: w.holding,
+        holdingJobId: w.cargo.find((c) => c.id === w.holding)?.jobId ?? null,
         candidate: this.candidate(),
         moving: !!this.active,
         queueDepth: this.queue.length,
       },
       job: geometry ? copy(w.job) : { index: w.job.index, dark: w.job.dark },
       cargo: geometry ? copy(w.cargo) : undefined,
+      pendingSupply: geometry
+        ? w.pending.map((p) => ({
+            jobId: p.jobId,
+            remainingDelayMs: Math.max(0, p.readyAt - w.elapsedMs),
+          }))
+        : undefined,
+      pendingCount: w.pending.length,
+      waitingForPad: !!this.waitingForPad,
+      activeElapsedMs: w.elapsedMs,
       target: w.job.manifest.length,
       loaded: w.cargo.filter((c) => c.loaded).length,
       settling: w.cargo.filter((c) => c.stableMs > 0 && !c.loaded).length,

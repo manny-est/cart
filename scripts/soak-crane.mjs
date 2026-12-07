@@ -136,6 +136,10 @@ try {
     assert.equal(r.status, 200);
     assert.equal(s.mode, "crane");
     metrics.maxBodies = Math.max(metrics.maxBodies, s.cargo.length);
+    metrics.maxPending = Math.max(
+      metrics.maxPending,
+      s.pendingSupply?.length ?? 0,
+    );
     metrics.maxQueue = Math.max(metrics.maxQueue, s.crane.queueDepth);
     metrics.maxEvents = Math.max(metrics.maxEvents, s.events.length);
     assert.ok(
