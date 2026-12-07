@@ -50,8 +50,9 @@ export class Runtime {
   }
   playerList(){return this.coop.playerList()}
   effectivePolicy(){return this.mode==='vs'&&this.engine.world.rulesFrozen?this.engine.world.rules:this.policy}
+  craneMembership(){const m=this.members.state();return {...m,roster:m.roster.map(p=>({...p,teamId:null,cartId:'crane'})),host:m.host?{...m.host,teamId:null,cartId:'crane'}:null};}
   state(){
-    if(this.mode==='crane'){this.cleanup();return {...this.crane.state(),serverControlPolicy:this.policy,feed:this.feed,membership:this.members.state(),modePolicy:this.modePolicy,reviewLabel:this.config.reviewLabel??null};}
+    if(this.mode==='crane'){this.cleanup();return {...this.crane.state(),serverControlPolicy:this.policy,feed:this.feed,membership:this.craneMembership(),modePolicy:this.modePolicy,reviewLabel:this.config.reviewLabel??null};}
     if(this.mode!=='vs')return {...this.coop.state(),schemaVersion:2,mode:'coop',modeEpoch:this.modeEpoch,modePolicy:this.modePolicy,reviewLabel:this.config.reviewLabel??null,controlPolicy:this.policy,serverControlPolicy:this.policy};
     this.cleanup();const s=this.engine.state(),m=this.members.state();
     if(!this.ready)s.phase="ERROR";
@@ -66,7 +67,7 @@ export class Runtime {
   guestLeft(s,reason='left'){if(this.members.active)this.members.removeSession(s.id,reason)}
   controller(s){
     this.guestTouch(s);
-    if(this.mode==='crane'){const snap=this.crane.state({geometry:false}),m=this.members.memberForSession(s.id),p=this.players.get(this.guest(s).key);return {...snap,name:s.identity.name,isHost:this.members.hostSessionId===s.id,membership:this.members.state(),memberId:m.id,phase:snap.phase==='LOADING'?'ACTIVE':snap.phase,level:snap.job.index,runId:this.world.runId,levelInstanceId:snap.roundId,battery:{remainingSeconds:Math.ceil(snap.remainingMs/1000)},steering:0,nextAllowedAt:p?.nextAllowedAt??0,cooldownMs:this.config.cooldownMs,lastRequestId:s.lastRequestId??null,lastCommand:this.results.get(s.lastId)??null,settings:this.settings(),modePolicy:this.modePolicy};}
+    if(this.mode==='crane'){const snap=this.crane.state({geometry:false}),m=this.members.memberForSession(s.id),p=this.players.get(this.guest(s).key);return {...snap,name:s.identity.name,isHost:this.members.hostSessionId===s.id,membership:this.craneMembership(),memberId:m.id,phase:snap.phase==='LOADING'?'ACTIVE':snap.phase,level:snap.job.index,runId:this.world.runId,levelInstanceId:snap.roundId,battery:{remainingSeconds:Math.ceil(snap.remainingMs/1000)},steering:0,nextAllowedAt:p?.nextAllowedAt??0,cooldownMs:this.config.cooldownMs,lastRequestId:s.lastRequestId??null,lastCommand:this.results.get(s.lastId)??null,settings:this.settings(),modePolicy:this.modePolicy};}
     if(this.mode!=='vs')return null;
     const m=this.members.memberForSession(s.id),snapshot=this.state(),c=snapshot.carts.find(c=>c.id===m.teamId),p=this.players.get(this.guest(s).key),result=this.results.get(s.lastId);
     return {mode:'vs',modeEpoch:this.modeEpoch,modePolicy:this.modePolicy,reviewLabel:this.config.reviewLabel??null,serverTime:this.now(),name:s.identity.name,teamId:m.teamId,memberId:m.id,
@@ -86,7 +87,7 @@ export class Runtime {
     const {key,name}=validate({payload:{...body,command:'stop'}},this.config);
     this.members.join({key,name,kind:'integration'});return this.integrationState(key);
   }
-  integrationState(key){const m=this.members.memberForKey(key);return {member:this.members.publicMember(m),context:this.mode==='crane'?this.crane.context():{...this.engine.context(m.teamId),expectedMode:'vs',expectedModeEpoch:this.modeEpoch},membershipRevision:this.members.state().revision}}
+  integrationState(key){const m=this.members.memberForKey(key);return {member:this.mode==='crane'?{...this.members.publicMember(m),teamId:null,cartId:'crane'}:this.members.publicMember(m),context:this.mode==='crane'?this.crane.context():{...this.engine.context(m.teamId),expectedMode:'vs',expectedModeEpoch:this.modeEpoch},membershipRevision:this.members.state().revision}}
   admit(body,owner=null,options={}){
     this.ensureReady();const validated=validate(body,this.config,true);this.cleanup();
     const earlier=body.requestId&&this.retries.get(`${validated.key}:${body.requestId}`);
@@ -210,6 +211,7 @@ export class Runtime {
     const {action}=body;
     if(authority==='admin'&&!body.context)body={...body,context:this.members.context()};
     if(action==='transfer')return authority==='admin'?this.members.assignHost(body.targetId):this.members.transfer(sessionId,body.targetId,body.context);
+    if(this.mode==='crane'&&['team','shuffle'].includes(action))fail(409,'WRONG_MODE','Crane is cooperative; all players share one machine.');
     if(action==='team')return this.members.setTeam(sessionId,body.targetId,body.teamId,body.context,{admin:authority==='admin'});
     if(action==='shuffle')return this.members.shuffle(sessionId,body.context,{admin:authority==='admin'});
     if(this.mode==='crane'){

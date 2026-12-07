@@ -6,6 +6,9 @@ export class CraneView {
     this.camera = camera;
     this.controls = controls;
     this.cargo = new Map();
+    this.seen = new Set();
+    this.splashes = [];
+    this.live = false;
     this.materials = [];
     this.geometries = [];
     this.root = new THREE.Group();
@@ -137,7 +140,56 @@ export class CraneView {
   }
   update(s) {
     this.deck = s.job.deck;
-    if (this.roundId !== s.roundId) this.build(s);
+    if (this.roundId !== s.roundId) {
+      if (this.roundId) {
+        this.dispose();
+        this.root = new THREE.Group();
+        this.scene.add(this.root);
+        this.geometries = [];
+        this.materials = [];
+        this.seen.clear();
+        this.live = false;
+      }
+      this.build(s);
+    }
+    for (const e of s.events ?? []) {
+      if (this.seen.has(e.id)) continue;
+      this.seen.add(e.id);
+      if (
+        this.live &&
+        e.type === "splash" &&
+        e.position &&
+        s.serverTime - e.at < 1500 &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        const geometry = new THREE.TorusGeometry(1, 0.1, 4, 16),
+          material = new THREE.MeshBasicMaterial({
+            color: "#e2f1de",
+            transparent: true,
+            opacity: 0.6,
+          }),
+          mesh = new THREE.Mesh(geometry, material);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(e.position[0], -3.65, e.position[2]);
+        this.root.add(mesh);
+        this.splashes.push({ mesh, at: e.at });
+      }
+    }
+    while (this.seen.size > 128)
+      this.seen.delete(this.seen.values().next().value);
+    this.live = true;
+    this.splashes = this.splashes.filter((p, i) => {
+      const age = (s.serverTime - p.at) / 900;
+      if (age >= 1 || i < this.splashes.length - 12) {
+        this.root.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        return false;
+      }
+      p.mesh.scale.setScalar(1 + age * 3);
+      p.mesh.material.opacity = 0.6 * (1 - age);
+      return true;
+    });
     const h = s.crane;
     this.bridge.position.z = h.z;
     this.trolley.position.set(h.x, 23.2, h.z);
@@ -171,6 +223,7 @@ export class CraneView {
         this.root.remove(g);
         g.traverse((o) => {
           o.geometry?.dispose();
+          this.geometries = this.geometries.filter((g) => g !== o.geometry);
           if (o.material) {
             o.material.dispose();
             this.materials = this.materials.filter((m) => m !== o.material);
@@ -202,6 +255,11 @@ export class CraneView {
     }
   }
   dispose() {
+    for (const p of this.splashes) {
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+    }
+    this.splashes = [];
     this.scene.remove(this.root);
     this.root.traverse((o) => o.material?.map?.dispose());
     for (const g of this.geometries) g.dispose();

@@ -1,0 +1,30 @@
+# Local owner preview only. Never point this project at production data/config.
+name: cart-crane-review
+services:
+  crane-review:
+    image: ${CART_REVIEW_IMAGE:?Set a locally built Crane review image}
+    container_name: cart-crane-review
+    network_mode: bridge
+    ports:
+      - "${CART_REVIEW_PORT:-3001}:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Use independent preview credentials}
+      API_TOKEN: ${API_TOKEN:?Use independent preview credentials}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set preview LAN origin including port}
+      MOBILE_JOIN_ENABLED: "true"
+      COOKIE_NAMESPACE: cart_crane_review
+      REVIEW_LABEL: ${REVIEW_LABEL:-CRANE REVIEW - NOT PRODUCTION}
+    volumes:
+      - crane-review-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 1
+    pids_limit: 128
+    restart: unless-stopped
+volumes:
+  crane-review-data:
+    name: cart_crane_review_data

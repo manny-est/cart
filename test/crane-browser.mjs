@@ -65,7 +65,7 @@ try {
   await a.locator('[data-crane-action="start"]').click();
   await a.waitForFunction(
     () =>
-      document.querySelector("#guest-ready").textContent === "Ready to drive",
+      document.querySelector("#guest-ready").textContent === "Ready to load",
   );
   await a.locator('[data-guest-command="grab"]').click();
   await a.waitForFunction(() =>
@@ -101,6 +101,92 @@ try {
       .textContent.includes("PAUSED"),
   );
   await admin.screenshot({ path: output + "/admin.png" });
+  const call = async (path, body) =>
+    admin.evaluate(
+      async ({ path, body }) => {
+        const token = (await (await fetch("/api/v1/admin/state")).json())
+          .csrfToken;
+        const r = await fetch("/api/v1/" + path, {
+          method: body ? "POST" : "GET",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": token,
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: r.status, data: await r.json() };
+      },
+      { path, body },
+    );
+  const operator = async (path, body) => {
+    const response = await call("admin/" + path, body);
+    assert.equal(response.status, 200, response.data.error);
+    return response.data;
+  };
+  await operator("cooldown", { disabled: true });
+  await operator("crane", { action: "resume" });
+  const diagnostic = async (command, parameters = {}) => {
+    const { data: state } = await call("state");
+    const response = await call("admin/commands", {
+      requestId: `review-diag-${Date.now()}`,
+      expectedMode: "crane",
+      expectedModeEpoch: state.modeEpoch,
+      expectedRoundId: state.roundId,
+      expectedAttemptId: state.attemptId,
+      payload: { command, user: "Admin test driver", ...parameters },
+    });
+    assert.equal(response.status, 202, response.data.error);
+    const receipt = response.data;
+    for (let i = 0; i < 100; i++) {
+      const { data: result } = await call("commands/" + receipt.id);
+      if (result.status !== "accepted") {
+        assert.equal(result.status, "completed", result.reason);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw Error("Diagnostic action did not finish");
+  };
+  await diagnostic("raise", { distance: 2 });
+  for (const distance of [10, 10, 5])
+    await diagnostic("moveTowardShip", { distance });
+  await viewer.waitForFunction(()=>{const s=window.cartView().state,b=s.cargo.find(c=>c.id===s.crane.holding);return b&&Math.hypot(b.position[0]+20,b.position[2]+5)<.7&&Math.hypot(...b.velocity)<.4});
+  await diagnostic("lower", { distance: 4 });
+  await diagnostic("release");
+  await viewer.waitForFunction(
+    () => window.cartView().state.phase === "SUCCESS",
+  );
+  await viewer.locator("#celebration").getByText("SHIP LOADED!").waitFor();
+  await viewer.screenshot({ path: output + "/success.png" });
+  const geometries = await viewer.evaluate(
+    () => window.cartView().renderPerformance.geometries,
+  );
+  await viewer.reload();
+  await viewer.waitForFunction(
+    () => window.cartView?.().state?.phase === "SUCCESS",
+  );
+  assert.equal(await viewer.locator(".confetti i").count(), 0);
+  for (let i = 0; i < 3; i++) {
+    await operator("crane", { action: i ? "retry" : "next" });
+    await viewer.waitForFunction(
+      () => window.cartView().state.phase === "COUNTDOWN",
+    );
+    await operator("crane", { action: "endRound" });
+    await viewer.waitForFunction(
+      () => window.cartView().state.phase === "ABORTED",
+    );
+  }
+  assert.ok(
+    (await viewer.evaluate(
+      () => window.cartView().renderPerformance.geometries,
+    )) <=
+      geometries + 12,
+    "Repeated rounds dispose outgoing geometry",
+  );
+  await operator("mode", { mode: "coop" });
+  await viewer.waitForFunction(() => window.cartView().state.mode === "coop");
+  await operator("mode", { mode: "crane" });
+  await viewer.waitForFunction(() => window.cartView().state.mode === "crane");
   assert.deepEqual(errors, []);
   assert.ok(await viewer.locator("[data-join-qr]").isVisible());
   console.log(

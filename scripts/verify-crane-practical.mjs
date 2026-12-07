@@ -74,6 +74,7 @@ for (let i = 0; i < 10; i++) {
   const ref = c.w.job.reference.find((r) => r.jobId === cargo.jobId);
   move("x", ref.x);
   move("z", ref.z);
+  step(3); // Let the suspended load settle over its landing region before lowering.
   act("lower", { distance: 4 });
   act("release");
   step(2.501);

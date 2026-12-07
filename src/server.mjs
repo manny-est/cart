@@ -94,7 +94,7 @@ export async function createApp(
           if (event.type === "state" || ws.bufferedAmount > 256000) continue;
         } else slowViewers.delete(ws);
         if(event.type==='state'&&event.state.mode==='crane'){
-          const s=event.state,job=craneJobs.get(ws)===s.roundId?{index:s.job.index,dark:s.job.dark}:s.job;craneJobs.set(ws,s.roundId);ws.send(JSON.stringify({...event,state:{...s,job}}));
+          const s=event.state,job=craneJobs.get(ws)===`${s.modeEpoch}:${s.roundId}`?{index:s.job.index,dark:s.job.dark}:s.job;craneJobs.set(ws,`${s.modeEpoch}:${s.roundId}`);ws.send(JSON.stringify({...event,state:{...s,job}}));
         }else ws.send(json);
       }
   }
@@ -199,7 +199,7 @@ export async function createApp(
         return;
       }
       viewers.add(ws);
-      const initial=state();if(initial.mode==='crane')craneJobs.set(ws,initial.roundId);ws.send(JSON.stringify({ type: "state", state: initial }));
+      const initial=state();if(initial.mode==='crane')craneJobs.set(ws,`${initial.modeEpoch}:${initial.roundId}`);ws.send(JSON.stringify({ type: "state", state: initial }));
       ws.on("close", () => viewers.delete(ws));
       ws.on("error", () => viewers.delete(ws));
       ws.on("message", () => ws.close(1008, "View-only channel"));

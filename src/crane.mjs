@@ -93,7 +93,37 @@ export function craneParameters(p, r) {
     });
   return { ...p, [f]: v };
 }
-export function generateShip(seed, index, rules) {
+export function validShip(job, rules) {
+  const lattice = (v) =>
+    Math.abs(v / rules.horizontal - Math.round(v / rules.horizontal)) < 1e-7;
+  if (
+    job.manifest.length < 1 ||
+    job.manifest.length > 20 ||
+    job.reference.length !== job.manifest.length
+  )
+    return false;
+  for (const p of job.reference)
+    if (
+      !lattice(p.x - job.pads[0].x) ||
+      !lattice(p.z - job.pads[0].z) ||
+      p.x - 4 < job.deck.minX ||
+      p.x + 4 > job.deck.maxX ||
+      p.z - 1.5 < job.deck.minZ ||
+      p.z + 1.5 > job.deck.maxZ
+    )
+      return false;
+  for (let i = 0; i < job.reference.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = job.reference[i],
+        b = job.reference[j];
+      if (Math.abs(a.x - b.x) < 10 && Math.abs(a.z - b.z) < 5) return false;
+    }
+  return (
+    3 + Math.ceil(4 / rules.hoist) * rules.hoist <= 19 &&
+    job.pads.every((p) => p.z - 4 >= job.dock.minZ && p.z + 4 <= job.dock.maxZ)
+  );
+}
+export function generateShip(seed, index, rules, { fallback = false } = {}) {
   let h = 2166136261;
   for (const c of String(seed))
     h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
@@ -104,8 +134,10 @@ export function generateShip(seed, index, rules) {
   const n = rules.automatic ? 8 + (index % 5) : rules.target,
     step = rules.horizontal;
   // Reference centers lie on the actual control lattice, including exact locks.
-  const stride = Math.ceil((9 + Math.min(4, index)) / step) * step,
-    depth = Math.ceil((5 + Math.min(3, index - 1)) / step) * step;
+  const stride =
+      Math.ceil((fallback ? 12 : 9 + Math.min(4, index)) / step) * step,
+    depth =
+      Math.ceil((fallback ? 8 : 5 + Math.min(3, index - 1)) / step) * step;
   const xs = Array.from({ length: 5 }, (_, i) => (i - 2) * stride),
     zs = Array.from({ length: 4 }, (_, i) => -depth * (i + 1));
   const manifest = Array.from({ length: n }, (_, i) => ({
@@ -117,7 +149,7 @@ export function generateShip(seed, index, rules) {
     { x: xs[0], z: Math.ceil((20 + Math.min(10, index - 1)) / step) * step },
     { x: xs[1], z: Math.ceil((20 + Math.min(10, index - 1)) / step) * step },
   ];
-  return {
+  const job = {
     seed,
     index,
     dark: index % 4 === 0,
@@ -136,6 +168,15 @@ export function generateShip(seed, index, rules) {
         ? 0
         : (Math.floor(90 / rules.yaw) * rules.yaw * Math.PI) / 180,
   };
+  if (!validShip(job, rules)) {
+    if (!fallback) return generateShip(seed, index, rules, { fallback: true });
+    fail(
+      "INVALID_JOB",
+      "No feasible Crane template for the effective controls.",
+      503,
+    );
+  }
+  return job;
 }
 export class Crane {
   constructor({
@@ -221,7 +262,9 @@ export class Crane {
       allowSleep: true,
     });
     this.physics.solver.iterations = 15;
-    this.physics.defaultContactMaterial.friction = 0.35;
+    // Viscous drag arrests resting cargo without Coulomb stiction making a
+    // counted load an effectively immovable wall. Contact remains fully dynamic.
+    this.physics.defaultContactMaterial.friction = 0;
     this.physics.defaultContactMaterial.restitution = 0.03;
     this.bodies = new Map();
     this.staticBodies = [];
@@ -268,7 +311,7 @@ export class Crane {
       b = new C.Body({
         mass: c.size === "long" ? 2 : 1,
         shape: new C.Box(new C.Vec3(...d.map((v) => v / 2))),
-        linearDamping: 0.35,
+        linearDamping: 0.65,
         angularDamping: 0.65,
         allowSleep: false,
         sleepSpeedLimit: 0.08,
@@ -422,6 +465,7 @@ export class Crane {
     return !result.hasHit || result.body === b;
   }
   supply() {
+    let changed = false;
     for (const pad of this.w.job.pads) {
       const pending = this.w.pending.find((p) => p.readyAt <= this.w.elapsedMs);
       if (!pending) break;
@@ -462,7 +506,9 @@ export class Crane {
       this.w.cargo.push(c);
       this.addBody(c);
       this.event("supply");
+      changed = true;
     }
+    return changed;
   }
   context() {
     return {
@@ -535,7 +581,7 @@ export class Crane {
         this.event("lights");
       } else if (this.w.elapsedMs - (this.lastHonk ?? -2000) >= 1200) {
         this.lastHonk = this.w.elapsedMs;
-        this.event("honk");
+        this.event("honk", { durationMs: p.durationMs ?? 300 });
       } else {
         a.finish("suppressed");
         return;
@@ -640,7 +686,7 @@ export class Crane {
     for (let i = 0; i < sub; i++) this.physical(s);
     this.w.remainingMs = Math.max(0, this.w.remainingMs - dt * 1000);
     this.w.elapsedMs += dt * 1000;
-    this.supply();
+    if (this.supply()) this.persist();
     const stable =
       this.w.cargo.length === this.w.job.manifest.length &&
       this.w.cargo.every((c) => c.stableMs >= 2000);
@@ -679,7 +725,7 @@ export class Crane {
       const direction = delta.w < 0 ? -1 : 1;
       b.torque.set(
         delta.x * direction * 14 - b.angularVelocity.x * 5,
-        delta.y * direction * 14 - b.angularVelocity.y * 5,
+        (delta.y * direction * 18 - b.angularVelocity.y * 8) * b.inertia.y,
         delta.z * direction * 14 - b.angularVelocity.z * 5,
       );
     }
@@ -702,7 +748,10 @@ export class Crane {
           readyAt: this.w.elapsedMs + 2000,
         });
         this.w.lost++;
-        this.event("splash", { instanceId: b.cargo.id });
+        this.event("splash", {
+          instanceId: b.cargo.id,
+          position: b.position.toArray(),
+        });
         changed = true;
         continue;
       }

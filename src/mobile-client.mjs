@@ -42,6 +42,9 @@ function setState(next) {
   lastUpdate = performance.now();
   if (uncertain?.requestId === next.lastRequestId) uncertain = null;
   const crane=next.mode==='crane';
+  $('guest-distance-label').firstChild.textContent=crane?'Horizontal step':'Move distance';$('guest-angle-label').firstChild.textContent=crane?'Rotation increment':'Steering increment';
+  $('guest-battery').parentElement.firstChild.textContent=crane?'Time ':'Battery ';
+  document.querySelector('.phone-footnote').textContent=crane?'One press, one command. Stop holds the load; swing, gravity and time continue. Pause freezes the scene.':'One press, one command. Steering stays where you leave it. Everyone shares this cart.';
   $('cart-phone-pad').hidden=crane;$('crane-phone-pad').hidden=!crane;$('crane-hoist-option').hidden=!crane;
   if(crane){next.settings.moveDistance={min:1,max:10,default:next.rules.horizontal,locked:next.rules.horizontalLocked,lockSource:'round'};next.settings.steering={min:1,max:90,default:next.rules.yaw,locked:next.rules.yawLocked,lockSource:'round'};const hoist=$('guest-hoist');if(!hoist.options.length||hoist.dataset.rule!==JSON.stringify(next.rules)){hoist.replaceChildren();for(const v of [...new Set([next.rules.hoist,1,2,3,4,5])]){const o=document.createElement('option');o.value=v;o.textContent=`${v} units`;hoist.append(o)}hoist.value=next.rules.hoist;hoist.disabled=next.rules.hoistLocked;hoist.dataset.rule=JSON.stringify(next.rules)}}
   const signature = JSON.stringify(next.settings);
@@ -66,7 +69,7 @@ function setState(next) {
     optionsSignature = signature;
   }
   const lockMessages=[];
-  for(const [label,rule,unit] of [['Movement',state.settings.moveDistance,'units'],['Steering',state.settings.steering,'degrees']])
+  for(const [label,rule,unit] of [[state.mode==='crane'?'Horizontal':'Movement',state.settings.moveDistance,'units'],[state.mode==='crane'?'Rotation':'Steering',state.settings.steering,'degrees']])
     if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?'Host match rules':'server admin'}.`);
   if(state.competition?.serverGooseLockedOff)lockMessages.push('Server admin locks VS saves off.');
   else if(state.mode==='vs'&&!state.competition?.rules.gooseEnabled)lockMessages.push('VS goose saves are off.');
@@ -82,6 +85,7 @@ function setState(next) {
   $("guest-lights").textContent = `Headlights ${state.lights ? "on" : "off"}`;
   $("guest-steering").textContent =
     `Steering ${state.steering}°${state.terrain?.kind === "sand" ? " · Sand" : ""}`;
+  if(state.mode==='crane'){$('guest-lights').textContent=`Work lights ${state.lights?'on':'off'}`;$('guest-steering').textContent=`Yaw ${Math.round(state.crane.yaw*180/Math.PI)%360}°`;const text=$('guest-locks').textContent; if(state.rules.hoistLocked)$('guest-locks').textContent=text+` Hoist fixed at ${state.rules.hoist} units.`;if(state.pauseAuthority==='admin')$('guest-locks').textContent+=' Only server admin can resume this pause.';$('guest-locks').hidden=!$('guest-locks').textContent;}
   const result = state.lastCommand;
   if (uncertain)
     $("guest-outcome").textContent =
@@ -100,7 +104,7 @@ function render() {
   const live = connected && performance.now() - lastUpdate < 5000;
   if (state)
     $("mobile-connection").textContent = live
-      ? "Connected to the shared cart"
+      ? (state?.mode==='crane'?"Connected to the shared crane":"Connected to the shared cart")
       : "Disconnected · commands are not queued";
   const wait = Math.max(0, (state?.nextAllowedAt ?? 0) - (Date.now() + offset));
   $("guest-ready").textContent = pending
@@ -115,7 +119,7 @@ function render() {
             ? state?.mode === "vs" && ["MATCH_RESULT","ROUND_RESULT"].includes(state.phase)
               ? `${state.phase === "MATCH_RESULT" ? "Match" : "Round"} ${((state.phase === "MATCH_RESULT" ? state.competition.winner : state.competition.result?.winner) ?? "draw").replace(/^(red|blue)$/, "$1 wins")}`
               : `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
-            : "Ready to drive";
+            : state?.mode==='crane'?"Ready to load":"Ready to drive";
   $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
   $("guest-cooldown").value = wait;
   for (const b of document.querySelectorAll("[data-guest-command]"))

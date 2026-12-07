@@ -4,6 +4,7 @@ import {
   Crane,
   CRANE_DEFAULTS,
   generateShip,
+  validShip,
   craneParameters,
 } from "../src/crane.mjs";
 import * as C from "cannon-es";
@@ -337,4 +338,91 @@ test("target ten loaded seven loses exactly one eligibility per loaded loss; unp
   assert.equal(c.w.lost, 2);
   step(c, 0.3);
   assert.equal(c.w.lost, 2);
+});
+
+test("long suspended cargo deflects on neighboring cargo during rotation with bounded energy", () => {
+  const c = start(3),
+    a = c.w.cargo[0],
+    b = c.w.cargo[1],
+    pad = c.w.job.pads[0];
+  c.physics.removeBody(c.bodies.get(a.id));
+  c.bodies.delete(a.id);
+  a.size = "long";
+  c.addBody(a);
+  pose(c, a.id, [pad.x, 1.01, pad.z]);
+  const neighbor = pose(c, b.id, [pad.x, 1.01, pad.z + 4]);
+  action(c, "grab");
+  action(c, "raise", { distance: 1 });
+  const before = neighbor.position.clone();
+  c.enqueue({ command: "rotateLeft", angleDeg: 90 }, { finish: () => {} });
+  let maxSpeed = 0,
+    maxRotation = 0;
+  for (let n = 0; n < 180; n++) {
+    step(c, 1 / 60);
+    for (const body of c.bodies.values()) {
+      maxSpeed = Math.max(maxSpeed, body.velocity.length());
+      maxRotation = Math.max(maxRotation, body.angularVelocity.length());
+    }
+  }
+  assert.ok(Math.abs(c.bodies.get(a.id).position.x - pad.x) > 0.1);
+  assert.ok(c.events.some((e) => e.type === "contact"));
+  assert.ok(maxSpeed <= 30.01 && maxRotation <= 8.01);
+  assert.ok(c.bodies.get(a.id).quaternion.y !== 0);
+  assert.equal(c.w.lost, 0);
+});
+
+test("a suspended load physically pushes already-counted cargo off the deck and revokes its delivery", () => {
+  const c = start(3),
+    [delivered, carried] = c.w.cargo;
+  pose(c, delivered.id, [25.85, 1.01, -10]);
+  pose(c, carried.id, [20, 1.01, -10]);
+  Object.assign(c.w.crane, { x: 20, z: -10, y: 3 });
+  c.anchor.position.set(20, 24, -10);
+  step(c, 1.5);
+  assert.equal(delivered.loaded, true);
+  action(c, "grab");
+  assert.equal(c.w.holding, carried.id);
+  action(c, "moveRight", { distance: 10 });
+  step(c, 12);
+  assert.equal(c.bodies.has(delivered.id), false);
+  assert.equal(c.w.lost, 1);
+  assert.equal(c.state().target, 3);
+  assert.ok(
+    c.events.some((e) => e.type === "splash" && e.instanceId === delivered.id),
+  );
+});
+test("repeated water losses retain one same-size job obligation with bounded bodies and event history", () => {
+  const c = start(2),
+    job = c.w.cargo[0].jobId,
+    size = c.w.cargo[0].size;
+  for (let n = 1; n <= 25; n++) {
+    const body = c.w.cargo.find((x) => x.jobId === job);
+    assert.ok(body);
+    pose(c, body.id, [0, -5, 5]);
+    step(c, 2.3);
+    assert.equal(c.w.lost, n);
+    assert.ok(
+      c.bodies.size <= 2 && c.w.pending.length <= 2 && c.events.length <= 64,
+    );
+    const next = c.w.cargo.find((x) => x.jobId === job);
+    assert.ok(next);
+    assert.equal(next.size, size);
+    assert.notEqual(next.id, body.id);
+  }
+});
+
+test("constructive fallback is valid and deterministic at maximum target and locked steps", () => {
+  const r = {
+    ...CRANE_DEFAULTS,
+    target: 20,
+    horizontal: 7,
+    hoist: 5,
+    yaw: 90,
+    horizontalLocked: true,
+    hoistLocked: true,
+    yawLocked: true,
+  };
+  const job = generateShip("fallback", 8, r, { fallback: true });
+  assert.ok(validShip(job, r));
+  assert.deepEqual(generateShip("fallback", 8, r, { fallback: true }), job);
 });
