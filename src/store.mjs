@@ -69,6 +69,11 @@ export class Store {
       )
       .run(key, JSON.stringify(value));
   }
+  saveSettings(values) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try{for(const [key,value] of Object.entries(values))this.saveSetting(key,value);this.db.exec('COMMIT')}
+    catch(error){this.db.exec('ROLLBACK');throw error}
+  }
   close() {
     this.db.close();
   }
