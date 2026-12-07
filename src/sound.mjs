@@ -73,7 +73,7 @@ export class CartSound {
     if(type==='grab'||type==='release'){this.tone(900,180,.1,.07,'square');return}
     if(type==='splash'){this.tone(140,40,.45,.12,'sawtooth');return}
     if(type==='settled'){this.tone(600,800,.13,.06);return}
-    if(type==='shipHorn'){this.tone(110,110,.45,.1,'triangle');this.tone(147,147,.4,.07,'sine');return}
+    if(type==='shipHorn'){const duration=Math.min(1,durationMs/1000);this.tone(110,110,duration,.1,'triangle');this.tone(147,147,duration,.07,'sine');return}
     if (type === 'honk') {
       this.tone(330, 330, Math.min(1, durationMs / 1000), .09);
       this.tone(415, 415, Math.min(1, durationMs / 1000), .08);
