@@ -79,7 +79,9 @@ function canonical(v) {
     );
   return v;
 }
-export function validate(body, config) {
+export function validate(body, config, crane = false) {
+  const craneAllowed={moveLeft:["distance"],moveRight:["distance"],moveTowardShip:["distance"],moveTowardDock:["distance"],raise:["distance"],lower:["distance"],rotateLeft:["angleDeg"],rotateRight:["angleDeg"],grab:[],release:[]};
+  const parameters=crane?{...allowed,...craneAllowed}:allowed;
   if (
     !plain(body) ||
     Object.keys(body).some(
@@ -89,7 +91,7 @@ export function validate(body, config) {
           "payload",
           "expectedLevelInstanceId",
           "expectedAttemptId",
-          "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision",
+          "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision", "expectedMode", "expectedModeEpoch",
         ].includes(k),
     )
   )
@@ -103,12 +105,12 @@ export function validate(body, config) {
     )
       fail(400, "INVALID_BODY", `${k} must be a string of 1–128 characters.`);
   const p = body.payload;
-  if (!plain(p) || !COMMANDS.includes(p.command))
+  if (!plain(p) || !Object.hasOwn(parameters,p.command))
     fail(400, "INVALID_COMMAND", "Unknown or missing payload.command.");
   if (
     Object.keys(p).some(
       (k) =>
-        !["command", "user", "userGuid", ...allowed[p.command]].includes(k),
+        !["command", "user", "userGuid", ...parameters[p.command]].includes(k),
     )
   )
     fail(400, "INVALID_BODY", "Unknown field or parameter for command.");
@@ -134,7 +136,7 @@ export function validate(body, config) {
     fail(400, "INVALID_GUID", "A stable UUID in payload.userGuid is required.");
   for (const [k, min, max] of [
     ["distance", 1, 20],
-    ["angleDeg", 1, 10],
+    ["angleDeg", 1, crane ? 90 : 10],
     ["durationMs", 100, 1000],
   ])
     if (

@@ -296,3 +296,45 @@ test("accessible upside-down cargo is physically righted while hoisted in free s
   assert.ok(b.position.y > 2);
   assert.equal(b.cargo.loaded, false);
 });
+
+test("target ten loaded seven loses exactly one eligibility per loaded loss; unplaced loss does not subtract loaded", () => {
+  const c = start(10);
+  for (let n = 0; n < 7; n++) {
+    const job = c.w.job.manifest[n],
+      ref = c.w.job.reference[n];
+    let item = c.w.cargo.find((b) => b.jobId === job.id);
+    if (!item) {
+      item = {
+        id: `fixture-${n}`,
+        jobId: job.id,
+        size: job.size,
+        position: [ref.x, 1.01, ref.z],
+        quaternion: [0, 0, 0, 1],
+        velocity: [0, 0, 0],
+        angularVelocity: [0, 0, 0],
+        stableMs: 0,
+        loaded: false,
+      };
+      c.w.pending = c.w.pending.filter((p) => p.jobId !== job.id);
+      c.w.cargo.push(item);
+      c.addBody(item);
+    }
+    pose(c, item.id, [ref.x, 1.01, ref.z]);
+  }
+  step(c, 1.3);
+  assert.equal(c.state().loaded, 7);
+  const loose = c.w.cargo.find((b) => !b.loaded);
+  pose(c, loose.id, [0, -5, 5]);
+  step(c, 0.1);
+  assert.equal(c.state().loaded, 7);
+  assert.equal(c.w.lost, 1);
+  const loaded = c.w.cargo.find((b) => b.loaded);
+  pose(c, loaded.id, [0, -5, 5]);
+  step(c, 0.1);
+  assert.equal(c.state().loaded, 6);
+  assert.equal(c.state().target - c.state().loaded, 4);
+  assert.equal(c.state().target, 10);
+  assert.equal(c.w.lost, 2);
+  step(c, 0.3);
+  assert.equal(c.w.lost, 2);
+});

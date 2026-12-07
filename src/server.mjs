@@ -25,6 +25,7 @@ export async function createApp(
   config,
   { store = new Store(config.dataPath), clock, mobileClock, loop = true } = {},
 ) {
+  const adminCookie=`${config.cookieNamespace??"cart"}_session`;
   const app = Fastify({
     logger: false,
     bodyLimit: 8192,
@@ -67,6 +68,7 @@ export async function createApp(
   app.addHook("onResponse", async (req, reply) =>
     inspector.complete(req, reply.statusCode),
   );
+  const craneJobs=new WeakMap();
   const viewers = new Set(),
     slowViewers = new WeakMap(),
     sessions = new Map(),
@@ -91,7 +93,9 @@ export async function createApp(
           // in-flight frame. The next tick sends the current authoritative state.
           if (event.type === "state" || ws.bufferedAmount > 256000) continue;
         } else slowViewers.delete(ws);
-        ws.send(json);
+        if(event.type==='state'&&event.state.mode==='crane'){
+          const s=event.state,job=craneJobs.get(ws)===s.roundId?{index:s.job.index,dark:s.job.dark}:s.job;craneJobs.set(ws,s.roundId);ws.send(JSON.stringify({...event,state:{...s,job}}));
+        }else ws.send(json);
       }
   }
   function origin(req) {
@@ -108,8 +112,8 @@ export async function createApp(
     const sid = req.headers.cookie
         ?.split(";")
         .map((x) => x.trim())
-        .find((x) => x.startsWith("cart_session="))
-        ?.slice(13),
+        .find((x) => x.startsWith(adminCookie+"="))
+        ?.slice(adminCookie.length+1),
       s = sessions.get(sid);
     if (!s || s.expiresAt < Date.now()) {
       sessions.delete(sid);
@@ -195,7 +199,7 @@ export async function createApp(
         return;
       }
       viewers.add(ws);
-      ws.send(JSON.stringify({ type: "state", state: state() }));
+      const initial=state();if(initial.mode==='crane')craneJobs.set(ws,initial.roundId);ws.send(JSON.stringify({ type: "state", state: initial }));
       ws.on("close", () => viewers.delete(ws));
       ws.on("error", () => viewers.delete(ws));
       ws.on("message", () => ws.close(1008, "View-only channel"));
@@ -211,7 +215,7 @@ export async function createApp(
     }),
   );
   app.get("/api/v1/state", () => state());
-  app.get("/api/v1/level", () => game.mode === "vs" ? game.engine.world.course : game.world.course);
+  app.get("/api/v1/level", () => game.mode === "crane" ? game.crane.w.job : game.mode === "vs" ? game.engine.world.course : game.world.course);
   app.get("/api/v1/config", () => game.settings());
   app.get("/api/v1/openapi.json", (req) => ({
     ...openapi,
@@ -273,7 +277,7 @@ export async function createApp(
     });
     reply.header(
       "Set-Cookie",
-      `cart_session=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${(config.publicOrigin ? config.publicOrigin.startsWith("https:") : req.protocol === "https") ? "; Secure" : ""}`,
+      `${adminCookie}=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${(config.publicOrigin ? config.publicOrigin.startsWith("https:") : req.protocol === "https") ? "; Secure" : ""}`,
     );
     return { ok: true };
   });
@@ -348,8 +352,8 @@ export async function createApp(
       settingsRevision: game.settings().settingsRevision,
       redacted: !reveal,
       activity: inspector.recent(reveal),
-      examples: instanceExamples(baseUrl, config, reveal, game.settings(), game.mode === 'vs' ? {expectedMatchId:'FROM_ENROLLMENT',expectedRoundId:'FROM_ENROLLMENT',expectedCartId:'FROM_ENROLLMENT',expectedAttemptId:'FROM_ENROLLMENT'} : null),
-      enrollment: game.mode === 'vs' ? {path:'/api/v1/players/join',method:'POST',body:{user:'Example player',...(config.useUserGuid?{userGuid:'7f41180a-72a7-46ec-bc47-804c0cc0f142'}:{})},instruction:'Enroll with the controller bearer token, then replace FROM_ENROLLMENT guards with the returned context. Membership chooses your cart.'} : null,
+      examples: instanceExamples(baseUrl, config, reveal, game.settings(), game.mode==='crane'?{...game.crane.context(),expectedModeEpoch:'FROM_ENROLLMENT',expectedRoundId:'FROM_ENROLLMENT',expectedAttemptId:'FROM_ENROLLMENT'}: game.mode === 'vs' ? {expectedMatchId:'FROM_ENROLLMENT',expectedRoundId:'FROM_ENROLLMENT',expectedCartId:'FROM_ENROLLMENT',expectedAttemptId:'FROM_ENROLLMENT'} : null),
+      enrollment: ['vs','crane'].includes(game.mode) ? {path:'/api/v1/players/join',method:'POST',body:{user:'Example player',...(config.useUserGuid?{userGuid:'7f41180a-72a7-46ec-bc47-804c0cc0f142'}:{})},instruction:'Enroll with the controller bearer token, then replace FROM_ENROLLMENT guards with the returned context. Membership chooses your cart.'} : null,
       openapi: { ...openapi, servers: [{ url: baseUrl }] },
       useUserGuid: config.useUserGuid,
       cooldownSeconds: config.cooldownMs / 1000,
@@ -367,7 +371,7 @@ export async function createApp(
     sessions.delete(s.sid);
     reply.header(
       "Set-Cookie",
-      "cart_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+      `${adminCookie}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`,
     );
     return { ok: true };
   });
@@ -384,6 +388,7 @@ export async function createApp(
       .send(
         game.admit(req.body, null, {
           bypassCooldown: adminCooldownDisabled && isManual,
+          diagnostic: true,
           adminCartId: game.mode === "vs" ? req.body?.expectedCartId : undefined,
         }),
       );
@@ -410,6 +415,9 @@ export async function createApp(
     const result = game.setMode(req.body.mode, mobile.activeSessions());
     broadcast({type:'state',state:state()}); return result;
   });
+  app.post('/api/v1/admin/crane',req=>{session(req,true);if(game.mode!=='crane')throw new ApiError(409,'CRANE_REQUIRED','Select Crane first.');const r=game.management(req.body);broadcast({type:'state',state:state()});return r});
+  app.post('/api/v1/admin/crane-policy',req=>{session(req,true);return game.setCranePolicy(req.body)});
+  app.post('/api/v1/admin/mode-policy',req=>{session(req,true);return game.setModePolicy(req.body)});
   app.post("/api/v1/admin/control-policy", (req) => {
     session(req, true); const result=game.setPolicy(req.body);
     broadcast({type:'state',state:state()}); return result;

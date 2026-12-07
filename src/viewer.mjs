@@ -1,3 +1,4 @@
+import {CraneView} from "./crane-view.mjs";
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
 import { GOOSE_TIMING } from "./goose.mjs";
 import { CartSound } from "./sound.mjs";
@@ -48,6 +49,7 @@ const renderQuality = new RenderQuality();
 const basePixelRatio = Math.min(devicePixelRatio, 2);
 const renderTiming = { frames: 0, elapsedMs: 0, maxFrameMs: 0, lastFrameMs: 0, submitMs: 0 };
 let primaryVisual = null;
+let craneView=null;
 const teamColors = { red: "#df4d45", blue: "#438de8" };
 const mat = (color, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
@@ -620,6 +622,7 @@ function makeCourse() {
   resetView(true);
 }
 function resetView(force = false) {
+  if(craneView){craneView.reset();return;}
   if (!camera || !state) return;
   const poses = state.mode === "vs" ? state.carts.map(c => c.cart) : [state.cart];
   const x = poses.reduce((a, c) => a + c.x, 0) / poses.length, z = poses.reduce((a, c) => a + c.z, 0) / poses.length;
@@ -684,12 +687,14 @@ function setup() {
   animate();
 }
 function receive(next) {
+  if(next.mode==='crane'&&!next.job?.deck&&state?.roundId===next.roundId)next={...next,job:{...state.job,...next.job}};
   next = normalizeSnapshot(next);
   renderJoinPanel(
     $("join-panel"),
     next.mobile ?? { enabled: false, count: 0, capacity: 50 },
   );
   previous = state;
+  if(previous?.mode!==next.mode){soundEffects.disconnect();music.disconnect();celebration.disconnect();}
   state = next;
   serverOffset = next.serverTime - Date.now();
   received = performance.now();
@@ -700,6 +705,19 @@ function receive(next) {
     if ($("message-banner").hidden !== hidden)
       $("message-banner").hidden = hidden;
   }
+  if(state.reviewLabel){let label=$('review-build');if(!label){label=document.createElement('p');label.id='review-build';label.className='review-build';document.body.append(label)}label.textContent=state.reviewLabel;}
+  if(state.mode==='crane'){
+    if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();if(o.material&&!Object.values(materials).includes(o.material))o.material.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false}craneView=new CraneView(scene,camera,controls);soundEffects.disconnect();celebration.disconnect();}
+    craneView.update(state);scene.background=new THREE.Color(state.job.dark?'#142939':'#bdd9d5');ambient.intensity=state.job.dark?.65:2.1;sun.intensity=state.job.dark?.4:3;
+    document.querySelector('.battery-status').hidden=true;document.querySelector('.counters').hidden=true;if($('competition-hud'))$('competition-hud').hidden=true;
+    document.body.classList.toggle('dark',state.job.dark);document.body.classList.add('crane-mode');
+    document.querySelector('.course-label p').textContent='Crane · Load the ship';writeText($('course-label'),'THE SHARED HARBOR');writeText($('phase'),state.phase);
+    let hud=$('crane-hud');if(!hud){hud=document.createElement('section');hud.id='crane-hud';hud.className='crane-hud';document.querySelector('.hud').append(hud)}hud.hidden=false;
+    writeText(hud,`SHIP ${state.job.index} · ${state.loaded}/${state.target} LOADED\n${state.settling} settling · ${state.lost} lost · ${Math.floor(state.remainingMs/60000)}:${String(Math.ceil(state.remainingMs/1000)%60).padStart(2,'0')} left\nHost: ${state.membership.host?.name??'Join to host'}\n${state.crane.holding?'Holding cargo':state.crane.candidate?'Grab ready':'Empty grabber'}${state.crane.queueDepth?` · ${state.crane.queueDepth} queued`:''}`);
+    writeText($('announcement'),state.phase==='COUNTDOWN'?`START ${Math.ceil(state.countdownMs/1000)}`:state.phase==='PAUSED'?'Crane paused':state.phase==='LOBBY'?'Join from your phone. Host starts the ship.':'');
+    $('goose-achievement').hidden=true;syncFeed();soundEffects.update(state,true,!document.hidden);music.update(state,true,!document.hidden);celebration.update(state);return;
+  }
+  if(craneView){craneView.dispose();craneView=null;courseId=null;$('crane-hud').hidden=true;document.body.classList.remove('crane-mode');soundEffects.disconnect();celebration.disconnect();}
   if (
     roofLogo &&
     (!next.presentation?.logo?.enabled ||
@@ -831,6 +849,9 @@ function receive(next) {
       bubble.append(name);
       holder.append(bubble);
     }
+  syncFeed();
+}
+function syncFeed(){
   for (const r of state.feed) {
     let node = feedNodes.get(r.id);
     if (!node) {
@@ -858,6 +879,7 @@ function receive(next) {
       node.dataset.acceptedAt = r.acceptedAt;
   }
 }
+
 const celebration = new Celebration($("celebration"), { reduced });
 const music = new CartMusic({ volume: localStorage.getItem("cart-music-volume") ?? .1 });
 const soundEffects = new CartSound({ volume: localStorage.getItem("cart-volume") ?? .25 });
@@ -1147,7 +1169,8 @@ function animate() {
   if (quality) applyRenderQuality(quality);
   last = now;
   updateFeed();
-  if (state) {
+  if(craneView)controls.update();
+  if (state && state.mode!=="crane") {
     const snapshots = state.mode === "vs" ? state.carts : [{ ...state, id: "coop" }];
     for (const snapshot of snapshots) {
       const view = cartVisuals.get(snapshot.id ?? snapshot.teamId);

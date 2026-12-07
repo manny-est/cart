@@ -1,0 +1,293 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { Store } from "../src/store.mjs";
+import { createApp } from "../src/server.mjs";
+import { readConfig } from "../src/config.mjs";
+const cookie = (r) =>
+  []
+    .concat(r.headers["set-cookie"] ?? [])
+    .find(
+      (v) =>
+        v.includes("_session=") ||
+        v.includes("_guest=") ||
+        v.includes("_join="),
+    )
+    ?.split(";")[0];
+const ok = (r, status = 200) => {
+  assert.equal(r.statusCode, status, r.body);
+  return r.json();
+};
+async function fixture(t, namespace = "cart") {
+  const config = readConfig({
+    ADMIN_PASSWORD: randomBytes(24).toString("hex"),
+    API_TOKEN: randomBytes(24).toString("hex"),
+    COOKIE_NAMESPACE: namespace,
+    MOBILE_JOIN_ENABLED: "true",
+  });
+  let now = 10000;
+  const app = await createApp(config, {
+    store: new Store(":memory:"),
+    loop: false,
+    clock: () => now,
+    mobileClock: () => now,
+  });
+  t.after(() => app.close());
+  const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/login",
+      payload: { password: config.adminPassword },
+    }),
+    ac = cookie(login),
+    s = ok(
+      await app.inject({ url: "/api/v1/admin/state", headers: { cookie: ac } }),
+    ),
+    ah = { cookie: ac, "x-csrf-token": s.csrfToken };
+  const post = (path, payload, headers = ah) =>
+    app.inject({ method: "POST", url: "/api/v1/" + path, payload, headers });
+  ok(await post("admin/mode", { mode: "crane" }));
+  const guest = async (name) => {
+    const bootstrap = await app.inject({ url: "/api/v1/mobile/session" }),
+      r = await post(
+        "mobile/join",
+        { name },
+        { cookie: cookie(bootstrap), "x-csrf-token": ok(bootstrap).csrfToken },
+      ),
+      v = ok(r);
+    return {
+      headers: {
+        cookie: []
+          .concat(r.headers["set-cookie"])
+          .find((v) => v.startsWith(namespace + "_guest="))
+          .split(";")[0],
+        "x-csrf-token": v.csrfToken,
+      },
+      state: v.state,
+    };
+  };
+  const controller = async (g) =>
+    ok(await app.inject({ url: "/api/v1/mobile/state", headers: g.headers }));
+  const host = async (g, action, extra = {}) =>
+    post(
+      "mobile/host",
+      { action, context: (await controller(g)).membership.context, ...extra },
+      g.headers,
+    );
+  const tick = (s) => {
+    for (let i = 0; i < s * 60; i++) {
+      now += 1000 / 60;
+      app.game.step(1 / 60);
+    }
+  };
+  const command = (state, command, params = {}, id = randomUUID()) => ({
+    requestId: id,
+    expectedMode: "crane",
+    expectedModeEpoch: state.modeEpoch,
+    expectedRoundId: state.roundId,
+    expectedAttemptId: state.attemptId,
+    payload: { command, ...params },
+  });
+  return {
+    app,
+    post,
+    guest,
+    controller,
+    host,
+    tick,
+    command,
+    config,
+    ah,
+    api: { authorization: `Bearer ${config.apiToken}` },
+  };
+}
+test("Crane mobile host transfer revokes authority without changing shared turn or physics", async (t) => {
+  const f = await fixture(t),
+    a = await f.guest("A"),
+    b = await f.guest("B");
+  assert.equal(a.state.isHost, true);
+  assert.equal(b.state.isHost, false);
+  ok(await f.host(a, "start"));
+  f.tick(3.1);
+  const s = await f.controller(a);
+  ok(await f.post("mobile/commands", f.command(s, "grab"), a.headers), 202);
+  const body = (app) => app.game.crane.w.holding;
+  const held = body(f.app);
+  assert.ok(held === null);
+  f.tick(0.1);
+  assert.ok(body(f.app));
+  ok(
+    await f.host(a, "transfer", { targetId: (await f.controller(b)).memberId }),
+  );
+  ok(await f.host(a, "pause"), 403);
+  assert.ok((await f.controller(b)).isHost);
+  ok(
+    await f.post(
+      "mobile/commands",
+      f.command(await f.controller(a), "raise"),
+      a.headers,
+    ),
+    429,
+  );
+  assert.ok(body(f.app));
+});
+test("wrong epoch and exact locks reject without cooldown; enrollment never grants host", async (t) => {
+  const f = await fixture(t);
+  ok(
+    await f.post("admin/crane-policy", {
+      horizontal: 5,
+      horizontalLocked: true,
+    }),
+  );
+  const g = await f.guest("Phone");
+  ok(await f.host(g, "start"));
+  f.tick(3.1);
+  const s = await f.controller(g),
+    bad = f.command(s, "moveLeft", { distance: 4 });
+  ok(await f.post("mobile/commands", bad, g.headers), 409);
+  assert.equal((await f.controller(g)).nextAllowedAt, 0);
+  bad.payload.distance = 5;
+  bad.expectedModeEpoch = "old";
+  ok(await f.post("mobile/commands", bad, g.headers), 409);
+  const joined = ok(await f.post("players/join", { user: "Robot" }, f.api));
+  assert.equal(joined.member.host, false);
+  assert.equal(joined.context.expectedMode, "crane");
+  ok(
+    await f.post(
+      "commands",
+      {
+        ...joined.context,
+        payload: { command: "rotateLeft", angleDeg: 90, user: "Robot" },
+      },
+      f.api,
+    ),
+    202,
+  );
+  assert.equal(
+    f.app.game.members.hostSessionId,
+    f.app.game.members.sessions.keys().next().value,
+  );
+});
+test("accepted identical Crane retry survives Cart switch, changed intention conflicts", async (t) => {
+  const f = await fixture(t),
+    g = await f.guest("Pilot");
+  ok(await f.host(g, "start"));
+  f.tick(3.1);
+  const body = f.command(await f.controller(g), "grab"),
+    receipt = ok(await f.post("mobile/commands", body, g.headers), 202);
+  f.tick(0.1);
+  ok(await f.post("admin/crane", { action: "pause" }));
+  const before = f.app.game.coop.world.level;
+  ok(await f.post("admin/mode", { mode: "coop" }));
+  assert.equal(f.app.game.coop.world.level, before);
+  assert.deepEqual(
+    ok(await f.post("mobile/commands", body, g.headers), 202),
+    receipt,
+  );
+  ok(
+    await f.post(
+      "mobile/commands",
+      { ...body, payload: { command: "release" } },
+      g.headers,
+    ),
+    409,
+  );
+  ok(await f.post("admin/mode", { mode: "crane" }));
+  assert.equal(f.app.game.crane.w.phase, "PAUSED");
+  ok(await f.host(g, "resume"), 403);
+  ok(await f.post("admin/crane", { action: "resume" }));
+  assert.equal(f.app.game.crane.w.phase, "LOADING");
+});
+test("preview admin and guest cookies use separate names; regular names cannot authenticate", async (t) => {
+  const f = await fixture(t, "crane_review"),
+    g = await f.guest("Preview");
+  assert.ok(f.ah.cookie.startsWith("crane_review_session="));
+  assert.ok(g.headers.cookie.startsWith("crane_review_guest="));
+  ok(
+    await f.app.inject({
+      url: "/api/v1/admin/state",
+      headers: {
+        cookie: f.ah.cookie.replace("crane_review_session", "cart_session"),
+      },
+    }),
+    401,
+  );
+  ok(
+    await f.app.inject({
+      url: "/api/v1/mobile/state",
+      headers: {
+        cookie: g.headers.cookie.replace("crane_review_guest", "cart_guest"),
+      },
+    }),
+    401,
+  );
+  assert.equal((await f.controller(g)).name, "Preview");
+});
+test("host game selection is denied by default, enabled only at safe boundaries", async (t) => {
+  const f = await fixture(t),
+    g = await f.guest("Host");
+  ok(await f.host(g, "mode", { mode: "vs" }), 403);
+  ok(
+    await f.post("admin/mode-policy", {
+      available: ["coop", "vs", "crane"],
+      allowHostSelection: true,
+    }),
+  );
+  ok(await f.host(g, "start"));
+  f.tick(3.1);
+  ok(await f.host(g, "mode", { mode: "vs" }), 409);
+  ok(await f.host(g, "endRound"));
+  ok(await f.host(g, "mode", { mode: "vs" }));
+  assert.equal(f.app.game.mode, "vs");
+  assert.equal((await f.controller(g)).isHost, true);
+});
+
+test("populated Cart saves and coherent held Crane checkpoint survive file-backed process replacement", async (t) => {
+  const { mkdtempSync, rmSync } = await import("node:fs"),
+    { tmpdir } = await import("node:os"),
+    { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "cart-crane-migrate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "cart.sqlite");
+  const config = readConfig({
+    ADMIN_PASSWORD: randomBytes(24).toString("hex"),
+    API_TOKEN: randomBytes(24).toString("hex"),
+  });
+  let first = await createApp(config, { store: new Store(path), loop: false });
+  const original = structuredClone(first.game.coop.world.course),
+    run = first.game.world.runId;
+  first.game.coop.gooseAchievement = true;
+  first.game.store.saveSetting("gooseAchievement", true);
+  first.game.setMode("crane");
+  first.game.enroll({ user: "Persisted loader" });
+  first.game.management({ action: "start" });
+  for (let i = 0; i < 190; i++) first.game.step(1 / 60);
+  const receipt = first.game.admit({
+    ...first.game.crane.context(),
+    payload: { user: "Persisted loader", command: "grab" },
+  });
+  first.game.step(1 / 60);
+  assert.ok(first.game.crane.w.holding);
+  first.game.persist();
+  const saved = first.game.crane.snapshot(),
+    nextAllowed = first.game.players.get("name:persisted loader").nextAllowedAt;
+  await first.close();
+  const second = await createApp(config, {
+    store: new Store(path),
+    loop: false,
+  });
+  t.after(() => second.close());
+  assert.equal(second.game.mode, "crane");
+  assert.equal(second.game.crane.w.phase, "PAUSED");
+  assert.equal(second.game.crane.w.holding, saved.holding);
+  assert.equal(second.game.crane.w.cargo.length, saved.cargo.length);
+  assert.equal(second.game.members.members.size, 0);
+  assert.equal(second.game.members.hostSessionId, null);
+  assert.equal(
+    second.game.players.get("name:persisted loader").nextAllowedAt,
+    nextAllowed,
+  );
+  assert.deepEqual(second.game.coop.world.course, original);
+  assert.equal(second.game.world.runId, run);
+  assert.equal(second.game.gooseAchievement, true);
+  assert.equal(second.game.results.has(receipt.id), false);
+});

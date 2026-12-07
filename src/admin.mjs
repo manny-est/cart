@@ -24,6 +24,7 @@ const commandLabels = {
 };
 function renderManual() {
   if (!manual) return;
+  if(manual.state.mode==='crane'){for(const b of document.querySelectorAll('[data-command]'))b.disabled=true;return;}
   const wait = manual.cooldownDisabled
     ? 0
     : Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
@@ -128,7 +129,7 @@ async function refresh() {
       ? "Roof logo enabled."
       : "Roof logo disabled.";
     renderManual();
-    const goose = manual.state.goose;
+    const goose = manual.state.goose??{stage:"disabled",bandStart:0,bandEnd:0,honks:0,requiredHonks:0,disabledReason:"Crane has no goose/battery"};
     $("goose-status").textContent =
       `${d.state.mode==='vs'?'Rounds':'Levels'} ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.disabledReason ? `Disabled: ${goose.disabledReason}` : goose.used ? "Summon used" : goose.lastRefund && goose.honks===19 ? "Refunded: no pre-drive route" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
     $("reset-goose").disabled =
@@ -504,7 +505,13 @@ $("reset-goose").onclick = () => action("resetGoose");
 let competitionState=null;
 function renderCompetition(d){
   competitionState=d.state;
-  const vs=d.state.mode==='vs';
+  const vs=d.state.mode==='vs',crane=d.state.mode==='crane';
+  $('crane-admin').hidden=!crane;
+  for(const m of ['coop','vs','crane'])$('mode-available-'+m).checked=d.settings.modePolicy.available.includes(m);$('mode-host-allowed').checked=d.settings.modePolicy.allowHostSelection;
+  if(crane){$('crane-admin-status').textContent=`${d.state.phase} · ${d.state.loaded}/${d.state.target} loaded · ${d.state.lost} lost · ${Math.ceil(d.state.remainingMs/1000)} seconds · ${d.state.crane.holding?'Holding cargo':'Empty'}`;
+    if(!document.activeElement?.closest('#crane-policy-form'))for(const k of ['horizontal','hoist','yaw']){ $('crane-admin-'+k).value=d.settings.cranePolicy[k];$('crane-admin-'+k+'Locked').checked=d.settings.cranePolicy[k+'Locked']}
+    const select=$('crane-admin-host'),old=select.value;select.replaceChildren();for(const m of d.state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
+  }
   $('admin-vs-controls').hidden=!vs;
   $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:'Cooperative game selected';
   if(!document.activeElement?.closest('#competition-admin')){
@@ -531,3 +538,10 @@ $('admin-cart').onchange=()=>refresh();
 for(const b of document.querySelectorAll('[data-match-action]'))b.onclick=()=>{if(b.dataset.matchAction==='endMatch'&&!confirm('Abort this match?'))return;policyRequest('competition',{action:b.dataset.matchAction})};
 
 for(const b of document.querySelectorAll('[data-admin-team]'))b.onclick=()=>policyRequest('competition',{action:'team',targetId:$('admin-team-target').value,teamId:b.dataset.adminTeam});
+
+$('crane-policy-form').onsubmit=e=>{e.preventDefault();const p={};for(const k of ['horizontal','hoist','yaw']){p[k]=Number($('crane-admin-'+k).value);p[k+'Locked']=$('crane-admin-'+k+'Locked').checked}policyRequest('crane-policy',p)};
+$('crane-admin-setup').onsubmit=e=>{e.preventDefault();policyRequest('crane',{action:'configure',rules:{target:Number($('crane-admin-target').value),minutes:Number($('crane-admin-minutes').value)}})};
+for(const b of document.querySelectorAll('[data-crane-admin]'))b.onclick=()=>policyRequest('crane',{action:b.dataset.craneAdmin});
+for(const b of document.querySelectorAll('[data-crane-drive]'))b.onclick=async()=>{const s=competitionState;try{await api('commands',{requestId:`crane-admin-${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`,expectedMode:'crane',expectedModeEpoch:s.modeEpoch,expectedRoundId:s.roundId,expectedAttemptId:s.attemptId,payload:{...manual.identity,command:b.dataset.craneDrive}});await refresh()}catch(e){$('policy-feedback').textContent=e.message}};
+$('crane-admin-transfer').onclick=()=>policyRequest('crane',{action:'transfer',targetId:$('crane-admin-host').value});
+$('mode-policy-form').onsubmit=e=>{e.preventDefault();policyRequest('mode-policy',{available:['coop','vs','crane'].filter(m=>$('mode-available-'+m).checked),allowHostSelection:$('mode-host-allowed').checked})};

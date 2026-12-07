@@ -41,11 +41,14 @@ function setState(next) {
   connected = true;
   lastUpdate = performance.now();
   if (uncertain?.requestId === next.lastRequestId) uncertain = null;
+  const crane=next.mode==='crane';
+  $('cart-phone-pad').hidden=crane;$('crane-phone-pad').hidden=!crane;$('crane-hoist-option').hidden=!crane;
+  if(crane){next.settings.moveDistance={min:1,max:10,default:next.rules.horizontal,locked:next.rules.horizontalLocked,lockSource:'round'};next.settings.steering={min:1,max:90,default:next.rules.yaw,locked:next.rules.yawLocked,lockSource:'round'};const hoist=$('guest-hoist');if(!hoist.options.length||hoist.dataset.rule!==JSON.stringify(next.rules)){hoist.replaceChildren();for(const v of [...new Set([next.rules.hoist,1,2,3,4,5])]){const o=document.createElement('option');o.value=v;o.textContent=`${v} units`;hoist.append(o)}hoist.value=next.rules.hoist;hoist.disabled=next.rules.hoistLocked;hoist.dataset.rule=JSON.stringify(next.rules)}}
   const signature = JSON.stringify(next.settings);
   if (signature !== optionsSignature) {
     for (const [id, values, rule, unit] of [
-      ["guest-distance", [5, 10, 20], next.settings.moveDistance, "units"],
-      ["guest-angle", [5, 10], next.settings.steering, "degrees"],
+      ["guest-distance", [1,5,10,20], next.settings.moveDistance, "units"],
+      ["guest-angle", [5,10,15,30,45,90], next.settings.steering, "degrees"],
     ]) {
       $(id).replaceChildren();
       for (const value of [...new Set([rule.default,...values])].filter(
@@ -238,7 +241,12 @@ for (const b of document.querySelectorAll("[data-guest-command]")) {
       payload.distance = Number($("guest-distance").value);
     if (["steerLeft", "steerRight"].includes(command))
       payload.angleDeg = Number($("guest-angle").value);
+    if(command.startsWith('move'))payload.distance=Number($('guest-distance').value);
+    if(['raise','lower'].includes(command))payload.distance=Number($('guest-hoist').value);
+    if(command.startsWith('rotate'))payload.angleDeg=Number($('guest-angle').value);
     send({
+      expectedMode:state.mode??'coop',expectedModeEpoch:state.mode==='crane'?state.modeEpoch:state.modeEpoch,
+      ...(state.mode==='crane'?{expectedRoundId:state.roundId}:{}),
       requestId: newId(),
       expectedLevelInstanceId: state.levelInstanceId,
       expectedAttemptId: state.attemptId,
@@ -310,7 +318,17 @@ setInterval(() => {
 }, 100);
 
 function renderHost() {
-  const vs=state.mode==='vs';
+  const vs=state.mode==='vs',crane=state.mode==='crane';
+  $('crane-host').hidden=!(crane&&state.isHost);
+  $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
+  if(crane){$('guest-team').textContent=`Crane · shared machine${state.isHost?' · Host':''} · ${state.loaded}/${state.target} loaded · ${state.lost} lost · ${state.crane.holding?'Holding cargo':state.crane.candidate?'Grab ready':'Empty'}`;$('host-panel').hidden=true;
+    if(state.isHost){const frozen=!['LOBBY','SUCCESS','TIMEOUT','ABORTED'].includes(state.phase),r=state.setupRules;
+      $('crane-host-status').textContent=`${state.phase} · ${state.membership.roster.length} participants · ${Math.ceil(state.remainingMs/1000)} seconds remaining${state.pauseAuthority==='admin'?' · Server admin pause':''}`;
+      for(const k of ['target','minutes','horizontal','hoist','yaw','automatic','horizontalLocked','hoistLocked','yawLocked']){const el=$('crane-host-'+k);if(!document.activeElement?.closest('#crane-host-rules')){if(el.type==='checkbox')el.checked=r[k];else el.value=r[k]}el.disabled=frozen||!!state.settings.cranePolicy[k+'Locked']||k.endsWith('Locked')&&!!state.settings.cranePolicy[k]}
+      const select=$('crane-host-guest'),old=select.value;select.replaceChildren();for(const m of state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
+    }return;
+  }
+  if(!vs){$('guest-team').textContent='Cart Cooperative · shared cart';$('host-panel').hidden=true;return;}
   document.body.dataset.team=vs?state.teamId:'';
   $('guest-team').textContent=vs?`${state.teamId==='red'?'Red':'Blue'} team${state.isHost?' · Host':''} · ${state.competition.phase}`:'Cooperative · shared cart';
   $('host-panel').hidden=!state.isHost;
@@ -353,3 +371,10 @@ async function hostAction(action,extra={}) {
 for(const b of document.querySelectorAll('[data-host-action]'))b.onclick=()=>hostAction(b.dataset.hostAction,{targetId:$('host-participant').value});
 for(const b of document.querySelectorAll('[data-host-team]'))b.onclick=()=>hostAction('team',{targetId:$('host-participant').value,teamId:b.dataset.hostTeam});
 $('host-rules').onsubmit=e=>{e.preventDefault();hostAction('configure',{rules:{rounds:Number($('host-rounds').value),roundMinutes:Number($('host-minutes').value),moveDistance:Number($('host-distance').value),steering:Number($('host-angle').value),moveLocked:$('host-move-lock').checked,steeringLocked:$('host-steer-lock').checked,gooseEnabled:$('host-goose').checked}})};
+
+async function craneHost(action,extra={}){try{await api('host',{action,context:state.membership.context,...extra});await poll();$('crane-host-feedback').textContent='Updated.'}catch(e){$('crane-host-feedback').textContent=e.message}}
+for(const b of document.querySelectorAll('[data-crane-action]'))b.onclick=()=>craneHost(b.dataset.craneAction);
+$('crane-host-rules').onsubmit=e=>{e.preventDefault();const rules={};for(const k of ['target','minutes','horizontal','hoist','yaw'])rules[k]=Number($('crane-host-'+k).value);for(const k of ['automatic','horizontalLocked','hoistLocked','yawLocked'])rules[k]=$('crane-host-'+k).checked;craneHost('configure',{rules})};
+$('crane-host-transfer').onclick=()=>craneHost('transfer',{targetId:$('crane-host-guest').value});
+$('crane-host-remove').onclick=()=>craneHost('remove',{targetId:$('crane-host-guest').value});
+$('host-change-mode').onclick=()=>craneHost('mode',{mode:$('host-mode').value});

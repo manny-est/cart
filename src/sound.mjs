@@ -70,6 +70,9 @@ export class CartSound {
   cue(type, durationMs = 300) {
     if (!this.enabled || !this.live) return;
     this.played[type] = (this.played[type] ?? 0) + 1;
+    if(type==='grab'||type==='release'){this.tone(900,180,.1,.07,'square');return}
+    if(type==='splash'){this.tone(140,40,.45,.12,'sawtooth');return}
+    if(type==='settled'){this.tone(600,800,.13,.06);return}
     if (type === 'honk') {
       this.tone(330, 330, Math.min(1, durationMs / 1000), .09);
       this.tone(415, 415, Math.min(1, durationMs / 1000), .08);
@@ -112,12 +115,12 @@ export class CartSound {
   }
   event(e, state) {
     if (e.type === 'result' && e.command) {
-      if (state?.mode === 'vs') return; // VS already publishes authoritative effect IDs.
+      if (state?.mode === 'vs'||state?.mode==='crane') return; // VS already publishes authoritative effect IDs.
       if (e.command.status === 'blocked') e = { type: 'contact', id: `${e.command.id}:blocked`, at: state?.serverTime };
       else if (e.command.command === 'lights' && e.command.status === 'completed') e = { type: 'lights', id: `${e.command.id}:lights`, at: state?.serverTime };
       else return;
     }
-    if (!['effect','honk','contact','blocked','fall','respawn','recharge','finish','win','draw','goose','gooseSpawn','depleted','batteryLow','countdown','lights','result'].includes(e.type)) return;
+    if (!['effect','honk','contact','blocked','fall','respawn','recharge','finish','win','draw','goose','gooseSpawn','depleted','batteryLow','countdown','lights','result','grab','release','splash','settled'].includes(e.type)) return;
     const match = state?.competition ?? state;
     // Events can reach a websocket just before its next snapshot. Defer a new
     // context until that snapshot instead of discarding its first countdown cue.
@@ -140,6 +143,7 @@ export class CartSound {
     this.cue(type, e.durationMs);
   }
   update(state, connected = true, visible = true) {
+    if(state?.mode==='crane'){this.updateCrane(state,connected,visible);return}
     const current = state?.competition ?? state;
     if (!state || !connected || !visible) { this.disconnect(); return; }
     const carts = state.mode === 'vs' ? (state.carts ?? current.carts ?? []) : [{ ...state, id: 'coop' }],
@@ -175,6 +179,18 @@ export class CartSound {
     for (const e of current.events ?? state.events ?? []) this.event(e, state);
     if (paused || !this.enabled) this.stopLoops();
     this.baseline = { at: state.serverTime, poses };
+  }
+  updateCrane(state,connected,visible){
+    if(!connected||!visible){this.disconnect();return}
+    if(this.craneEpoch!==state.modeEpoch){this.disconnect();this.craneEpoch=state.modeEpoch}
+    if(!this.baseline){for(const e of state.events)this.event(e,state);this.live=true}
+    for(const e of state.events)this.event(e,state);
+    const before=this.baseline, h=state.crane, elapsed=before?Math.max(.001,(state.serverTime-before.at)/1000):1;
+    const speed=before&&h.moving?Math.min(12,Math.hypot(h.x-before.pose.x,h.y-before.pose.y,h.z-before.pose.z,(h.yaw-before.pose.yaw)*3)/elapsed):0;
+    this.motor('crane',speed,{...h,heading:0},before?.pose,state.phase!=='LOADING');
+    const count=Math.ceil(state.countdownMs/1000);if(before&&state.phase==='COUNTDOWN'&&count!==before.count)this.event({id:`${state.roundId}:count:${count}`,type:'countdown',at:state.serverTime},state);
+    if(before&&before.remaining>30000&&state.remainingMs<=30000)this.cue('batteryLow');
+    this.baseline={at:state.serverTime,pose:{...h},count,remaining:state.remainingMs};
   }
   motor(id, speed, pose, previous, paused = false) {
     const old = this.motors.get(id);

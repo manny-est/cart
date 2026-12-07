@@ -1148,3 +1148,7 @@ summary {
   .view-controls input { width: 45px; }
   .activity-panel { bottom: 12.5rem; }
 }
+.review-build {position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:20;background:#744219;color:#fff5dc;padding:5px 14px;border-radius:0 0 9px 9px;font-size:12px;max-width:50vw;text-align:center;pointer-events:none}
+.crane-hud {white-space:pre-line;font-size:18px;line-height:1.6;min-width:240px;text-align:right}
+.crane-mode .hud {padding:18px 22px}
+@media(max-width:700px){.crane-hud{font-size:12px;min-width:0}.crane-mode .hud{padding:10px;max-width:45vw}}
