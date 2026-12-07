@@ -215,7 +215,7 @@ export class Runtime {
     if(action==='team')return this.members.setTeam(sessionId,body.targetId,body.teamId,body.context,{admin:authority==='admin'});
     if(action==='shuffle')return this.members.shuffle(sessionId,body.context,{admin:authority==='admin'});
     if(this.mode==='crane'){
-      const c=this.crane;if(action==='configure')c.configure(body.rules);else if(action==='start'||action==='retry'||action==='next')c.start({admin:authority==='admin',participants:this.members.members.size,retry:action==='retry',next:action==='next'});else if(action==='pause'||action==='resume')c[action](authority);else if(action==='endRound')c.result('aborted');else fail(400,'INVALID_ACTION','Unknown Crane action.');return this.state();
+      const c=this.crane;if(action==='configure')c.configure(body.rules);else if(action==='start'||action==='retry'||action==='next')c.start({admin:authority==='admin',participants:this.members.members.size,retry:action==='retry',next:action==='next'});else if(action==='pause'||action==='resume')c[action](authority);else if(action==='endRound'){if(!['COUNTDOWN','LOADING','PAUSED'].includes(c.w.phase))fail(409,'INVALID_PHASE','End a countdown, loading or paused Crane round.');c.result('aborted');}else fail(400,'INVALID_ACTION','Unknown Crane action.');return this.state();
     }
     if(action==='configure')this.engine.configure(this.matchRules(body.rules));
     else if(action==='start'){

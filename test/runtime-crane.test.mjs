@@ -292,3 +292,5 @@ test("populated Cart saves and coherent held Crane checkpoint survive file-backe
   assert.equal(second.game.gooseAchievement, true);
   assert.equal(second.game.results.has(receipt.id), false);
 });
+
+ test('host cannot end a Crane round before it starts or repeat a committed end',async t=>{const f=await fixture(t),g=await f.guest('Phase host');ok(await f.host(g,'endRound'),409);assert.equal(f.app.game.crane.w.phase,'LOBBY');ok(await f.host(g,'start'));ok(await f.host(g,'endRound'));const result=f.app.game.crane.w.result.id;ok(await f.host(g,'endRound'),409);assert.equal(f.app.game.crane.w.result.id,result)});
