@@ -427,3 +427,16 @@ test("constructive fallback is valid and deterministic at maximum target and loc
   assert.ok(validShip(job, r));
   assert.deepEqual(generateShip("fallback", 8, r, { fallback: true }), job);
 });
+
+test("fresh rounds reset horn suppression and contact timing without replaying old effects", () => {
+  const c = start();
+  action(c, "honk");
+  assert.ok(c.events.some((e) => e.type === "honk"));
+  c.w.elapsedMs = 100000;
+  c.lastHonk = 100000;
+  c.result("aborted");
+  c.start({ admin: true, retry: true });
+  step(c, 3.1);
+  action(c, "honk");
+  assert.equal(c.events.filter((e) => e.type === "honk").length, 1);
+});

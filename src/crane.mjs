@@ -234,6 +234,9 @@ export class Crane {
       );
   }
   fresh(seed, index, rules) {
+    this.lastContact = -Infinity;
+    this.lastHonk = -Infinity;
+    this.waitingForPad = false;
     const job = generateShip(seed, index, rules);
     this.w = {
       schema: 1,

@@ -64,3 +64,5 @@ test('VS command receipts do not duplicate the engine effect event',async()=>{
   audio.event({type:'lights',id:'lights-effect',at:10100,matchId:'m',roundId:'r'},snapshot(10100));
   assert.equal(audio.played.lights,1);
 });
+
+ test('Crane countdown sounds 3 at phase entry, then 2/1 once; reconnect does not replay',()=>{const sound=new CartSound(),heard=[];sound.enabled=true;sound.cue=type=>heard.push(type);const state={mode:'crane',modeEpoch:'epoch',roundId:'round',phase:'LOBBY',serverTime:1000,countdownMs:3000,remainingMs:480000,events:[],crane:{x:0,y:3,z:20,yaw:0,moving:false}};sound.update(state);sound.update({...state,phase:'COUNTDOWN',serverTime:1050});sound.update({...state,phase:'COUNTDOWN',serverTime:1100});sound.update({...state,phase:'COUNTDOWN',countdownMs:2000,serverTime:2050});assert.deepEqual(heard,['countdown','countdown']);sound.disconnect();sound.update({...state,phase:'COUNTDOWN',countdownMs:2000,serverTime:2100});assert.equal(heard.length,2);sound.update({...state,phase:'COUNTDOWN',countdownMs:1000,serverTime:3050});assert.equal(heard.length,3)});

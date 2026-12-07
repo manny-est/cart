@@ -188,9 +188,9 @@ export class CartSound {
     const before=this.baseline, h=state.crane, elapsed=before?Math.max(.001,(state.serverTime-before.at)/1000):1;
     const speed=before&&h.moving?Math.min(12,Math.hypot(h.x-before.pose.x,h.y-before.pose.y,h.z-before.pose.z,(h.yaw-before.pose.yaw)*3)/elapsed):0;
     this.motor('crane',speed,{...h,heading:0},before?.pose,state.phase!=='LOADING');
-    const count=Math.ceil(state.countdownMs/1000);if(before&&state.phase==='COUNTDOWN'&&count!==before.count)this.event({id:`${state.roundId}:count:${count}`,type:'countdown',at:state.serverTime},state);
+    const count=Math.ceil(state.countdownMs/1000);if(before&&state.phase==='COUNTDOWN'&&(before.phase!=='COUNTDOWN'||count!==before.count))this.event({id:`${state.roundId}:count:${count}`,type:'countdown',at:state.serverTime},state);
     if(before&&before.remaining>30000&&state.remainingMs<=30000)this.cue('batteryLow');
-    this.baseline={at:state.serverTime,pose:{...h},count,remaining:state.remainingMs};
+    this.baseline={at:state.serverTime,pose:{...h},count,phase:state.phase,remaining:state.remainingMs};
   }
   motor(id, speed, pose, previous, paused = false) {
     const old = this.motors.get(id);
