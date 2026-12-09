@@ -1,3 +1,4 @@
+import { buildHarbor } from "./crane-harbor.mjs";
 import * as THREE from "three";
 // Presentation only: interpolate consecutive authoritative poses, without predicting physics.
 export class CraneView {
@@ -64,19 +65,7 @@ export class CraneView {
       cz = (d.minZ + d.maxZ) / 2,
       w = d.maxX - d.minX,
       l = d.maxZ - d.minZ;
-    this.box([w + 90, 1, l + 100], [0, -5, -5], "#448e9b");
-    this.box(
-      [w, 4, k.maxZ - k.minZ],
-      [cx, -2, (k.minZ + k.maxZ) / 2],
-      "#a49c82",
-    );
-    this.box([w + 1, 3, l + 1], [cx, -2.1, cz], "#244b61");
-    this.box([w, 1, l], [cx, -0.5, cz], "#ceb987");
-    // Hull bow/stern, bridge and stacks sit outside all loading/collision regions.
-    this.box([6, 7, 7], [d.maxX + 4, 1, cz], "#ebead4");
-    this.box([7, 2, 8], [d.maxX + 4, 5, cz], "#e4a145");
-    this.box([1, 2, 6], [d.maxX + 7, 4, cz], "#5b8793");
-    this.box([2, 4, 2], [d.maxX + 4, 8, cz], "#37454b");
+    this.harbor = buildHarbor(this, j);
     for (const x of [d.minX - 2, d.maxX + 2]) {
       this.box(
         [1, 1, k.maxZ - d.minZ],
@@ -91,9 +80,8 @@ export class CraneView {
         "#e4b750",
       );
     }
-    for (const p of j.pads) {
-      this.box([10, 0.06, 10], [p.x, 0.03, p.z], "#e5d397");
-      this.label("PICKUP", [p.x, 0.8, p.z + 4]);
+    for (const [i, p] of j.pads.entries()) {
+      this.label(`PICKUP ${i === 0 ? "A" : "B"}`, [p.x, 0.8, p.z + 4]);
     }
     this.label("← LEFT · SHIP LENGTH · RIGHT →", [cx, 0.5, d.minZ - 4]);
     this.label("TOWARD SHIP ↑", [d.minX - 7, 1, 4]);
@@ -305,7 +293,7 @@ export class CraneView {
     }
     this.splashes = [];
     this.scene.remove(this.root);
-    this.root.traverse((o) => o.material?.map?.dispose());
+    this.root.traverse((o) => { o.material?.map?.dispose(); if (o.isInstancedMesh) o.dispose(); });
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     this.cargo.clear();

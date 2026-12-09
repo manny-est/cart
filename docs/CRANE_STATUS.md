@@ -1,3 +1,9 @@
+# Harbor visual upgrade — unreleased
+
+2026-12-09 follow-up: recognizable concrete/steel quay, hazard edge, bollards/fenders, A/B staging; faceted ship bow/stern and hull bands, aft bridge/windows, funnel/mast, anchor and painted container bays. Purely renderer/model changes; server simulation, loading bounds, pickup pads, targets and controls remain unchanged. Raised fittings are outside playable surfaces. Repeated geometry is instanced and released on scene disposal. [Details, screenshots and how to see it](CRANE_HARBOR.md).
+
+Validation: 216 unit/API tests passed plus final harbor footprint/raised-detail checks; build and Crane browser flow (including actual loading, day/night, repeated-round cleanup and mode return). Private image/preview evidence is supplied outside Git. Existing preview progress is preserved. No production change, release or registry push; explicit approval is still required.
+
 # Crane control polish — unreleased
 
 2026-12-09 player-feedback follow-up on `feature/crane-review` / draft PR #6. Spatial phone pad, compact travel/lift/cargo grouping, expandable step sizes, button values and sending states; clear shared machine states/outcomes, empty-claw marker, faster bounded polling with stale-response protection; coherent bounded viewer interpolation. Existing physics/motor speeds, normal cooldowns, APIs, host/admin boundaries and saved rounds remain intact. [Changes and playtest](CRANE_POLISH.md).

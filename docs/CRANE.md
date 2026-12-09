@@ -65,3 +65,5 @@ See [acceptance evidence](CRANE_ACCEPTANCE.md) and [checkpoint](CRANE_STATUS.md)
 Synthetic candidate screenshots: [day viewer](images/crane-review.png), [night viewer](images/crane-review-night.png), [stable success](images/crane-review-success.png). These contain only disposable test data and an example hostname.
 
 Control-polish follow-up: [UI changes and hands-on test steps](CRANE_POLISH.md).
+
+Harbor art follow-up: [quay/ship modeling, screenshots and viewing instructions](CRANE_HARBOR.md).
