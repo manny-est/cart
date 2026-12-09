@@ -349,3 +349,5 @@ button:disabled {
 .crane-controller .phone-shell { padding-top: .7rem; }
 @media (max-width: 360px) { .crane-pad { grid-template-columns: minmax(0,1fr); } }
 @media (prefers-reduced-motion: reduce) { .crane-pad button { transition: none; } .crane-pad button:active:not(:disabled), .crane-pad button.is-sending { transform: none; } }
+/* Keep the effects bar in flow so it cannot cover cargo actions on short screens. */
+.crane-controller .phone-effects { position: static; }

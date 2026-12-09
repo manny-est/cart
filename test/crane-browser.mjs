@@ -71,6 +71,7 @@ try {
   );
   assert.equal(await a.locator('#crane-operation').textContent(), 'Ready to grab');
   assert.equal(await a.locator('#phone-step-settings').getAttribute('open'), null);
+  assert.equal(await a.locator('.phone-effects').evaluate(e => getComputedStyle(e).position), 'static', 'Effects never cover Grab/Drop on short phones');
   await a.setViewportSize({width:320,height:700});
   assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Narrow controls do not overflow');
   assert.ok(await a.locator('[data-guest-command="moveLeft"]').evaluate(b => b.getBoundingClientRect().width >= 44));
