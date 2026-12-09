@@ -1152,3 +1152,12 @@ summary {
 .crane-hud {white-space:pre-line;font-size:18px;line-height:1.6;min-width:240px;text-align:right}
 .crane-mode .hud {padding:18px 22px}
 @media(max-width:700px){.crane-hud{font-size:12px;min-width:0}.crane-mode .hud{padding:10px;max-width:45vw}}
+
+.crane-hud p { margin: .35rem 0; }
+.crane-hud-title { font-weight: 750; letter-spacing: -.025em; }
+.crane-hud-counts, .crane-view-host { font-size: .8rem; }
+.crane-hud .crane-view-status { display: inline-block; padding: .4rem .7rem; margin: .6rem 0 .15rem; background: #e3edd9; border-radius: 20px; font-size: .85rem; font-weight: 700; }
+.crane-hud[data-state="moving"] .crane-view-status { background: #d6eef2; color: #205368; }
+.crane-hud[data-state="blocked"] .crane-view-status { background: #f9e5c3; color: #77431b; }
+.crane-hud .crane-view-hint { max-width: 28ch; margin-left: auto; font-size: .76rem; line-height: 1.45; opacity: .85; white-space: normal; }
+.dark .crane-hud .crane-view-status { background: #dce7cf; color: #173b2d; }

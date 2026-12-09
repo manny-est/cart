@@ -1,3 +1,4 @@
+import { craneFeedback } from "./crane-feedback.mjs";
 import {CraneView} from "./crane-view.mjs";
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
 import { GOOSE_TIMING } from "./goose.mjs";
@@ -712,8 +713,21 @@ function receive(next) {
     document.querySelector('.battery-status').hidden=true;document.querySelector('.counters').hidden=true;if($('competition-hud'))$('competition-hud').hidden=true;
     document.body.classList.toggle('dark',state.job.dark);document.body.classList.add('crane-mode');
     document.querySelector('.course-label p').textContent='Crane · Load the ship';writeText($('course-label'),'THE SHARED HARBOR');writeText($('phase'),state.phase);
-    let hud=$('crane-hud');if(!hud){hud=document.createElement('section');hud.id='crane-hud';hud.className='crane-hud';document.querySelector('.hud').append(hud)}hud.hidden=false;
-    writeText(hud,`SHIP ${state.job.index} · ${state.loaded}/${state.target} LOADED\n${state.settling} settling · ${state.lost} lost · ${Math.floor(state.remainingMs/60000)}:${String(Math.ceil(state.remainingMs/1000)%60).padStart(2,'0')} left\nHost: ${state.membership.host?.name??'Join to host'}\n${state.crane.holding?`Holding ${state.crane.holdingJobId??'cargo'}`:state.crane.candidate?'Grab ready':'Empty grabber'}${state.crane.loadObstructed?' · Load obstructed: raise or move clear':''}${state.waitingForPad?' · Supply awaits a clear pad':''}${state.crane.queueDepth?` · ${state.crane.queueDepth} queued`:''}`);
+    let hud=$('crane-hud');
+    if (!hud) {
+      hud = document.createElement('section'); hud.id = 'crane-hud'; hud.className = 'crane-hud';
+      hud.innerHTML = '<p class="crane-hud-title"></p><p class="crane-hud-counts"></p><p id="crane-view-status" class="crane-view-status"></p><p class="crane-view-hint"></p><p class="crane-view-host"></p>';
+      document.querySelector('.hud').append(hud);
+    }
+    hud.hidden = false;
+    const feedback = craneFeedback(state);
+    hud.dataset.state = feedback.kind;
+    writeText(hud.querySelector('.crane-hud-title'), `SHIP ${state.job.index} · ${state.loaded}/${state.target} LOADED`);
+    const seconds = Math.max(0, Math.ceil(state.remainingMs / 1000));
+    writeText(hud.querySelector('.crane-hud-counts'), `${state.settling} settling · ${state.lost} lost · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} left`);
+    writeText($('crane-view-status'), feedback.label);
+    writeText(hud.querySelector('.crane-view-hint'), feedback.hint + (state.waitingForPad ? ' Clear a pickup pad for more cargo.' : ''));
+    writeText(hud.querySelector('.crane-view-host'), `Host: ${state.membership.host?.name??'Join to host'}${state.crane.queueDepth ? ` · ${state.crane.queueDepth} queued` : ''}`);
     writeText($('announcement'),state.phase==='COUNTDOWN'?`START ${Math.ceil(state.countdownMs/1000)}`:state.phase==='PAUSED'?'Crane paused':state.phase==='LOBBY'?'Join from your phone. Host starts the ship.':'');
     $('goose-achievement').hidden=true;syncReactions();syncFeed();soundEffects.update(state,true,!document.hidden);music.update(state,true,!document.hidden);celebration.update(state);return;
   }
@@ -1172,7 +1186,7 @@ function animate() {
   if (quality) applyRenderQuality(quality);
   last = now;
   updateFeed();
-  if(craneView)controls.update();
+  if(craneView){craneView.frame(now);controls.update();}
   if (state && state.mode!=="crane") {
     const snapshots = state.mode === "vs" ? state.carts : [{ ...state, id: "coop" }];
     for (const snapshot of snapshots) {

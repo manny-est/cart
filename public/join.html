@@ -65,11 +65,12 @@
             Retry last press
           </button>
           <div class="phone-stats">
-            <span>Level <strong id="guest-level"></strong></span
+            <span><span id="guest-level-label">Level</span> <strong id="guest-level"></strong></span
             ><span>Battery <strong id="guest-battery"></strong></span
             ><span id="guest-lights"></span><span id="guest-steering"></span>
           </div>
         </div>
+        <details id="phone-step-settings" open><summary>Step sizes</summary>
         <div class="phone-options">
           <label id="guest-distance-label"
             >Move distance
@@ -80,6 +81,8 @@
             <select id="guest-angle" aria-label="Steering increment"></select
           ></label>
         </div>
+<label id="crane-hoist-option" hidden>Hoist step <select id="guest-hoist" aria-label="Hoist step"></select></label>
+        </details>
         <p id="guest-locks" class="hint" role="status" hidden></p>
         <div id="cart-phone-pad" class="phone-pad" aria-label="Driving controls">
           <button
@@ -118,7 +121,31 @@
             <span aria-hidden="true">↓</span>Reverse
           </button>
         </div>
-        <div id="crane-phone-pad" class="crane-pad" hidden><button type="button" data-guest-command="moveLeft">← Left</button><button type="button" data-guest-command="moveRight">Right →</button><button type="button" data-guest-command="moveTowardShip">↑ Toward ship</button><button type="button" data-guest-command="moveTowardDock">↓ Toward dock</button><button type="button" data-guest-command="raise">↑ Raise</button><button type="button" data-guest-command="lower">↓ Lower</button><button type="button" data-guest-command="rotateLeft">↶ Rotate left</button><button type="button" data-guest-command="rotateRight">↷ Rotate right</button><button type="button" data-guest-command="grab">Grab</button><button type="button" data-guest-command="release">Release</button></div><label id="crane-hoist-option" hidden>Hoist step <select id="guest-hoist"></select></label><div class="phone-effects">
+        <section id="crane-phone-pad" class="crane-pad" aria-label="Crane controls" hidden>
+          <div class="crane-machine" aria-live="polite" aria-atomic="true">
+            <strong id="crane-operation">Claw empty</strong>
+            <p id="crane-guidance">Keep your eyes on the shared screen.</p>
+          </div>
+          <div class="crane-control-group">
+            <h2>Travel <small>Dock directions</small></h2>
+            <div class="crane-travel">
+              <button type="button" data-guest-command="moveTowardShip"><span aria-hidden="true">↑</span>Toward ship<small data-crane-value></small></button>
+              <button type="button" data-guest-command="moveLeft"><span aria-hidden="true">←</span>Left<small data-crane-value></small></button>
+              <span class="crane-compass" aria-hidden="true">SHIP<br>↔<br>DOCK</span>
+              <button type="button" data-guest-command="moveRight"><span aria-hidden="true">→</span>Right<small data-crane-value></small></button>
+              <button type="button" data-guest-command="moveTowardDock"><span aria-hidden="true">↓</span>Toward dock<small data-crane-value></small></button>
+            </div>
+            <p class="crane-axis-hint">Camera turns do not change directions.</p>
+          </div>
+          <div class="crane-control-group">
+            <h2>Lift &amp; align</h2>
+            <div class="crane-pair"><button type="button" data-guest-command="raise"><span aria-hidden="true">⇡</span>Raise claw<small data-crane-value></small></button><button type="button" data-guest-command="lower"><span aria-hidden="true">⇣</span>Lower claw<small data-crane-value></small></button></div>
+            <div class="crane-pair"><button type="button" data-guest-command="rotateLeft"><span aria-hidden="true">↶</span>Rotate left<small data-crane-value></small></button><button type="button" data-guest-command="rotateRight"><span aria-hidden="true">↷</span>Rotate right<small data-crane-value></small></button></div>
+          </div>
+          <div class="crane-pair crane-cargo-actions"><button type="button" class="primary" data-guest-command="grab"><span aria-hidden="true">⊓</span>Grab cargo<small>Claw must be aligned</small></button><button type="button" data-guest-command="release"><span aria-hidden="true">⇩</span>Drop cargo<small>Release over the deck</small></button></div>
+          <p class="crane-axis-hint">Tap once for one step. Holding a button does not repeat. Each accepted action uses your turn.</p>
+        </section>
+        <div class="phone-effects">
           <button type="button" data-guest-command="honk">
             <span aria-hidden="true">♪</span> Honk
           </button>

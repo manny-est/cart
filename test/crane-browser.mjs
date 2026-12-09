@@ -69,10 +69,30 @@ try {
     () =>
       document.querySelector("#guest-ready").textContent === "Ready to load",
   );
-  await a.locator('[data-guest-command="grab"]').click();
+  assert.equal(await a.locator('#crane-operation').textContent(), 'Ready to grab');
+  assert.equal(await a.locator('#phone-step-settings').getAttribute('open'), null);
+  await a.setViewportSize({width:320,height:700});
+  assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Narrow controls do not overflow');
+  assert.ok(await a.locator('[data-guest-command="moveLeft"]').evaluate(b => b.getBoundingClientRect().width >= 44));
+  await a.setViewportSize({width:390,height:844});
+  assert.equal(await a.locator('[data-guest-command="release"]').isDisabled(), true);
+  let grabRequests = 0;
+  await a.route('**/api/v1/mobile/commands', async route => {
+    grabRequests++;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    await route.continue();
+  });
+  await a.evaluate(() => { const b = document.querySelector('[data-guest-command="grab"]'); b.click(); b.click(); });
+  await a.locator('[data-guest-command="grab"][aria-busy="true"]').waitFor();
+  assert.ok((await a.locator('#guest-outcome').textContent()).includes('sending'));
+
   await a.waitForFunction(() =>
-    document.querySelector("#guest-team").textContent.includes("Holding cargo"),
+    document.querySelector("#crane-operation").textContent.includes("Holding cargo"),
   );
+  await a.waitForFunction(() => document.querySelector('#guest-outcome').textContent.includes('Cargo attached'));
+  assert.equal(grabRequests, 1, 'Rapid repeated taps submit one intention');
+  await a.unroute('**/api/v1/mobile/commands');
+  assert.equal(await a.locator('[data-guest-command="grab"]').isDisabled(), true);
   await b.locator('[data-guest-command="raise"]').click();
   await a.locator('[data-reaction="😂"]').click();
   await viewer.locator(".reaction-bubble").filter({hasText:"Harbor One"}).waitFor();

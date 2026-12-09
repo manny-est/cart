@@ -629,6 +629,7 @@ export class Crane {
         holdingJobId: w.cargo.find((c) => c.id === w.holding)?.jobId ?? null,
         candidate: this.candidate(),
         moving: !!this.active,
+        activeCommand: this.active?.p.command ?? null,
         queueDepth: this.queue.length,
       },
       job: geometry ? copy(w.job) : { index: w.job.index, dark: w.job.dark },

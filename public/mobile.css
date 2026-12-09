@@ -295,6 +295,57 @@ button:disabled {
 #host-panel input[type=number],#host-participant {width:100%;font-size:16px;min-height:44px}
 .host-actions {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .host-actions button {min-height:44px;flex:1 1 42%}
-.crane-pad { display:grid; grid-template-columns:1fr 1fr; gap:.65rem; }
-.crane-pad button { min-height:58px; font-size:1rem; }
-.crane-pad[hidden] { display:none; }
+/* Crane: spatial travel pad, paired lift/alignment, separate cargo actions. */
+.crane-pad { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: .5rem; }
+.crane-pad[hidden] { display: none; }
+.crane-machine, .crane-cargo-actions, .crane-pad > .crane-axis-hint { grid-column: 1 / -1; }
+.crane-control-group { padding: .55rem; border: 1px solid #c9d5c3; border-radius: 16px; background: #fffef8; }
+.crane-control-group h2 { font-size: .8rem; margin: 0 0 .65rem; letter-spacing: -.02em; }
+.crane-control-group h2 small { display: block; margin-top: .2rem; color: #526653; font-size: .65rem; font-weight: 400; }
+.crane-travel { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; }
+.crane-travel [data-guest-command="moveTowardShip"] { grid-area: 1 / 2; }
+.crane-travel [data-guest-command="moveLeft"] { grid-area: 2 / 1; }
+.crane-compass { grid-area: 2 / 2; text-align: center; align-self: center; color: #627360; font-size: .58rem; letter-spacing: .08em; line-height: 1.6; }
+.crane-travel [data-guest-command="moveRight"] { grid-area: 2 / 3; }
+.crane-travel [data-guest-command="moveTowardDock"] { grid-area: 3 / 2; }
+.crane-pad button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; min-height: 60px; padding: .5rem .2rem; font-size: .72rem; touch-action: manipulation; transition: background .12s, transform .12s, box-shadow .12s; }
+.crane-pad button span { font-size: 1.35rem; line-height: 1; }
+.crane-pad button small { font-size: .6rem; opacity: .85; font-weight: 400; }
+.crane-travel button { font-size: .65rem; overflow-wrap: anywhere; }
+.crane-pad button:active:not(:disabled), .crane-pad button.is-sending { transform: translateY(2px); background: #d9eacb; box-shadow: inset 0 0 0 2px #55804d; }
+.crane-pad button:focus-visible { outline: 3px solid #aa661c; outline-offset: 3px; }
+.crane-pad button:disabled { opacity: .5; }
+.crane-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; margin-top: .5rem; }
+.crane-control-group:has(.crane-pair) { display: flex; flex-direction: column; }
+.crane-control-group > .crane-pair { flex: 1; }
+.crane-control-group > .crane-pair button { padding: .5rem .1rem; }
+.crane-cargo-actions { margin-top: 0; }
+.crane-cargo-actions button { min-height: 68px; font-size: .85rem; border-width: 2px; }
+.crane-machine { border-radius: 14px; border: 1px solid #b7cbb1; border-left: 5px solid #6d8464; background: #f6f8ed; padding: .8rem 1rem; }
+.crane-machine strong { font-size: 1rem; }
+.crane-machine p { margin: .35rem 0 0; font-size: .78rem; line-height: 1.45; }
+.crane-pad[data-state="moving"] .crane-machine { border-left-color: #25718b; background: #edf7f8; }
+.crane-pad[data-state="ready"] .crane-machine, .crane-pad[data-state="holding"] .crane-machine { border-left-color: #44804a; }
+.crane-pad[data-state="blocked"] .crane-machine, .crane-pad[data-state="offline"] .crane-machine { border-left-color: #a85622; background: #fff2dd; }
+.crane-axis-hint { color: #53664f; font-size: .7rem; line-height: 1.5; margin: .65rem .2rem 0; }
+.crane-pad > .crane-axis-hint { margin-top: 0; }
+#phone-step-settings > summary { display: none; }
+.crane-controller #phone-step-settings { margin: .6rem 0; border: 1px solid #c9d5c3; border-radius: 10px; padding: .5rem .7rem; }
+.crane-controller #phone-step-settings > summary { display: list-item; cursor: pointer; font-size: .78rem; font-weight: 700; }
+.crane-controller .phone-brand { display: none; }
+.crane-controller #mobile-connection { font-size: .7rem; margin-bottom: .4rem; }
+.crane-controller .player-line { font-size: .8rem; }
+.crane-controller #guest-team { font-size: .78rem; margin: .4rem 0; }
+.crane-controller .readiness { margin: .65rem 0; }
+.crane-controller .readiness h1 { font-size: 1.1rem; margin-bottom: .3rem; }
+.crane-controller #guest-outcome { margin: .35rem 0; font-size: .75rem; }
+.crane-controller .phone-stats { padding-top: .4rem; }
+.crane-controller .phone-stats > span:nth-child(n+3) { display: none; }
+.crane-controller .phone-options { gap: .6rem; }
+.crane-controller .phone-options label { font-size: .75rem; }
+.crane-controller #crane-hoist-option { display: flex; align-items: center; justify-content: space-between; margin: .7rem 0; font-size: .8rem; }
+.crane-controller #crane-hoist-option select { max-width: 50%; padding: .4rem; }
+.crane-controller .phone-effects .danger { border: 2px solid #9d4a31; font-weight: 700; }
+.crane-controller .phone-shell { padding-top: .7rem; }
+@media (max-width: 360px) { .crane-pad { grid-template-columns: minmax(0,1fr); } }
+@media (prefers-reduced-motion: reduce) { .crane-pad button { transition: none; } .crane-pad button:active:not(:disabled), .crane-pad button.is-sending { transform: none; } }

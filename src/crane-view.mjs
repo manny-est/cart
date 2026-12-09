@@ -1,5 +1,5 @@
 import * as THREE from "three";
-// Presentation only: cargo meshes use authoritative rigid-body poses verbatim.
+// Presentation only: interpolate consecutive authoritative poses, without predicting physics.
 export class CraneView {
   constructor(scene, camera, controls) {
     this.scene = scene;
@@ -123,6 +123,11 @@ export class CraneView {
       [0, 0.08, 0],
       this.material("#f6e08b", { transparent: true, opacity: 0.5 }),
     );
+    const targetGeometry = new THREE.RingGeometry(1.4, 1.65, 24);
+    this.geometries.push(targetGeometry);
+    this.targetRing = new THREE.Mesh(targetGeometry, this.material('#376e83', { transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide }));
+    this.targetRing.rotation.x = -Math.PI / 2;
+    this.root.add(this.targetRing);
     this.light = new THREE.PointLight("#fff1ce", 0, 140, 1);
     this.light.position.set(0, 22, 0);
     this.root.add(this.light);
@@ -143,6 +148,11 @@ export class CraneView {
     this.controls.update();
   }
   update(s) {
+    const previous = this.poseNext;
+    this.poseFrom = previous?.roundId === s.roundId && previous?.attemptId === s.attemptId && previous?.modeEpoch === s.modeEpoch && previous.phase === 'LOADING' && s.phase === 'LOADING' && s.serverTime - previous.serverTime <= 250 ? previous : null;
+    this.poseNext = s;
+    this.poseAt = performance.now();
+    this.poseMs = this.poseFrom ? Math.max(1, Math.min(120, s.serverTime - previous.serverTime)) : 0;
     this.deck = s.job.deck;
     this.dockMax = s.job.dock.maxZ;
     if (this.roundId !== s.roundId) {
@@ -196,34 +206,6 @@ export class CraneView {
       return true;
     });
     const h = s.crane;
-    this.bridge.position.z = h.z;
-    this.trolley.position.set(h.x, 23.2, h.z);
-    this.grabber.position.set(h.x, h.y, h.z);
-    this.grabber.rotation.y = h.yaw;
-    const held = s.cargo.find((c) => c.id === h.holding);
-    const grip = held ?? s.cargo.find((c) => c.id === h.candidate);
-    this.grabber.scale.x = grip?.size === "long" ? 2 : 1;
-    if (held) {
-      this.grabber.position.set(
-        held.position[0],
-        held.position[1] + 1.2,
-        held.position[2],
-      );
-      this.grabber.quaternion.set(...held.quaternion);
-    }
-    this.cable.geometry.setFromPoints([
-      new THREE.Vector3(h.x, 23, h.z),
-      this.grabber.position.clone(),
-    ]);
-    this.light.intensity = s.lights ? (s.job.dark ? 110 : 0) : 0;
-    this.shadow.visible = !!held;
-    this.shadow.position.set(
-      held?.position[0] ?? h.x,
-      0.08,
-      held?.position[2] ?? h.z,
-    );
-    this.shadow.scale.x = held?.size === "long" ? 2 : 1;
-    this.shadow.rotation.y = h.yaw;
     const ids = new Set(s.cargo.map((c) => c.id));
     for (const [id, g] of this.cargo)
       if (!ids.has(id)) {
@@ -253,13 +235,68 @@ export class CraneView {
         this.root.add(g);
         this.cargo.set(c.id, g);
       }
-      g.position.set(...c.position);
-      g.quaternion.set(...c.quaternion);
+
       g.children[0].material.emissive.set(
         c.id === h.candidate ? "#806d21" : c.loaded ? "#143d23" : "#000000",
       );
       g.children[0].material.emissiveIntensity = 0.5;
     }
+    this.light.intensity = s.lights && s.job.dark ? 110 : 0;
+    this.frame(performance.now());
+  }
+  // All load/claw/cable poses share the same short interpolation interval.
+  // Snap on pause, round/attempt change or a transport gap; never extrapolate.
+  frame(now) {
+    const s = this.poseNext;
+    if (!s || !this.grabber) return;
+    const from = this.poseFrom, t = from ? Math.min(1, Math.max(0, (now - this.poseAt) / this.poseMs)) : 1;
+    const blend = (a, b) => a + (b - a) * t;
+    const h = {...s.crane};
+    if (from) {
+      for (const key of ['x', 'y', 'z']) h[key] = blend(from.crane[key], h[key]);
+      const angle = Math.atan2(Math.sin(h.yaw - from.crane.yaw), Math.cos(h.yaw - from.crane.yaw));
+      h.yaw = from.crane.yaw + angle * t;
+    }
+    this.newPosition ??= new THREE.Vector3();
+    this.oldRotation ??= new THREE.Quaternion();
+    this.newRotation ??= new THREE.Quaternion();
+    for (const c of s.cargo) {
+      const g = this.cargo.get(c.id), old = from?.cargo.find(p => p.id === c.id);
+      if (!g) continue;
+      g.position.set(...c.position);
+      g.quaternion.set(...c.quaternion);
+      if (old) {
+        g.position.set(...old.position).lerp(this.newPosition.fromArray(c.position), t);
+        g.quaternion.slerpQuaternions(this.oldRotation.fromArray(old.quaternion), this.newRotation.fromArray(c.quaternion), t);
+      }
+    }
+    this.bridge.position.z = h.z;
+    this.trolley.position.set(h.x, 23.2, h.z);
+    this.grabber.position.set(h.x, h.y, h.z);
+    this.grabber.rotation.set(0, h.yaw, 0);
+    const held = this.cargo.get(h.holding), grip = s.cargo.find(c => c.id === (h.holding ?? h.candidate));
+    this.grabber.scale.x = grip?.size === 'long' ? 2 : 1;
+    if (held) {
+      this.grabber.position.copy(held.position);
+      this.grabber.position.y += 1.2;
+      this.grabber.quaternion.copy(held.quaternion);
+    }
+    const points = this.cable.geometry.attributes.position;
+    points.setXYZ(0, h.x, 23, h.z);
+    points.setXYZ(1, ...this.grabber.position);
+    points.needsUpdate = true;
+    this.cable.geometry.computeBoundingSphere();
+    if (this.targetRing) {
+      this.targetRing.visible = !held;
+      this.targetRing.position.set(h.x, .12, h.z);
+      this.targetRing.material.color.set(h.candidate ? '#3f9c62' : '#376e83');
+      this.targetRing.material.emissive.set(h.candidate ? '#245c32' : '#142b38');
+      this.targetRing.material.emissiveIntensity = .6;
+    }
+    this.shadow.visible = !!held;
+    this.shadow.position.set(held?.position.x ?? h.x, .08, held?.position.z ?? h.z);
+    this.shadow.scale.x = grip?.size === 'long' ? 2 : 1;
+    this.shadow.rotation.y = h.yaw;
   }
   dispose() {
     for (const p of this.splashes) {

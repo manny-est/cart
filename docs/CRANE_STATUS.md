@@ -1,4 +1,10 @@
-# Crane review candidate — unreleased
+# Crane control polish — unreleased
+
+2026-12-09 player-feedback follow-up on `feature/crane-review` / draft PR #6. Spatial phone pad, compact travel/lift/cargo grouping, expandable step sizes, button values and sending states; clear shared machine states/outcomes, empty-claw marker, faster bounded polling with stale-response protection; coherent bounded viewer interpolation. Existing physics/motor speeds, normal cooldowns, APIs, host/admin boundaries and saved rounds remain intact. [Changes and playtest](CRANE_POLISH.md).
+
+Validation: 215 unit/API tests and build passed. Added interpolation boundary/coherence regression and browser assertions for immediate feedback, duplicate taps, impossible cargo actions, collapsed settings and narrow touch targets. Crane two-phone/viewer/Host/admin walkthrough and existing Cart mobile regression passed. Isolated image/preview details are recorded privately. Earlier five-minute/native evidence below belongs to the initial candidate; it is not a new soak claim for this polish update. No production changes or publication; explicit owner approval remains required.
+
+# Initial Crane candidate evidence — unreleased
 
 READY FOR MANNY TO TEST — AWAITING EXPLICIT APPROVAL. Owner selected the Crane scope on 2026-12-07. Baseline main 818a338 / published 2.1.0. Branch `feature/crane-review`, [draft PR #6](https://github.com/manny-est/cart/pull/6), auto-merge off. Runtime candidate `a0ac008beafc627ece151c9ca08e8838bd090376301663df868b2df59684c452`; local image tag `cart-crane-review:a0ac008`, image ID `sha256:fe0bdd7705e0b68e4bc0e2d57557b553a48e8ee244847d2cd13184cc4d457ae9`. The final evidence commit changes only docs, synthetic screenshots and a browser QR assertion; runtime files match this image. Private preview URLs/credentials/lifecycle are supplied outside Git.
 

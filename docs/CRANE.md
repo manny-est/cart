@@ -63,3 +63,5 @@ For a future approved upgrade, take a consistent SQLite/config backup and retain
 See [acceptance evidence](CRANE_ACCEPTANCE.md) and [checkpoint](CRANE_STATUS.md). Private preview addresses, credentials and exact lifecycle commands are supplied outside this public checkout.
 
 Synthetic candidate screenshots: [day viewer](images/crane-review.png), [night viewer](images/crane-review-night.png), [stable success](images/crane-review-success.png). These contain only disposable test data and an example hostname.
+
+Control-polish follow-up: [UI changes and hands-on test steps](CRANE_POLISH.md).
