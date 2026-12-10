@@ -17,6 +17,10 @@ test('Harbor art preserves loading/dock/pad footprints and keeps raised fittings
       for (const [actual, expected] of [[bounds.min.x,area.minX],[bounds.max.x,area.maxX],[bounds.min.z,area.minZ],[bounds.max.z,area.maxZ],[bounds.max.y,0]])
         assert.ok(Math.abs(actual-expected)<1e-5, `${name} retains the exact original surface`);
     }
+    const water=new THREE.Box3().setFromObject(root.getObjectByName('harbor-water'));
+    const land=new THREE.Box3().setFromObject(root.getObjectByName('port-land'));
+    assert.ok(Math.abs(water.max.z-job.dock.minZ)<1e-5,'Water ends at the berth-facing shoreline');
+    assert.ok(Math.abs(land.min.z-job.dock.minZ)<1e-5 && land.max.z>job.dock.maxZ+100,'Land continues behind the dock');
     const pads = root.children.filter(m => m.name === 'pickup-staging');
     assert.equal(pads.length, job.pads.length);
     pads.forEach((mesh,i) => {

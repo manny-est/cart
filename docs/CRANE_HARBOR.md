@@ -1,15 +1,17 @@
-# Harbor model upgrade — unreleased
+# Crane berth scene — unreleased
 
-Visual-only follow-up to the early Crane build. The renderer now constructs a concrete/steel quay with slab joints, a safety-painted water edge, outboard mooring bollards, rubber fenders and steel mounts. The two original pickup pads are separately outlined and labeled A/B.
+The harbor now uses a continuous land-backed quay with water confined to the berth side. The shore/apron continues behind and beside the original work area, with a quiet service lane providing scale. Concrete joints, safety edging, mooring fittings, fenders and the two outlined pickup staging pads remain; the dock has no floating text labels.
 
-The ship has a faceted, flared hull, pointed bow, beveled stern, lower-hull/waterline bands, a foredeck winch/anchor, and an aft accommodation block with wrap-around bridge windows, funnel, radar/mast and navigation-color details. Painted container-bay guides and a boundary stripe identify the original loading deck. Bays are visual guides; placement and stacking rules remain unchanged. Decorative containers were deliberately not added to the working deck, so visible cargo still corresponds to actual manifest bodies.
+All world-space text plaques have been removed. During loading, available unloaded containers receive a restrained, 2.8-second breathing outline when the crane holds no cargo. Every availability outline hides while a load is attached. Reduced-motion viewers get a steady outline. These are visual cues, not new pickup permissions; server eligibility is unchanged.
 
-The dock/deck tops, pickup footprints/centers, water elevation, crane interaction, generated routes/reference targets, collisions, timers and loading predicate remain unchanged. Raised harbor fittings lie outside the playable dock/deck footprints. The model is locally generated low-poly Three.js geometry, with repeated details instanced and disposed on round/mode changes. No new assets, packages or runtime services.
+The crane is a wharf-anchored cantilever gantry. Both portal frames and all four feet stand on land; braced outreach girders and stays span the berth above the vessel. Counterweights sit at the landward ends. The travelling crosshead and trolley retain the existing X/Z motion, hoist height and cargo pose. No vertical support stands on the ship.
 
-Validation: 216 unit/API tests passed, including a model-boundary regression over multiple generated jobs that checks exact playable surfaces, unchanged pad dimensions/centers, outboard raised fittings and immutable course data. Crane browser walkthrough checks physical loading, day/night/QR, phones/Host/admin, repeated-round cleanup and switching back to Cart. Browser emulation is not a physical device/display performance claim.
+The faceted ship, bow/stern, hull bands, aft bridge/windows, funnel/mast/anchor and painted cargo bays remain. Bays are paint, not constraints. Server physics, collision/support bounds, pickup pad dimensions/centers, targets, controls and saved geometry are unchanged. The extended land is background scenery, not a new gameplay area. Repeated structural members share/instance geometry and are disposed with the scene. No external assets, packages or services were added.
 
-To see it: refresh the review viewer and use Reset view. Drag to orbit around the bow, aft bridge and quay water edge; scroll to inspect the fenders and mooring fittings. Pickup pads A/B and the bay-marked loading deck are the same gameplay areas. Join from the unchanged QR/phone controls and load cargo normally. Every fourth automatic ship is dark; the saved game is not reset for a lighting demonstration.
+Validation: 218 unit/API tests pass. Geometry checks verify the water stops at the shore, land continues behind it, every gantry foot is landward, original loading/pad surfaces are preserved, and visual construction does not mutate course data. Cue checks cover breathing, held-load suppression, reduced motion and absence of text sprites. Desktop browser walkthrough verifies actual loading, day/night, scene cleanup and mode switching. This update changes no responsive/layout behavior.
 
-[Synthetic day view](images/crane-harbor.png) · [Synthetic night view](images/crane-harbor-night.png).
+To see it: hard-refresh the review viewer and use Reset view. Drag to orbit around the dock-side feet and outreach girders; scroll to inspect the ship and shore. Start a practice round and leave the claw empty to see the cargo outline, then grab a container to see the cue switch off. The saved game is preserved rather than reset for this demonstration.
 
-The isolated preview remains separate from production. Publication and production deployment still require explicit owner approval.
+[Synthetic empty-claw/day view](images/crane-harbor.png) · [Synthetic night view](images/crane-harbor-night.png).
+
+The isolated review preview remains separate from production. Publication and production deployment still require explicit owner approval.

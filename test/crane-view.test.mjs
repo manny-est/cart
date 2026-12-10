@@ -36,3 +36,33 @@ test('Crane interpolation keeps cargo, claw and cable together, never extrapolat
   assert.equal(cargo.position.x, 40, 'An old attempt is never interpolated into a new attempt');
   v.dispose();
 });
+
+test('Empty-crane cargo outlines breathe without world labels, stop while holding, and respect reduced motion', () => {
+  const job={deck:{minX:-28,maxX:28,minZ:-25,maxZ:0},dock:{minX:-28,maxX:28,minZ:12,maxZ:28},pads:[{x:-20,z:20},{x:-10,z:20}]};
+  const make=(reducedMotion=false)=>new CraneView(new THREE.Scene(),new THREE.PerspectiveCamera(),{target:new THREE.Vector3(),update(){}},{reducedMotion});
+  const state={job,roundId:'r',attemptId:'a',modeEpoch:'e',phase:'LOADING',serverTime:100,
+    crane:{x:-20,y:3,z:20,yaw:0,holding:null,candidate:'cargo'},
+    cargo:[{id:'cargo',jobId:'job-1',size:'short',position:[-20,1,20],quaternion:[0,0,0,1],loaded:false}],events:[]};
+  const v=make();v.update(state);
+  let sprites=0;v.root.traverse(o=>{if(o.isSprite)sprites++});assert.equal(sprites,0,'No floating label boxes');
+  const cue=v.cargo.get('cargo').userData.availability;
+  v.frame(0);assert.equal(cue.outline.visible,true);const opacity=cue.lineMaterial.opacity;
+  v.frame(700);assert.ok(cue.lineMaterial.opacity>opacity,'Outline breathes gently');
+  v.update({...state,serverTime:200,crane:{...state.crane,holding:'cargo'}});
+  assert.equal(cue.outline.visible,false,'No availability cue while cargo is held');
+  v.update({...state,serverTime:300});assert.equal(cue.outline.visible,true);
+  const reduced=make(true);reduced.update(state);const steady=reduced.cargo.get('cargo').userData.availability;
+  reduced.frame(0);const base=steady.lineMaterial.opacity;reduced.frame(700);assert.equal(steady.lineMaterial.opacity,base);
+  v.dispose();reduced.dispose();
+});
+
+test('All gantry feet stand on the land side, with booms reaching over the vessel', () => {
+  const v=new CraneView(new THREE.Scene(),new THREE.PerspectiveCamera(),{target:new THREE.Vector3(),update(){}});
+  const job={deck:{minX:-28,maxX:28,minZ:-25,maxZ:0},dock:{minX:-28,maxX:28,minZ:12,maxZ:28},pads:[{x:-20,z:20},{x:-10,z:20}]};
+  v.build({job,roundId:'r',crane:{x:0,y:3,z:20}});v.root.updateMatrixWorld(true);
+  const feet=[];v.gantry.root.traverse(o=>{if(o.userData.structuralFoot)feet.push(o)});assert.equal(feet.length,4);
+  for(const foot of feet){const bounds=new THREE.Box3().setFromObject(foot);assert.ok(bounds.min.z>=job.dock.minZ,'No support foot on the ship or in the berth');}
+  const boom=new THREE.Box3().setFromObject(v.gantry.root.getObjectByName('seaward-boom'));
+  assert.ok(boom.min.z<job.deck.minZ && boom.max.z>job.dock.maxZ);
+  v.dispose();
+});

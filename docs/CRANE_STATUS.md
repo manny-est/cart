@@ -1,3 +1,9 @@
+# Dock-anchored berth scene — unreleased
+
+2026-12-10 desktop 3D scene follow-up: removed all world-space label plaques, added empty-claw cargo outline breathing with reduced-motion fallback, joined the quay to continuous background land with water only seaward, and replaced ship-side crane legs with dock-side portal frames/cantilever girders. Existing ship art, physics, pickup bounds, targets and controls remain unchanged. No mobile/responsive/layout changes. [Current scene details and screenshots](CRANE_HARBOR.md).
+
+Validation: 218 unit/API tests, build and desktop Crane walkthrough passed. New checks cover shore/water separation, landward support feet, absence of sprites and cue visibility/pulse/reduced motion; existing loading, scene disposal and mode-return checks remain. Private image/preview evidence is supplied outside Git. Previous saved round preserved; production/public releases remain untouched pending explicit approval.
+
 # Harbor visual upgrade — unreleased
 
 2026-12-09 follow-up: recognizable concrete/steel quay, hazard edge, bollards/fenders, A/B staging; faceted ship bow/stern and hull bands, aft bridge/windows, funnel/mast, anchor and painted container bays. Purely renderer/model changes; server simulation, loading bounds, pickup pads, targets and controls remain unchanged. Raised fittings are outside playable surfaces. Repeated geometry is instanced and released on scene disposal. [Details, screenshots and how to see it](CRANE_HARBOR.md).

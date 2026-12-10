@@ -31,8 +31,15 @@ export function buildHarbor(view, job) {
     root.add(mesh); return mesh;
   };
 
-  // Keep the old water elevation and every traversable top surface exactly where they were.
-  box([width + 90,1,beam + 100], [0,-5,-5], '#448e9b', 'harbor-water');
+  // A continuous shoreline, not a floating island. Water stops at the berth edge;
+  // the low background apron is scenery, not an extension of collision geometry.
+  box([2000,1,1000],[0,-5,q.minZ-500],'#448e9b','harbor-water');
+  box([2000,4.3,1000],[0,-2.35,q.minZ+500],'#9ba7a2','port-land');
+  box([quayWidth+150,.018,12],[(q.minX+q.maxX)/2,-.19,q.maxZ+25],'#6c7b7b','port-service-road');
+  const roadPaint=[];
+  for(let x=q.minX-65;x<q.maxX+65;x+=12)
+    roadPaint.push({size:[5,.014,.15],position:[x,-.17,q.maxZ+25]});
+  batch(roadPaint,'#cbd0b5','port-lane-markings');
   box([quayWidth,4,quayDepth], [(q.minX+q.maxX)/2,-2,(q.minZ+q.maxZ)/2], '#a6b0ad', 'concrete-quay');
   box([quayWidth,.6,.12], [(q.minX+q.maxX)/2,-.4,q.minZ-.06], '#637579', 'quay-steel-edge');
   box([quayWidth,.5,.18], [(q.minX+q.maxX)/2,-2.8,q.minZ-.09], '#718486');
@@ -45,14 +52,6 @@ export function buildHarbor(view, job) {
     feet.push({size:[1.8,.3,1.1],position:[x,-.22,q.minZ-.65]});
     stems.push({size:[.3,1.1,.3],position:[x,.4,q.minZ-.72]});
     caps.push({size:[.55,.22,.55],position:[x,1.02,q.minZ-.72]});
-  }
-  box([.12,.6,quayDepth],[q.maxX+.06,-.4,(q.minZ+q.maxZ)/2],'#637579');
-  for (let z=q.minZ+4; z<q.maxZ-2; z+=8) {
-    fenders.push({size:[.8,2.6,1.1],position:[q.maxX+.45,-1.9,z]});
-    fenderBrackets.push({size:[.5,.22,1.9],position:[q.maxX+.25,-.65,z]});
-    feet.push({size:[1.1,.3,1.8],position:[q.maxX+.65,-.22,z]});
-    stems.push({size:[.3,1.1,.3],position:[q.maxX+.72,.4,z]});
-    caps.push({size:[.55,.22,.55],position:[q.maxX+.72,1.02,z]});
   }
   for (let z=q.minZ+6; z<q.maxZ; z+=6)
     seams.push({size:[quayWidth,.012,.045],position:[(q.minX+q.maxX)/2,.007,z]});

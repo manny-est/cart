@@ -12,7 +12,7 @@ The viewer interpolates consecutive authoritative cargo/crane poses over at most
 
 1. Refresh the isolated viewer and phone `/join`. Join two names; Host configures target 1 and starts.
 2. Look for Ready to grab and the green claw marker. Tap Grab cargo: observe immediate sending/queued feedback, then Cargo attached. Rapid double taps must submit one command. Grab becomes disabled while holding.
-3. Raise, travel toward the ship and rotate. Compare the spatial pad with the world direction labels; orbiting the camera must not change directions. Look for moving/holding feedback and smoother shared-screen motion.
+3. Raise, travel toward the ship and rotate. Compare the spatial pad with the ship/dock orientation; orbiting the camera must not change directions. Look for moving/holding feedback and smoother shared-screen motion.
 4. Wait for swing, lower and Drop cargo. Observe the dropped/settling explanation and Loaded count. Drop is disabled once empty. Try a grab with no cargo beneath the claw and check the alignment guidance.
 5. Expand Step sizes and change an unlocked value: button units update. Try Host/server locks and verify their explanations. Accepted actions still consume the ordinary personal cooldown.
 6. Stop while moving; compare with Host Pause/Resume. Pause freezes exactly, resume does not replay old actions. Transfer Host and switch modes at permitted boundaries; Cart controls and saved progress remain available.

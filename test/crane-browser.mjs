@@ -70,6 +70,8 @@ try {
       document.querySelector("#guest-ready").textContent === "Ready to load",
   );
   assert.equal(await a.locator('#crane-operation').textContent(), 'Ready to grab');
+  await viewer.waitForFunction(() => window.cartView().state.phase === 'LOADING' && !window.cartView().state.crane.holding);
+  await viewer.screenshot({path:output+'/available.png'});
   assert.equal(await a.locator('#phone-step-settings').getAttribute('open'), null);
   assert.equal(await a.locator('.phone-effects').evaluate(e => getComputedStyle(e).position), 'static', 'Effects never cover Grab/Drop on short phones');
   await a.setViewportSize({width:320,height:700});

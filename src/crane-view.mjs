@@ -1,8 +1,10 @@
+import { buildDockGantry } from "./crane-gantry.mjs";
 import { buildHarbor } from "./crane-harbor.mjs";
 import * as THREE from "three";
 // Presentation only: interpolate consecutive authoritative poses, without predicting physics.
 export class CraneView {
-  constructor(scene, camera, controls) {
+  constructor(scene, camera, controls, { reducedMotion = false } = {}) {
+    this.reducedMotion = reducedMotion;
     this.scene = scene;
     this.camera = camera;
     this.controls = controls;
@@ -37,56 +39,11 @@ export class CraneView {
     parent.add(m);
     return m;
   }
-  label(text, pos) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#132a32";
-    ctx.fillRect(0, 0, 512, 64);
-    ctx.fillStyle = "#fff7df";
-    ctx.font = "bold 26px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(text, 256, 43);
-    const map = new THREE.CanvasTexture(canvas),
-      mat = new THREE.SpriteMaterial({ map, depthTest: false });
-    this.materials.push(mat);
-    const s = new THREE.Sprite(mat);
-    s.position.set(...pos);
-    s.scale.set(16, 2, 1);
-    this.root.add(s);
-  }
   build(s) {
     this.roundId = s.roundId;
-    const j = s.job,
-      d = j.deck,
-      k = j.dock,
-      cx = (d.minX + d.maxX) / 2,
-      cz = (d.minZ + d.maxZ) / 2,
-      w = d.maxX - d.minX,
-      l = d.maxZ - d.minZ;
-    this.harbor = buildHarbor(this, j);
-    for (const x of [d.minX - 2, d.maxX + 2]) {
-      this.box(
-        [1, 1, k.maxZ - d.minZ],
-        [x, 0.3, (k.maxZ + d.minZ) / 2],
-        "#575e59",
-      );
-      for (const z of [d.minZ, k.maxZ])
-        this.box([2, 25, 2], [x, 12.5, z], "#d7a94a");
-      this.box(
-        [2, 2, k.maxZ - d.minZ + 3],
-        [x, 25, (k.maxZ + d.minZ) / 2],
-        "#e4b750",
-      );
-    }
-    for (const [i, p] of j.pads.entries()) {
-      this.label(`PICKUP ${i === 0 ? "A" : "B"}`, [p.x, 0.8, p.z + 4]);
-    }
-    this.label("← LEFT · SHIP LENGTH · RIGHT →", [cx, 0.5, d.minZ - 4]);
-    this.label("TOWARD SHIP ↑", [d.minX - 7, 1, 4]);
-    this.label("DOCK ↓", [d.maxX - 2, 1, k.maxZ + 3]);
-    this.bridge = this.box([w + 5, 1.8, 2], [0, 24, s.crane.z], "#e5b954");
+    this.harbor = buildHarbor(this, s.job);
+    this.gantry = buildDockGantry(this, s.job, s.crane);
+    this.bridge = this.gantry.bridge;
     this.trolley = this.box(
       [4, 1.2, 3],
       [s.crane.x, 23.2, s.crane.z],
@@ -216,7 +173,16 @@ export class CraneView {
           color = ["#bd5b43", "#4382a0", "#629071", "#d5a548", "#9a697c"][
             Number(c.jobId.split("-")[1]) % 5
           ];
-        this.box([length, 2, 3], [0, 0, 0], color, g);
+        const body = this.box([length, 2, 3], [0, 0, 0], color, g);
+        const edges = new THREE.EdgesGeometry(body.geometry);
+        const halo = new THREE.BoxGeometry(length+.22,2.2,3.22);
+        const lineMaterial = new THREE.LineBasicMaterial({color:'#efdba2',transparent:true,opacity:.4,depthWrite:false,toneMapped:false});
+        const haloMaterial = new THREE.MeshBasicMaterial({color:'#efdba2',transparent:true,opacity:.05,side:THREE.BackSide,depthWrite:false,toneMapped:false});
+        this.geometries.push(edges,halo); this.materials.push(lineMaterial,haloMaterial);
+        const outline = new THREE.Group(); outline.name='cargo-availability-outline';
+        const lines = new THREE.LineSegments(edges,lineMaterial); lines.scale.setScalar(1.035);
+        outline.add(lines,new THREE.Mesh(halo,haloMaterial)); g.add(outline);
+        g.userData.availability = {outline,lineMaterial,haloMaterial};
         for (let x = -length / 2 + 0.5; x < length / 2; x += 0.7)
           this.box([0.09, 1.7, 3.04], [x, 0, 0], color, g);
         this.box([0.08, 1.5, 2.5], [length / 2 + 0.04, 0, 0], "#c6c5ad", g);
@@ -225,7 +191,7 @@ export class CraneView {
       }
 
       g.children[0].material.emissive.set(
-        c.id === h.candidate ? "#806d21" : c.loaded ? "#143d23" : "#000000",
+        c.loaded ? "#143d23" : "#000000",
       );
       g.children[0].material.emissiveIntensity = 0.5;
     }
@@ -251,6 +217,13 @@ export class CraneView {
     for (const c of s.cargo) {
       const g = this.cargo.get(c.id), old = from?.cargo.find(p => p.id === c.id);
       if (!g) continue;
+      const cue=g.userData.availability;
+      if(cue) {
+        cue.outline.visible = !s.crane.holding && !c.loaded && s.phase === 'LOADING';
+        const breath=this.reducedMotion ? .5 : .5+.5*Math.sin(now*Math.PI*2/2800);
+        cue.lineMaterial.opacity=.28+.24*breath;
+        cue.haloMaterial.opacity=.035+.045*breath;
+      }
       g.position.set(...c.position);
       g.quaternion.set(...c.quaternion);
       if (old) {
