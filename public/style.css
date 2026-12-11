@@ -1148,3 +1148,31 @@ summary {
   .view-controls input { width: 45px; }
   .activity-panel { bottom: 12.5rem; }
 }
+.review-build {position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:20;background:#744219;color:#fff5dc;padding:5px 14px;border-radius:0 0 9px 9px;font-size:12px;max-width:50vw;text-align:center;pointer-events:none}
+.crane-hud {white-space:pre-line;font-size:18px;line-height:1.6;min-width:240px;text-align:right}
+.crane-mode .hud {padding:18px 22px}
+@media(max-width:700px){.crane-hud{font-size:12px;min-width:0}.crane-mode .hud{padding:10px;max-width:45vw}}
+
+.crane-hud p { margin: .35rem 0; }
+.crane-hud-title { font-weight: 750; letter-spacing: -.025em; }
+.crane-hud-counts, .crane-view-host { font-size: .8rem; }
+.crane-hud .crane-view-status { display: inline-block; padding: .4rem .7rem; margin: .6rem 0 .15rem; background: #e3edd9; border-radius: 20px; font-size: .85rem; font-weight: 700; }
+.crane-hud[data-state="moving"] .crane-view-status { background: #d6eef2; color: #205368; }
+.crane-hud[data-state="blocked"] .crane-view-status { background: #f9e5c3; color: #77431b; }
+.crane-hud .crane-view-hint { max-width: 28ch; margin-left: auto; font-size: .76rem; line-height: 1.45; opacity: .85; white-space: normal; }
+.dark .crane-hud .crane-view-status { background: #dce7cf; color: #173b2d; }
+#crane-view-options { position: relative; font-size: .8rem; }
+#crane-view-options summary { cursor: pointer; padding: .5rem; }
+.crane-options-body { position: absolute; right: 0; bottom: 100%; width: 300px; padding: 1rem; border: 1px solid #809584; border-radius: 12px; background: #fffef8; color: #173b2d; box-shadow: 0 5px 20px #173b2d30; }
+.crane-options-body label { display: block; margin: .6rem 0; }
+.crane-camera-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.crane-hud .crane-readiness, .crane-hud .crane-work, .crane-hud .crane-practice { max-width: 34ch; white-space: normal; font-size: .72rem; line-height: 1.5; margin-left: auto; }
+.crane-hud .crane-loaded-cue { font-weight: 700; font-size: .8rem; }
+.crane-hold { font-size: .75rem; }
+.crane-hold progress { display: block; width: 100%; height: 6px; accent-color: #739e55; }
+.crane-hud.high-contrast { color: #112918; background: #fffef4; padding: .6rem; border: 2px solid #112918; border-radius: 8px; }
+.crane-verdict { font-weight: 700; }
+.crane-zero-loss { display: inline-block; padding: .35rem .7rem; border: 1px solid #a78c35; border-radius: 18px; color: #34451e; background: #f1e9bf; font-size: .8rem; font-weight: 700; }
+.celebration .crane-records { font-size: .8rem; }
+.crane-mode .view-controls #reset-view { grid-column: 2; grid-row: 1; }
+.crane-mode #crane-view-options { grid-column: 1; grid-row: 1; align-self: center; }

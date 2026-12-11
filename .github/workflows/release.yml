@@ -57,6 +57,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Default Crane job with two normal-cooldown integrations
+        run: node scripts/verify-crane-practical.mjs
       - run: npm audit --omit=dev
       - run: npx playwright install --with-deps chromium
       - name: Verify HTTPS browser login and WSS through canonical and trusted Nginx proxies
@@ -89,7 +91,9 @@ jobs:
         run: |
           npm run test:competitive
           npm run test:viewer-competitive
+          node test/crane-browser.mjs
         env:
+          CART_CRANE_TEST_OUTPUT: ${{ runner.temp }}/cart-crane
           CART_COMPETITIVE_TEST_OUTPUT: ${{ runner.temp }}/cart-competitive
           CART_TEST_OUTPUT: ${{ runner.temp }}/cart-vs-viewer
       - name: Save browser evidence on failure
@@ -105,6 +109,7 @@ jobs:
             ${{ runner.temp }}/cart-playtest
             ${{ runner.temp }}/cart-hazards
             ${{ runner.temp }}/cart-competitive
+            ${{ runner.temp }}/cart-crane
             ${{ runner.temp }}/cart-vs-viewer
           retention-days: 3
           if-no-files-found: ignore
@@ -147,6 +152,7 @@ jobs:
           CART_UPGRADE_FROM: mannyest/cart:1.4.0
         run: |
           node scripts/verify-image.mjs cart:release-candidate
+          node scripts/verify-crane-image.mjs cart:release-candidate
           echo "config=$(docker image inspect cart:release-candidate --format '{{.Id}}')" >> "$GITHUB_OUTPUT"
       - name: Scan candidate image vulnerabilities
         run: |

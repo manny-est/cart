@@ -478,3 +478,7 @@ Round wins get a small burst. A match win gets a prominent team-colored announce
 ![Five competitive course shapes](docs/images/vs-course-variety.svg)
 
 ![Competitive match victory](docs/images/vs-match-victory.png)
+
+## Unreleased Crane review candidate
+
+This branch adds cooperative ship loading in the same application. See [Crane controls, API, recovery and owner playtest](docs/CRANE.md) and [review evidence](docs/CRANE_ACCEPTANCE.md). Stable installation examples still refer to the published Cart release. No merge, registry publication or production rollout is authorized until the owner tests and explicitly approves this candidate.

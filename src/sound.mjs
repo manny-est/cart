@@ -70,6 +70,11 @@ export class CartSound {
   cue(type, durationMs = 300) {
     if (!this.enabled || !this.live) return;
     this.played[type] = (this.played[type] ?? 0) + 1;
+    if(type==='grab'){this.tone(1150,360,.07,.06,'square');this.tone(420,520,.09,.05,'triangle',.07);return}
+    if(type==='release'){this.tone(480,160,.12,.06,'triangle');this.tone(160,80,.09,.04,'sine',.08);return}
+    if(type==='splash'){this.tone(140,40,.45,.12,'sawtooth');return}
+    if(type==='settled'){this.tone(600,800,.13,.06);return}
+    if(type==='shipHorn'){const duration=Math.min(1,durationMs/1000);this.tone(110,110,duration,.1,'triangle');this.tone(147,147,duration,.07,'sine');return}
     if (type === 'honk') {
       this.tone(330, 330, Math.min(1, durationMs / 1000), .09);
       this.tone(415, 415, Math.min(1, durationMs / 1000), .08);
@@ -79,7 +84,8 @@ export class CartSound {
     } else if (type === 'fall') this.tone(950, 100, .7, .12, 'sine');
     else if (type === 'respawn' || type === 'recharge') {
       this.tone(220, 440, .18, .09); this.tone(440, 660, .18, .08, 'triangle', .14);
-    } else if (type === 'finish' || type === 'win') {
+    } else if (type === 'finish' || type === 'win' || type==='shipWin') {
+      if(type==='shipWin'){this.tone(110,110,.55,.1,'triangle');this.tone(147,147,.5,.07,'sine');}
       [392, 494, 587, 784].forEach((f, i) => this.tone(f, f, .24, .08, 'triangle', i * .11));
       // Filtered noise provides a brief original applause texture.
       if (this.voices.size < 12) this.applause();
@@ -112,12 +118,12 @@ export class CartSound {
   }
   event(e, state) {
     if (e.type === 'result' && e.command) {
-      if (state?.mode === 'vs') return; // VS already publishes authoritative effect IDs.
+      if (state?.mode === 'vs'||state?.mode==='crane') return; // VS already publishes authoritative effect IDs.
       if (e.command.status === 'blocked') e = { type: 'contact', id: `${e.command.id}:blocked`, at: state?.serverTime };
       else if (e.command.command === 'lights' && e.command.status === 'completed') e = { type: 'lights', id: `${e.command.id}:lights`, at: state?.serverTime };
       else return;
     }
-    if (!['effect','honk','contact','blocked','fall','respawn','recharge','finish','win','draw','goose','gooseSpawn','depleted','batteryLow','countdown','lights','result'].includes(e.type)) return;
+    if (!['effect','honk','contact','blocked','fall','respawn','recharge','finish','win','draw','goose','gooseSpawn','depleted','batteryLow','countdown','lights','result','grab','release','splash','settled'].includes(e.type)) return;
     const match = state?.competition ?? state;
     // Events can reach a websocket just before its next snapshot. Defer a new
     // context until that snapshot instead of discarding its first countdown cue.
@@ -133,6 +139,8 @@ export class CartSound {
     if (!this.live || !this.enabled || (state?.serverTime && state.serverTime - at > 1500)) return;
     let type = e.type === 'effect' ? e.effect : e.type;
     if (type === 'result') type = e.winner ? 'win' : 'draw';
+    if(state?.mode==='crane'&&type==='win')type='shipWin';
+    if(state?.mode==='crane'&&type==='honk')type='shipHorn';
     if (type === 'contact' || type === 'blocked') {
       if (at - this.lastContact < 180) return;
       this.lastContact = at;
@@ -140,6 +148,7 @@ export class CartSound {
     this.cue(type, e.durationMs);
   }
   update(state, connected = true, visible = true) {
+    if(state?.mode==='crane'){this.updateCrane(state,connected,visible);return}
     const current = state?.competition ?? state;
     if (!state || !connected || !visible) { this.disconnect(); return; }
     const carts = state.mode === 'vs' ? (state.carts ?? current.carts ?? []) : [{ ...state, id: 'coop' }],
@@ -176,7 +185,20 @@ export class CartSound {
     if (paused || !this.enabled) this.stopLoops();
     this.baseline = { at: state.serverTime, poses };
   }
-  motor(id, speed, pose, previous, paused = false) {
+  updateCrane(state,connected,visible){
+    if(!connected||!visible){this.disconnect();return}
+    if(this.craneEpoch!==state.modeEpoch){this.disconnect();this.craneEpoch=state.modeEpoch}
+    if(!this.baseline){for(const e of state.events)this.event(e,state);this.live=true}
+    for(const e of state.events)this.event(e,state);
+    const before=this.baseline, h=state.crane, elapsed=before?Math.max(.001,(state.serverTime-before.at)/1000):1;
+    const speed=before&&h.moving?Math.min(12,Math.hypot(h.x-before.pose.x,h.y-before.pose.y,h.z-before.pose.z,(h.yaw-before.pose.yaw)*3)/elapsed):0;
+    const kind=['raise','lower'].includes(h.activeCommand)?'hoist':h.activeCommand?.startsWith('rotate')?'yaw':'travel';
+    this.motor('crane',speed,{...h,heading:0},before?.pose,state.phase!=='LOADING',kind);
+    const count=Math.ceil(state.countdownMs/1000);if(before&&state.phase==='COUNTDOWN'&&(before.phase!=='COUNTDOWN'||count!==before.count))this.event({id:`${state.roundId}:count:${count}`,type:'countdown',at:state.serverTime},state);
+    if(before&&before.remaining>30000&&state.remainingMs<=30000)this.cue('batteryLow');
+    this.baseline={at:state.serverTime,pose:{...h},count,phase:state.phase,remaining:state.remainingMs};
+  }
+  motor(id, speed, pose, previous, paused = false, kind = null) {
     const old = this.motors.get(id);
     if (!this.enabled || !this.context || paused || speed < .1) {
       if (old) {
@@ -196,14 +218,19 @@ export class CartSound {
     }
     if (!m) return;
     const reverse = previous && (pose.x - previous.x) * Math.cos(pose.heading) + (pose.z - previous.z) * Math.sin(pose.heading) < 0;
-    m.reverse = !!reverse; m.speed = speed;
+    m.reverse = !!reverse; m.speed = speed; m.kind=kind;
+    if(kind){
+      const profile={hoist:{type:'sine',base:145,gain:.032},yaw:{type:'triangle',base:220,gain:.024},travel:{type:'triangle',base:65,gain:.04}}[kind];
+      m.osc.type=profile.type;m.osc.frequency.setTargetAtTime(profile.base+Math.min(25,speed)*3,this.context.currentTime,.04);
+      m.gain.gain.setTargetAtTime(Math.min(profile.gain,speed/400),this.context.currentTime,.025);return;
+    }
     m.osc.frequency.setTargetAtTime((reverse ? 100 : 60) + Math.min(25, speed) * 2, this.context.currentTime, .04);
     m.gain.gain.setTargetAtTime(Math.min(.045, speed / 500), this.context.currentTime, .025);
   }
   diagnostics() {
     return { enabled: this.enabled, live: this.live, volume: this.volume,
       contextState: this.context?.state ?? null,
-      motorStates: [...this.motors].map(([id, motor]) => ({ id, reverse: motor.reverse, speed: motor.speed })),
+      motorStates: [...this.motors].map(([id, motor]) => ({ id, reverse: motor.reverse, speed: motor.speed, kind:motor.kind })),
       voices: this.voices.size, motors: this.motors.size, seen: this.seen.size, played: { ...this.played } };
   }
 }

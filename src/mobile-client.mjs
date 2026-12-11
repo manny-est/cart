@@ -1,8 +1,13 @@
+import { CRANE_LABELS, craneFeedback, craneOutcome } from "./crane-feedback.mjs";
 const $ = (id) => document.getElementById(id);
+const text = (element, value) => { if (element.textContent !== value) element.textContent = value; };
 let csrf = "",
   state = null,
   connected = false,
   pending = false,
+  sendingCommand = null,
+  acceptedStateTime = 0,
+  lastPoll = 0,
   polling = false,
   offset = 0,
   lastUpdate = 0,
@@ -31,21 +36,34 @@ async function api(path, body) {
   return data;
 }
 function setState(next) {
+  // A poll begun before an accepted press must not restore the old cooldown/receipt.
+  if (next.mode === 'crane' && state?.modeEpoch === next.modeEpoch && state?.attemptId === next.attemptId && next.serverTime < acceptedStateTime) return;
+  acceptedStateTime = 0;
   if (
     (state && state.runId !== next.runId) ||
     (localFailure && next.lastRequestId !== failedBaseline)
   )
     localFailure = "";
+  const changedMode = state?.mode !== next.mode;
   state = next;
   offset = next.serverTime - Date.now();
   connected = true;
   lastUpdate = performance.now();
   if (uncertain?.requestId === next.lastRequestId) uncertain = null;
+  const crane=next.mode==='crane';
+  document.body.classList.toggle('crane-controller', crane);
+  if (changedMode) $('phone-step-settings').open = !crane;
+  $('guest-level-label').textContent = crane ? 'Ship' : 'Level';
+  $('guest-distance-label').firstChild.textContent=crane?'Travel step':'Move distance';$('guest-angle-label').firstChild.textContent=crane?'Turn step':'Steering increment';
+  $('guest-battery').parentElement.firstChild.textContent=crane?'Time ':'Battery ';
+  document.querySelector('.phone-footnote').textContent=crane?'One press, one command. Stop holds the load; swing, gravity and time continue. Pause freezes the scene.':'One press, one command. Steering stays where you leave it. Everyone shares this cart.';
+  $('cart-phone-pad').hidden=crane;$('crane-phone-pad').hidden=!crane;$('crane-hoist-option').hidden=!crane;
+  if(crane){next.settings.moveDistance={min:1,max:10,default:next.rules.horizontal,locked:next.rules.horizontalLocked,lockSource:next.settings.cranePolicy.horizontalLocked?'server':'host'};next.settings.steering={min:1,max:90,default:next.rules.yaw,locked:next.rules.yawLocked,lockSource:next.settings.cranePolicy.yawLocked?'server':'host'};const hoist=$('guest-hoist');if(!hoist.options.length||hoist.dataset.rule!==JSON.stringify(next.rules)){hoist.replaceChildren();for(const v of [...new Set([next.rules.hoist,1,2,3,4,5])]){const o=document.createElement('option');o.value=v;o.textContent=`${v} units`;hoist.append(o)}hoist.value=next.rules.hoist;hoist.disabled=next.rules.hoistLocked;hoist.dataset.rule=JSON.stringify(next.rules)}}
   const signature = JSON.stringify(next.settings);
   if (signature !== optionsSignature) {
     for (const [id, values, rule, unit] of [
-      ["guest-distance", [5, 10, 20], next.settings.moveDistance, "units"],
-      ["guest-angle", [5, 10], next.settings.steering, "degrees"],
+      ["guest-distance", [1,5,10,20], next.settings.moveDistance, "units"],
+      ["guest-angle", [5,10,15,30,45,90], next.settings.steering, "degrees"],
     ]) {
       $(id).replaceChildren();
       for (const value of [...new Set([rule.default,...values])].filter(
@@ -63,8 +81,8 @@ function setState(next) {
     optionsSignature = signature;
   }
   const lockMessages=[];
-  for(const [label,rule,unit] of [['Movement',state.settings.moveDistance,'units'],['Steering',state.settings.steering,'degrees']])
-    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?'Host match rules':'server admin'}.`);
+  for(const [label,rule,unit] of [[state.mode==='crane'?'Horizontal':'Movement',state.settings.moveDistance,'units'],[state.mode==='crane'?'Rotation':'Steering',state.settings.steering,'degrees']])
+    if(rule.locked)lockMessages.push(`${label} fixed at ${rule.default} ${unit} by ${rule.lockSource==='host'?(state.mode==='crane'?'Host round rules':'Host match rules'):'server admin'}.`);
   if(state.competition?.serverGooseLockedOff)lockMessages.push('Server admin locks VS saves off.');
   else if(state.mode==='vs'&&!state.competition?.rules.gooseEnabled)lockMessages.push('VS goose saves are off.');
   if(state.goose?.lastRefund&&!state.goose.used&&state.goose.honks===19)lockMessages.push('Goose rescue refunded: no route before driving.');
@@ -79,25 +97,34 @@ function setState(next) {
   $("guest-lights").textContent = `Headlights ${state.lights ? "on" : "off"}`;
   $("guest-steering").textContent =
     `Steering ${state.steering}°${state.terrain?.kind === "sand" ? " · Sand" : ""}`;
-  const result = state.lastCommand;
-  if (uncertain)
-    $("guest-outcome").textContent =
-      "Response not received. Check status before retrying this press.";
-  else if (localFailure) $("guest-outcome").textContent = localFailure;
-  else if (result)
-    $("guest-outcome").textContent =
-      `${result.command}: ${result.status}${result.reason ? " · " + result.reason.replaceAll("_", " ") : ""}${["forward", "reverse"].includes(result.command) ? ` · ${Number(result.actualDistance.toFixed(1))} units` : ""}`;
-  else if (!pending && !uncertain)
-    $("guest-outcome").textContent = "No commands yet.";
+  if(state.mode==='crane'){$('guest-lights').textContent=`Work lights ${state.lights?'on':'off'}`;$('guest-steering').textContent=`Yaw ${Math.round(state.crane.yaw*180/Math.PI)%360}°`;const text=$('guest-locks').textContent; if(state.rules.hoistLocked)$('guest-locks').textContent=text+` Hoist fixed at ${state.rules.hoist} units.`;if(state.pauseAuthority==='admin')$('guest-locks').textContent+=' Only server admin can resume this pause.';$('guest-locks').hidden=!$('guest-locks').textContent;}
   $("controller").hidden = false;
   $("join-screen").hidden = true;
   render();
 }
+function renderOutcome() {
+  let message;
+  const result = state?.lastCommand;
+  const crane = state?.mode === "crane";
+  if (pending && sendingCommand)
+    message = state.mode === 'crane' ? `${CRANE_LABELS[sendingCommand]} · sending…` : `${sendingCommand}: sending…`;
+  else if (uncertain)
+    message =
+      "Response not received. Check status before retrying this press.";
+  else if (localFailure) message = localFailure;
+  else if (result)
+    message = state.mode === "crane" ? craneOutcome(result) :
+      `${result.command}: ${result.status}${result.reason ? " · " + result.reason.replaceAll("_", " ") : ""}${["forward", "reverse"].includes(result.command) ? ` · ${Number(result.actualDistance.toFixed(1))} units` : ""}`;
+  else if (!pending && !uncertain)
+    message = crane ? "Your actions and results appear here." : "No commands yet.";
+  if (message != null) text($("guest-outcome"), message);
+}
 function render() {
+  renderOutcome();
   const live = connected && performance.now() - lastUpdate < 5000;
   if (state)
     $("mobile-connection").textContent = live
-      ? "Connected to the shared cart"
+      ? (state?.mode==='crane'?"Connected to the shared crane":"Connected to the shared cart")
       : "Disconnected · commands are not queued";
   const wait = Math.max(0, (state?.nextAllowedAt ?? 0) - (Date.now() + offset));
   $("guest-ready").textContent = pending
@@ -112,7 +139,7 @@ function render() {
             ? state?.mode === "vs" && ["MATCH_RESULT","ROUND_RESULT"].includes(state.phase)
               ? `${state.phase === "MATCH_RESULT" ? "Match" : "Round"} ${((state.phase === "MATCH_RESULT" ? state.competition.winner : state.competition.result?.winner) ?? "draw").replace(/^(red|blue)$/, "$1 wins")}`
               : `Game ${state?.phase?.toLowerCase() ?? "unavailable"}`
-            : "Ready to drive";
+            : state?.mode==='crane'?"Ready to load":"Ready to drive";
   $("guest-cooldown").max = Math.max(1, state?.cooldownMs ?? 1, wait);
   $("guest-cooldown").value = wait;
   for (const b of document.querySelectorAll("[data-guest-command]"))
@@ -123,6 +150,22 @@ function render() {
       wait > 0 ||
       ((state.phase !== "ACTIVE" || state.gooseDriving) &&
         b.dataset.guestCommand !== "stop");
+  if (state?.mode === 'crane') {
+    const feedback = live ? craneFeedback(state) : { kind: 'offline', label: 'Connection lost', hint: 'Reconnect before acting. No offline presses are queued.' };
+    const panel = $('crane-phone-pad');
+    panel.dataset.state = feedback.kind;
+    text($('crane-operation'), feedback.label);
+    text($('crane-guidance'), feedback.hint);
+    panel.setAttribute('aria-busy', String(pending));
+    for (const b of panel.querySelectorAll('[data-guest-command]')) {
+      const command = b.dataset.guestCommand;
+      b.classList.toggle('is-sending', pending && command === sendingCommand);
+      b.setAttribute('aria-busy', String(pending && command === sendingCommand));
+      if (command === 'grab' && state.crane.holding || command === 'release' && !state.crane.holding) b.disabled = true;
+      const value = b.querySelector('[data-crane-value]');
+      if (value) value.textContent = command.startsWith('rotate') ? `${$('guest-angle').value}°` : `${command === 'raise' || command === 'lower' ? $('guest-hoist').value : $('guest-distance').value} units`;
+    }
+  }
   $("guest-retry").hidden = !uncertain;
   $("guest-retry").disabled = !live || pending;
 }
@@ -155,6 +198,7 @@ async function bootstrap() {
 async function poll() {
   if (polling || document.hidden || (pending && !state)) return;
   polling = true;
+  lastPoll = performance.now();
   try {
     if (!state) await bootstrap();
     else setState(await api("state"));
@@ -198,13 +242,17 @@ function newId() {
 async function send(body) {
   if (pending || !connected || !state || document.hidden) return;
   pending = true;
+  sendingCommand = body.payload.command;
   localFailure = "";
+  $("guest-outcome").textContent = state.mode === "crane" ? `${CRANE_LABELS[sendingCommand]} · sending…` : `${sendingCommand}: sending…`;
   render();
   try {
     const receipt = await api("commands", body);
     state.nextAllowedAt = receipt.nextAllowedAt;
+    acceptedStateTime = receipt.acceptedAt;
+    if (state.mode === "crane") state.lastCommand = {...receipt, command: body.payload.command};
     uncertain = null;
-    $("guest-outcome").textContent = `${body.payload.command}: accepted`;
+    $("guest-outcome").textContent = state.mode === "crane" ? craneOutcome({...receipt, command: body.payload.command}) : `${body.payload.command}: accepted`;
     await poll();
   } catch (e) {
     if (!e.status) {
@@ -217,12 +265,13 @@ async function send(body) {
       if (e.retryAfterMs && state)
         state.nextAllowedAt = Date.now() + offset + e.retryAfterMs;
       failedBaseline = state?.lastRequestId ?? null;
-      localFailure = `${body.payload.command}: failed · ${e.message}`;
+      localFailure = `${state?.mode === "crane" ? CRANE_LABELS[body.payload.command] : body.payload.command}: failed · ${e.message}`;
       $("guest-outcome").textContent = localFailure;
       if (e.status === 401 || e.code === "MOBILE_DISABLED") await bootstrap();
     }
   } finally {
     pending = false;
+    sendingCommand = null;
     render();
   }
 }
@@ -238,7 +287,12 @@ for (const b of document.querySelectorAll("[data-guest-command]")) {
       payload.distance = Number($("guest-distance").value);
     if (["steerLeft", "steerRight"].includes(command))
       payload.angleDeg = Number($("guest-angle").value);
+    if(command.startsWith('move'))payload.distance=Number($('guest-distance').value);
+    if(['raise','lower'].includes(command))payload.distance=Number($('guest-hoist').value);
+    if(command.startsWith('rotate'))payload.angleDeg=Number($('guest-angle').value);
     send({
+      expectedMode:state.mode??'coop',expectedModeEpoch:state.mode==='crane'?state.modeEpoch:state.modeEpoch,
+      ...(state.mode==='crane'?{expectedRoundId:state.roundId}:{}),
       requestId: newId(),
       expectedLevelInstanceId: state.levelInstanceId,
       expectedAttemptId: state.attemptId,
@@ -278,7 +332,10 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (state) render();
 }, 100);
-setInterval(poll, 1000);
+setInterval(() => {
+  const interval = state?.mode === 'crane' ? (state.crane.moving || state.lastCommand?.status === 'accepted' ? 250 : 500) : 1000;
+  if (performance.now() - lastPoll >= interval) poll();
+}, 250);
 await poll();
 
 let reactionUntil = 0,
@@ -310,7 +367,23 @@ setInterval(() => {
 }, 100);
 
 function renderHost() {
-  const vs=state.mode==='vs';
+  const vs=state.mode==='vs',crane=state.mode==='crane';document.body.dataset.team=vs?state.teamId:'';
+  $('crane-host').hidden=!(crane&&state.isHost);
+  $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
+  if(crane){$('guest-team').textContent=`Crane · shared machine${state.isHost?' · Host':''} · ${state.loaded}/${state.target} loaded · ${state.lost} lost`;$('host-panel').hidden=true;
+    if(state.isHost){const frozen=!['LOBBY','SUCCESS','TIMEOUT','ABORTED'].includes(state.phase),r=state.setupRules;
+      $('crane-host-status').textContent=`${state.phase} · ${state.membership.roster.length} participants · ${Math.ceil(state.remainingMs/1000)} seconds remaining${state.pauseAuthority==='admin'?' · Server admin pause':''}`;
+      for(const k of ['target','minutes','horizontal','hoist','yaw','automatic','horizontalLocked','hoistLocked','yawLocked']){const el=$('crane-host-'+k);if(!document.activeElement?.closest('#crane-host-rules')){if(el.type==='checkbox')el.checked=r[k];else el.value=r[k]}el.disabled=frozen||!!state.settings.cranePolicy[k+'Locked']||k.endsWith('Locked')&&!!state.settings.cranePolicy[k]}
+      const result=['SUCCESS','TIMEOUT','ABORTED'].includes(state.phase);
+      $('crane-host').classList.toggle('crane-result-ready',result);
+      for(const b of document.querySelectorAll('[data-crane-action]')){
+        const a=b.dataset.craneAction;
+        b.disabled=['start','retry','next','practice'].includes(a)?frozen:a==='resume'?state.phase!=='PAUSED'||state.pauseAuthority==='admin':['pause','endRound'].includes(a)?!['ACTIVE','COUNTDOWN','PAUSED'].includes(state.phase):false;
+      }
+      const select=$('crane-host-guest'),old=select.value;select.replaceChildren();for(const m of state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
+    }return;
+  }
+  if(!vs){$('guest-team').textContent='Cart Cooperative · shared cart';$('host-panel').hidden=true;return;}
   document.body.dataset.team=vs?state.teamId:'';
   $('guest-team').textContent=vs?`${state.teamId==='red'?'Red':'Blue'} team${state.isHost?' · Host':''} · ${state.competition.phase}`:'Cooperative · shared cart';
   $('host-panel').hidden=!state.isHost;
@@ -353,3 +426,10 @@ async function hostAction(action,extra={}) {
 for(const b of document.querySelectorAll('[data-host-action]'))b.onclick=()=>hostAction(b.dataset.hostAction,{targetId:$('host-participant').value});
 for(const b of document.querySelectorAll('[data-host-team]'))b.onclick=()=>hostAction('team',{targetId:$('host-participant').value,teamId:b.dataset.hostTeam});
 $('host-rules').onsubmit=e=>{e.preventDefault();hostAction('configure',{rules:{rounds:Number($('host-rounds').value),roundMinutes:Number($('host-minutes').value),moveDistance:Number($('host-distance').value),steering:Number($('host-angle').value),moveLocked:$('host-move-lock').checked,steeringLocked:$('host-steer-lock').checked,gooseEnabled:$('host-goose').checked}})};
+
+async function craneHost(action,extra={}){try{await api('host',{action,context:state.membership.context,...extra});await poll();$('crane-host-feedback').textContent='Updated.'}catch(e){$('crane-host-feedback').textContent=e.message}}
+for(const b of document.querySelectorAll('[data-crane-action]'))b.onclick=()=>craneHost(b.dataset.craneAction);
+$('crane-host-rules').onsubmit=e=>{e.preventDefault();const rules={};for(const k of ['target','minutes','horizontal','hoist','yaw'])rules[k]=Number($('crane-host-'+k).value);for(const k of ['automatic','horizontalLocked','hoistLocked','yawLocked'])rules[k]=$('crane-host-'+k).checked;craneHost('configure',{rules})};
+$('crane-host-transfer').onclick=()=>craneHost('transfer',{targetId:$('crane-host-guest').value});
+$('crane-host-remove').onclick=()=>craneHost('remove',{targetId:$('crane-host-guest').value});
+$('host-change-mode').onclick=()=>craneHost('mode',{mode:$('host-mode').value});

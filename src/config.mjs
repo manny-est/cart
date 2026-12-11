@@ -90,7 +90,10 @@ export function readConfig(env = process.env) {
     );
   if (!["true", "false"].includes(env.LOGO_ENABLED ?? "false"))
     throw new Error("LOGO_ENABLED must be true or false");
+  if(env.COOKIE_NAMESPACE&&!/^[a-z][a-z0-9_]{0,31}$/.test(env.COOKIE_NAMESPACE))throw new Error("COOKIE_NAMESPACE must be a short lowercase identifier");
   return {
+    cookieNamespace:env.COOKIE_NAMESPACE??"cart",
+    reviewLabel:(env.REVIEW_LABEL??"").slice(0,100),
     mobileEnabled: mobileEnabled === "true",
     mobileMaxPlayers,
     mobileSessionMs: mobileSessionHours * 3600000,
