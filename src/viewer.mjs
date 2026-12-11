@@ -1,3 +1,6 @@
+import {loadCraneOptions,saveCraneOptions} from "./crane-options.mjs";
+import {readinessText} from "./crane-debrief.mjs";
+import {CRANE_LABELS} from "./crane-feedback.mjs";
 import { craneFeedback } from "./crane-feedback.mjs";
 import {CraneView} from "./crane-view.mjs";
 import { reactionAnimation, REACTION_LIFETIME_MS } from "./reactions.mjs";
@@ -17,6 +20,7 @@ function writeText(node, value) {
   if (node && node.textContent !== String(value))
     node.textContent = String(value);
 }
+const craneOptions=loadCraneOptions(localStorage);
 let state = null,
   previous = null,
   received = performance.now(),
@@ -708,7 +712,7 @@ function receive(next) {
   }
   if(state.reviewLabel){let label=$('review-build');if(!label){label=document.createElement('p');label.id='review-build';label.className='review-build';document.body.append(label)}label.textContent=state.reviewLabel;}
   if(state.mode==='crane'){
-    if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();for(const m of (Array.isArray(o.material)?o.material:[o.material]).filter(Boolean))if(!Object.values(materials).includes(m))m.dispose();if(o.isInstancedMesh)o.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false;for(const bag of view.bags)bag.visible=false}craneView=new CraneView(scene,camera,controls,{reducedMotion:reduced});soundEffects.disconnect();celebration.disconnect();}
+    if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();for(const m of (Array.isArray(o.material)?o.material:[o.material]).filter(Boolean))if(!Object.values(materials).includes(m))m.dispose();if(o.isInstancedMesh)o.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false;for(const bag of view.bags)bag.visible=false}craneView=new CraneView(scene,camera,controls,{reducedMotion:reduced,steadyOutline:craneOptions.steady,highContrast:craneOptions.contrast});soundEffects.disconnect();celebration.disconnect();}
     craneView.update(state);scene.background=new THREE.Color(state.job.dark?'#142939':'#bdd9d5');ambient.intensity=state.job.dark?.65:2.1;sun.intensity=state.job.dark?.4:3;
     document.querySelector('.battery-status').hidden=true;document.querySelector('.counters').hidden=true;if($('competition-hud'))$('competition-hud').hidden=true;
     document.body.classList.toggle('dark',state.job.dark);document.body.classList.add('crane-mode');
@@ -716,22 +720,30 @@ function receive(next) {
     let hud=$('crane-hud');
     if (!hud) {
       hud = document.createElement('section'); hud.id = 'crane-hud'; hud.className = 'crane-hud';
-      hud.innerHTML = '<p class="crane-hud-title"></p><p class="crane-hud-counts"></p><p id="crane-view-status" class="crane-view-status"></p><p class="crane-view-hint"></p><p class="crane-view-host"></p>';
+      hud.innerHTML = '<p class="crane-hud-title"></p><p class="crane-hud-counts"></p><p id="crane-view-status" class="crane-view-status"></p><p class="crane-view-hint"></p><p class="crane-view-host"></p><p class="crane-readiness"></p><p class="crane-loaded-cue" role="status"></p><label class="crane-hold" hidden>Full shipment hold <progress max="2000" value="0"></progress></label><p class="crane-work"></p><p class="crane-practice"></p>';
       document.querySelector('.hud').append(hud);
     }
     hud.hidden = false;
+    $('crane-view-options').hidden=false;hud.classList.toggle('high-contrast',craneOptions.contrast);
     const feedback = craneFeedback(state);
     hud.dataset.state = feedback.kind;
     writeText(hud.querySelector('.crane-hud-title'), `SHIP ${state.job.index} · ${state.loaded}/${state.target} LOADED`);
     const seconds = Math.max(0, Math.ceil(state.remainingMs / 1000));
     writeText(hud.querySelector('.crane-hud-counts'), `${state.settling} settling · ${state.lost} lost · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} left`);
-    writeText($('crane-view-status'), feedback.label);
+    writeText($('crane-view-status'), `${{ready:'◇',blocked:'!',holding:'⬢',moving:'→',paused:'Ⅱ',idle:'○'}[feedback.kind]??'○'} ${feedback.label}`);
     writeText(hud.querySelector('.crane-view-hint'), feedback.hint + (state.waitingForPad ? ' Clear a pickup pad for more cargo.' : ''));
     writeText(hud.querySelector('.crane-view-host'), `Host: ${state.membership.host?.name??'Join to host'}${state.crane.queueDepth ? ` · ${state.crane.queueDepth} queued` : ''}`);
-    writeText($('announcement'),state.phase==='COUNTDOWN'?`START ${Math.ceil(state.countdownMs/1000)}`:state.phase==='PAUSED'?'Crane paused':state.phase==='LOBBY'?'Join from your phone. Host starts the ship.':'');
+    writeText(hud.querySelector('.crane-readiness'),state.phase==='LOADING'&&!state.crane.holding?readinessText(state.crane.readiness):'');
+    writeText(hud.querySelector('.crane-loaded-cue'),craneView.settledCue()?`✓ Cargo counted · ${state.loaded}/${state.target} loaded`:'');
+    const hold=hud.querySelector('.crane-hold');hold.hidden=!(state.holdMs>0);hold.querySelector('progress').value=state.holdMs??0;
+    const work=state.crane.work;
+    writeText(hud.querySelector('.crane-work'),work?`${work.active?`Executing: ${work.active.user} · ${CRANE_LABELS[work.active.command]??work.active.command}`:'Crane idle'}${work.queued.length?' · Queued: '+work.queued.slice(0,3).map(a=>`${a.user.length>18?a.user.slice(0,17)+'…':a.user}: ${CRANE_LABELS[a.command]??a.command}`).join(' → ')+(work.queued.length>3?` · +${work.queued.length-3} more`:''):''}`:'');
+    writeText(hud.querySelector('.crane-practice'),state.practice?'Practice · Grab → Raise → Travel → Lower → Drop':'');
+    writeText($('announcement'),state.phase==='COUNTDOWN' ?`START ${Math.ceil(state.countdownMs/1000)}`:state.phase==='PAUSED'?'Crane paused':state.phase==='LOBBY'?'Join from your phone. Host starts the ship.':'');
     $('goose-achievement').hidden=true;syncReactions();syncFeed();soundEffects.update(state,true,!document.hidden);music.update(state,true,!document.hidden);celebration.update(state);return;
   }
-  if(craneView){craneView.dispose();craneView=null;courseId=null;$('crane-hud').hidden=true;document.body.classList.remove('crane-mode');soundEffects.disconnect();celebration.disconnect();}
+  $('crane-view-options').hidden=true;
+  if(craneView){craneView.dispose();craneView=null;controls.minPolarAngle=.3;courseId=null;$('crane-hud').hidden=true;document.body.classList.remove('crane-mode');soundEffects.disconnect();celebration.disconnect();}
   if (
     roofLogo &&
     (!next.presentation?.logo?.enabled ||
@@ -925,8 +937,14 @@ $("music-volume").oninput = (e) => {
   localStorage.setItem("cart-music-volume", e.target.value);
   music.setVolume(e.target.value);
 };
+$('crane-quality').value=craneOptions.quality;
+$('crane-steady').checked=craneOptions.steady;$('crane-contrast').checked=craneOptions.contrast;
+renderQuality.setPreference(craneOptions.quality);
+$('crane-quality').onchange=e=>{craneOptions.quality=e.target.value;saveCraneOptions(localStorage,craneOptions);if(renderer)applyRenderQuality(renderQuality.setPreference(craneOptions.quality));};
+for(const [id,key] of [['crane-steady','steady'],['crane-contrast','contrast']])$(id).onchange=e=>{craneOptions[key]=e.target.checked;saveCraneOptions(localStorage,craneOptions);if(craneView){craneView.steadyOutline=craneOptions.steady;craneView.highContrast=craneOptions.contrast;}};
+for(const button of document.querySelectorAll('[data-crane-camera]'))button.onclick=()=>craneView?.cameraPreset(button.dataset.craneCamera);
 addEventListener("visibilitychange", () => {
-  if (document.hidden) { soundEffects.disconnect(); music.disconnect(); }
+  if (document.hidden) { soundEffects.disconnect(); music.disconnect(); craneView?.disconnect(); }
   else music.update(state, connected, true);
 });
 function honk(e) {
@@ -957,7 +975,7 @@ function connect() {
   ws.onclose = () => {
     connected = false;
     soundEffects.disconnect();
-    music.disconnect(); celebration.disconnect();
+    music.disconnect(); celebration.disconnect();craneView?.disconnect();
     $("connection").textContent = "Reconnecting…";
     $("connection").className = "offline";
     setTimeout(connect, 1200);
@@ -1321,6 +1339,12 @@ function clubRoofClearance() {
 window.cartView = (options = {}) => ({
   connected,
   cartArtifactsVisible:[...cartVisuals.values()].some(v=>v.cart.visible||v.gooseModel.visible||v.bags.some(b=>b.parent===scene&&b.visible)),
+  cranePresentation: craneView ? {
+    camera: {position:camera.position.toArray(),target:controls.target.toArray(),zoom:camera.zoom},
+    outlines:[...craneView.cargo.values()].filter(g=>g.userData.availability?.outline.visible).length,
+    steady:craneView.steadyOutline,contrast:craneView.highContrast,
+    meters:[...craneView.cargo.values()].filter(g=>g.userData.stability?.meter.visible).length
+  } : null,
   audio: soundEffects.diagnostics(),
   music: music.diagnostics(),
   reducedMotion: reduced,

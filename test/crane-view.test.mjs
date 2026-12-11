@@ -66,3 +66,17 @@ test('All gantry feet stand on the land side, with booms reaching over the vesse
   assert.ok(boom.min.z<job.deck.minZ && boom.max.z>job.dock.maxZ);
   v.dispose();
 });
+
+test('stability meters revoke immediately, settled HUD cues baseline/dedupe, and camera presets never auto-follow',()=>{
+ const v=new CraneView(new THREE.Scene(),new THREE.PerspectiveCamera(),{target:new THREE.Vector3(),update(){}});
+ const job={deck:{minX:-28,maxX:28,minZ:-25,maxZ:0},dock:{minX:-28,maxX:28,minZ:12,maxZ:28},pads:[{x:-20,z:20},{x:-10,z:20}]};
+ const s={job,roundId:'r',attemptId:'a',modeEpoch:'e',phase:'LOADING',serverTime:100,crane:{x:-20,y:3,z:20,yaw:0,holding:null},cargo:[{id:'c',jobId:'job-1',size:'short',position:[-20,1,20],quaternion:[0,0,0,1],loaded:true,stableMs:1200}],events:[{id:'old',type:'settled',at:100,instanceId:'c'}]};
+ v.update(s);assert.equal(v.settledCue(),null,'Reconnect does not replay old placements');
+ const meter=v.cargo.get('c').userData.stability;assert.equal(meter.meter.visible,true);
+ v.update({...s,serverTime:200,events:[...s.events,{id:'fresh',type:'settled',at:200,instanceId:'c'}]});assert.equal(v.settledCue().instanceId,'c');
+ v.cameraPreset('focus');const camera=v.camera.position.toArray();
+ v.update({...s,serverTime:300,cargo:[{...s.cargo[0],stableMs:0,loaded:false,position:[-10,1,20]}]});
+ assert.equal(meter.meter.visible,false);assert.equal(v.settledCue(),null);assert.deepEqual(v.camera.position.toArray(),camera,'Load motion cannot take over the camera');
+ v.update({...s,roundId:'new-round',serverTime:400});assert.deepEqual(v.camera.position.toArray(),camera,'New jobs retain the viewer camera');
+ v.disconnect();assert.equal(v.settledCue(),null);v.dispose();
+});

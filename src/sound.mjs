@@ -70,7 +70,8 @@ export class CartSound {
   cue(type, durationMs = 300) {
     if (!this.enabled || !this.live) return;
     this.played[type] = (this.played[type] ?? 0) + 1;
-    if(type==='grab'||type==='release'){this.tone(900,180,.1,.07,'square');return}
+    if(type==='grab'){this.tone(1150,360,.07,.06,'square');this.tone(420,520,.09,.05,'triangle',.07);return}
+    if(type==='release'){this.tone(480,160,.12,.06,'triangle');this.tone(160,80,.09,.04,'sine',.08);return}
     if(type==='splash'){this.tone(140,40,.45,.12,'sawtooth');return}
     if(type==='settled'){this.tone(600,800,.13,.06);return}
     if(type==='shipHorn'){const duration=Math.min(1,durationMs/1000);this.tone(110,110,duration,.1,'triangle');this.tone(147,147,duration,.07,'sine');return}
@@ -191,12 +192,13 @@ export class CartSound {
     for(const e of state.events)this.event(e,state);
     const before=this.baseline, h=state.crane, elapsed=before?Math.max(.001,(state.serverTime-before.at)/1000):1;
     const speed=before&&h.moving?Math.min(12,Math.hypot(h.x-before.pose.x,h.y-before.pose.y,h.z-before.pose.z,(h.yaw-before.pose.yaw)*3)/elapsed):0;
-    this.motor('crane',speed,{...h,heading:0},before?.pose,state.phase!=='LOADING');
+    const kind=['raise','lower'].includes(h.activeCommand)?'hoist':h.activeCommand?.startsWith('rotate')?'yaw':'travel';
+    this.motor('crane',speed,{...h,heading:0},before?.pose,state.phase!=='LOADING',kind);
     const count=Math.ceil(state.countdownMs/1000);if(before&&state.phase==='COUNTDOWN'&&(before.phase!=='COUNTDOWN'||count!==before.count))this.event({id:`${state.roundId}:count:${count}`,type:'countdown',at:state.serverTime},state);
     if(before&&before.remaining>30000&&state.remainingMs<=30000)this.cue('batteryLow');
     this.baseline={at:state.serverTime,pose:{...h},count,phase:state.phase,remaining:state.remainingMs};
   }
-  motor(id, speed, pose, previous, paused = false) {
+  motor(id, speed, pose, previous, paused = false, kind = null) {
     const old = this.motors.get(id);
     if (!this.enabled || !this.context || paused || speed < .1) {
       if (old) {
@@ -216,14 +218,19 @@ export class CartSound {
     }
     if (!m) return;
     const reverse = previous && (pose.x - previous.x) * Math.cos(pose.heading) + (pose.z - previous.z) * Math.sin(pose.heading) < 0;
-    m.reverse = !!reverse; m.speed = speed;
+    m.reverse = !!reverse; m.speed = speed; m.kind=kind;
+    if(kind){
+      const profile={hoist:{type:'sine',base:145,gain:.032},yaw:{type:'triangle',base:220,gain:.024},travel:{type:'triangle',base:65,gain:.04}}[kind];
+      m.osc.type=profile.type;m.osc.frequency.setTargetAtTime(profile.base+Math.min(25,speed)*3,this.context.currentTime,.04);
+      m.gain.gain.setTargetAtTime(Math.min(profile.gain,speed/400),this.context.currentTime,.025);return;
+    }
     m.osc.frequency.setTargetAtTime((reverse ? 100 : 60) + Math.min(25, speed) * 2, this.context.currentTime, .04);
     m.gain.gain.setTargetAtTime(Math.min(.045, speed / 500), this.context.currentTime, .025);
   }
   diagnostics() {
     return { enabled: this.enabled, live: this.live, volume: this.volume,
       contextState: this.context?.state ?? null,
-      motorStates: [...this.motors].map(([id, motor]) => ({ id, reverse: motor.reverse, speed: motor.speed })),
+      motorStates: [...this.motors].map(([id, motor]) => ({ id, reverse: motor.reverse, speed: motor.speed, kind:motor.kind })),
       voices: this.voices.size, motors: this.motors.size, seen: this.seen.size, played: { ...this.played } };
   }
 }

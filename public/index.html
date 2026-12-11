@@ -91,6 +91,12 @@
         <a href="/docs">API & instructions</a><a href="/admin">Admin</a>
       </div>
       <div class="view-controls">
+        <details id="crane-view-options" hidden><summary>Crane view &amp; cues</summary><div class="crane-options-body">
+          <label>Graphics <select id="crane-quality"><option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option></select></label>
+          <label><input id="crane-steady" type="checkbox">Steady cargo outline</label>
+          <label><input id="crane-contrast" type="checkbox">High-contrast cues</label>
+          <div class="crane-camera-buttons"><button data-crane-camera="overview">Overview</button><button data-crane-camera="overhead">Overhead placement</button><button data-crane-camera="quay">Quay side</button><button data-crane-camera="focus">Focus load</button></div>
+        </div></details>
         <button id="reset-view">Reset view</button
         ><button id="sound">Enable sound</button
         ><label class="volume"

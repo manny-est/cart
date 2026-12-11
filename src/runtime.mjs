@@ -150,7 +150,7 @@ export class Runtime {
     if(!input||Object.keys(input).some(k=>!['available','allowHostSelection'].includes(k))||!Array.isArray(input.available)||!input.available.length||input.available.some(m=>!['coop','vs','crane'].includes(m))||!input.available.includes(this.mode)||typeof input.allowHostSelection!=='boolean')fail(400,'INVALID_POLICY','Supply available games including the current game and allowHostSelection.');
     this.modePolicy={available:[...new Set(input.available)],allowHostSelection:input.allowHostSelection};this.store.saveSetting('modePolicy',this.modePolicy);return this.modePolicy;
   }
-  setCranePolicy(input){if(['LOADING','COUNTDOWN','PAUSED'].includes(this.crane.w.phase))fail(409,'ROUND_RULES_FROZEN','End the Crane round before changing units.');const p=craneRules({...this.crane.policy,...input},CRANE_DEFAULTS);p.revision=this.crane.policy.revision+1;const setup=this.crane.w.setupRules,snapshot=this.crane.snapshot();snapshot.setupRules={...p,target:setup.target,minutes:setup.minutes,automatic:setup.automatic};this.store.saveSettings({cranePolicy:p,crane:snapshot});this.crane.policy=p;this.crane.w.setupRules=snapshot.setupRules;return p;}
+  setCranePolicy(input){if(['LOADING','COUNTDOWN','PAUSED'].includes(this.crane.w.phase))fail(409,'ROUND_RULES_FROZEN','End the Crane round before changing units.');const p=craneRules({...this.crane.policy,...input},CRANE_DEFAULTS);p.revision=this.crane.policy.revision+1;const setup=this.crane.w.setupRules,snapshot=this.crane.snapshot();snapshot.setupRules={...p,target:setup.target,minutes:setup.minutes,automatic:setup.automatic};if(snapshot.returnSetup){const original=snapshot.returnSetup;snapshot.returnSetup={...p,target:original.target,minutes:original.minutes,automatic:original.automatic};}this.store.saveSettings({cranePolicy:p,crane:snapshot});this.crane.policy=p;this.crane.w.setupRules=snapshot.setupRules;if(snapshot.returnSetup)this.crane.w.returnSetup=snapshot.returnSetup;return p;}
   admitCrane(body,owner,options,{p:raw,name,key,fingerprint}){
     if(!CRANE_COMMANDS.includes(raw.command))fail(409,'WRONG_MODE','Use Crane commands in Crane.');
     this.crane.assertContext(body);
@@ -164,7 +164,7 @@ export class Runtime {
     this.coop.persist(player);this.players.set(key,player);
     const receipt={id:randomUUID(),status:'accepted',acceptedAt:now,nextAllowedAt:player.nextAllowedAt,mode:'crane',modeEpoch:this.crane.epoch,roundId:this.crane.w.roundId,attemptId:this.crane.w.attemptId};
     const r={...receipt,user:name,command:p.command,parameters:Object.fromEntries(['distance','angleDeg','durationMs','enabled'].filter(k=>p[k]!==undefined).map(k=>[k,p[k]])),sequence:++this.coop.sequence,actualDistance:0};this.results.set(r.id,r);this.feed.push(r);
-    this.crane.enqueue(p,{owner:owner??key,finish:(status,reason,details={})=>{r.status=status;Object.assign(r,details);if(reason)r.reason=reason;this.onEvent({type:'result',command:r})}});
+    this.crane.enqueue(p,{owner:owner??key,name,finish:(status,reason,details={})=>{r.status=status;Object.assign(r,details);if(reason)r.reason=reason;this.onEvent({type:'result',command:r})}});
     if(body.requestId)this.retries.set(`${key}:${body.requestId}`,{fingerprint,receipt,acceptedAt:now});
     if(!owner&&!options.diagnostic)this.members.integrationActivity(key);this.onEvent({type:'accepted',command:r});return receipt;
   }
@@ -215,7 +215,7 @@ export class Runtime {
     if(action==='team')return this.members.setTeam(sessionId,body.targetId,body.teamId,body.context,{admin:authority==='admin'});
     if(action==='shuffle')return this.members.shuffle(sessionId,body.context,{admin:authority==='admin'});
     if(this.mode==='crane'){
-      const c=this.crane;if(action==='configure')c.configure(body.rules);else if(action==='start'||action==='retry'||action==='next')c.start({admin:authority==='admin',participants:this.members.members.size,retry:action==='retry',next:action==='next'});else if(action==='pause'||action==='resume')c[action](authority);else if(action==='endRound'){if(!['COUNTDOWN','LOADING','PAUSED'].includes(c.w.phase))fail(409,'INVALID_PHASE','End a countdown, loading or paused Crane round.');c.result('aborted');}else fail(400,'INVALID_ACTION','Unknown Crane action.');return this.state();
+      const c=this.crane;if(action==='configure')c.configure(body.rules);else if(action==='start'||action==='retry'||action==='next'||action==='practice')c.start({admin:authority==='admin',participants:this.members.members.size,retry:action==='retry',next:action==='next',practice:action==='practice'});else if(action==='pause'||action==='resume')c[action](authority);else if(action==='endRound'){if(!['COUNTDOWN','LOADING','PAUSED'].includes(c.w.phase))fail(409,'INVALID_PHASE','End a countdown, loading or paused Crane round.');c.result('aborted');}else fail(400,'INVALID_ACTION','Unknown Crane action.');return this.state();
     }
     if(action==='configure')this.engine.configure(this.matchRules(body.rules));
     else if(action==='start'){

@@ -1161,3 +1161,14 @@ summary {
 .crane-hud[data-state="blocked"] .crane-view-status { background: #f9e5c3; color: #77431b; }
 .crane-hud .crane-view-hint { max-width: 28ch; margin-left: auto; font-size: .76rem; line-height: 1.45; opacity: .85; white-space: normal; }
 .dark .crane-hud .crane-view-status { background: #dce7cf; color: #173b2d; }
+#crane-view-options { position: relative; font-size: .8rem; }
+#crane-view-options summary { cursor: pointer; padding: .5rem; }
+.crane-options-body { position: absolute; right: 0; bottom: 100%; width: 300px; padding: 1rem; border: 1px solid #809584; border-radius: 12px; background: #fffef8; color: #173b2d; box-shadow: 0 5px 20px #173b2d30; }
+.crane-options-body label { display: block; margin: .6rem 0; }
+.crane-camera-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.crane-hud .crane-readiness, .crane-hud .crane-work, .crane-hud .crane-practice { max-width: 34ch; white-space: normal; font-size: .72rem; line-height: 1.5; margin-left: auto; }
+.crane-hud .crane-loaded-cue { font-weight: 700; font-size: .8rem; }
+.crane-hold { font-size: .75rem; }
+.crane-hold progress { display: block; width: 100%; height: 6px; accent-color: #739e55; }
+.crane-hud.high-contrast { color: #112918; background: #fffef4; padding: .6rem; border: 2px solid #112918; border-radius: 8px; }
+.crane-verdict { font-weight: 700; }

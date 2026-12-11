@@ -531,6 +531,20 @@ export class Crane {
         )[0]?.cargo.id ?? null
     );
   }
+  pickupReadiness() {
+    if (this.w.holding) return { holding: true, ready: false };
+    const h=this.w.crane, eligible=this.candidate();
+    const bodies=[...this.bodies.values()].sort((a,b)=>Math.hypot(a.position.x-h.x,a.position.z-h.z)-Math.hypot(b.position.x-h.x,b.position.z-h.z)||a.cargo.id.localeCompare(b.cargo.id));
+    const b=(eligible && this.bodies.get(eligible)) || bodies[0];
+    if(!b)return {ready:false,targetId:null};
+    const top=Math.max(...this.corners(b).map(p=>p.y)), distance=Math.hypot(b.position.x-h.x,b.position.z-h.z), offset=h.y-(top+1);
+    const axis=b.quaternion.vmult(new C.Vec3(1,0,0)),delta=Math.atan2(-axis.z,axis.x)-h.yaw;
+    const yawOffset=Math.abs(Math.atan2(Math.sin(2*delta),Math.cos(2*delta))/2)*180/Math.PI;
+    return {targetId:b.cargo.id,ready:b.cargo.id===eligible,
+      horizontal:{ok:distance<=1.8,distance,limit:1.8},height:{ok:Math.abs(offset)<=1.4,offset,limit:1.4},
+      yaw:{ok:this.aligned(b),offsetDeg:yawOffset,limitDeg:Math.max(15,this.w.rules.yawLocked?this.w.rules.yaw/2+5:15),recovery:b.quaternion.vmult(new C.Vec3(0,1,0)).y<.8},
+      clear:{ok:this.exposed(b)},motion:{ok:b.velocity.length()<2}};
+  }
   exposed(b) {
     const h = this.w.crane,
       result = new C.RaycastResult();
@@ -631,6 +645,9 @@ export class Crane {
         moving: !!this.active,
         activeCommand: this.active?.p.command ?? null,
         queueDepth: this.queue.length,
+        readiness: this.pickupReadiness(),
+        work: {active:this.active?{user:this.active.name??'Crew',command:this.active.p.command}:null,
+          queued:this.queue.slice(0,5).map(a=>({user:a.name??'Crew',command:a.p.command}))},
       },
       job: geometry ? copy(w.job) : { index: w.job.index, dark: w.job.dark },
       cargo: geometry ? copy(w.cargo) : undefined,
@@ -643,6 +660,8 @@ export class Crane {
       pendingCount: w.pending.length,
       waitingForPad: !!this.waitingForPad,
       activeElapsedMs: w.elapsedMs,
+      practice: !!w.practice,
+      holdMs: !w.holding && w.cargo.length===w.job.manifest.length ? Math.min(2000,...w.cargo.map(c=>c.stableMs??0)) : 0,
       target: w.job.manifest.length,
       loaded: w.cargo.filter((c) => c.loaded).length,
       settling: w.cargo.filter((c) => c.stableMs > 0 && !c.loaded).length,
@@ -917,9 +936,10 @@ export class Crane {
     if (!["LOBBY", "SUCCESS", "TIMEOUT", "ABORTED"].includes(this.w.phase))
       fail("ROUND_RULES_FROZEN", "End the round before changing Crane rules.");
     this.w.setupRules = craneRules(input, this.policy);
+    if(this.w.practice)this.w.returnSetup=copy(this.w.setupRules);
     this.persist();
   }
-  start({ admin = false, participants = 0, retry = false, next = false } = {}) {
+  start({ admin = false, participants = 0, retry = false, next = false, practice = false } = {}) {
     if (!["LOBBY", "SUCCESS", "TIMEOUT", "ABORTED"].includes(this.w.phase))
       fail("INVALID_PHASE", "Start from setup or a result.");
     if (!admin && !participants)
@@ -933,9 +953,11 @@ export class Crane {
     const old = this.w,
       seed = retry ? old.job.seed : next ? `harbor-${uuid()}` : old.job.seed,
       index = next ? old.job.index + 1 : old.job.index,
-      r = retry ? old.rules : craneRules(old.setupRules, this.policy);
+      r = retry ? old.rules : craneRules(practice ? {...old.setupRules,target:2,minutes:12,automatic:false} : old.practice && old.returnSetup ? old.returnSetup : old.setupRules, this.policy);
     this.cancel("new_round");
     this.fresh(seed, index, r);
+    this.w.practice=practice || (retry && !!old.practice);
+    if(this.w.practice)this.w.returnSetup=copy(old.returnSetup??old.setupRules);
     this.install();
     this.w.phase = "COUNTDOWN";
     this.events = [];

@@ -1,3 +1,4 @@
+import {craneDebrief} from "./crane-debrief.mjs";
 // Result identity follows authoritative transitions, not snapshots or audio.
 export class Celebration {
   constructor(root, { reduced = false } = {}) {
@@ -10,7 +11,7 @@ export class Celebration {
       if(!state.result){this.live=true;this.clear();return}
       const key=state.result.id;if(this.key===key&&!this.root.hidden)return;
       this.key=key;this.clear();this.root.hidden=false;this.root.className='celebration match-victory '+(state.result.kind==='success'?'blue':'draw');
-      const title=document.createElement('h1'),info=document.createElement('p');title.textContent=state.result.kind==='success'?'SHIP LOADED!':state.result.kind==='timeout'?'TIME EXPIRED':'ROUND ENDED';info.textContent=`${state.result.loaded}/${state.result.target} loaded · ${state.result.lost} lost · ${Math.ceil(state.result.remainingMs/1000)} seconds left`;this.root.append(title,info);
+      const title=document.createElement('h1'),info=document.createElement('p');title.textContent=state.result.kind==='success'?'SHIP LOADED!':state.result.kind==='timeout'?'TIME EXPIRED':'ROUND ENDED';info.textContent=`${state.result.loaded}/${state.result.target} loaded · ${state.result.lost} lost · ${Math.ceil(state.result.remainingMs/1000)} seconds left`;this.root.append(title,info);const debrief=craneDebrief(state.result),verdict=document.createElement('p'),next=document.createElement('p');verdict.className='crane-verdict';verdict.textContent=debrief.verdict+(debrief.zeroLoss?' · ◆ Zero-loss shipment':'');next.textContent=debrief.next;this.root.append(verdict,next);if(state.practice){const practice=document.createElement('p');practice.textContent='Practice shipment';this.root.append(practice);}
       if(this.live&&!this.reduced&&!this.seen.has(key)&&state.result.kind==='success'){const confetti=document.createElement('div');confetti.className='confetti';for(let i=0;i<48;i++){const p=document.createElement('i');p.style.setProperty('--x',`${i*37%100}%`);p.style.setProperty('--delay',`${i%9*.07}s`);p.style.setProperty('--drift',`${i%2?70:-70}px`);confetti.append(p)}this.root.append(confetti);confetti.lastChild.addEventListener('animationend',()=>confetti.remove(),{once:true})}
       this.seen.add(key);while(this.seen.size>32)this.seen.delete(this.seen.values().next().value);this.live=true;return;
     }

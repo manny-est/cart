@@ -3,8 +3,9 @@ import { buildHarbor } from "./crane-harbor.mjs";
 import * as THREE from "three";
 // Presentation only: interpolate consecutive authoritative poses, without predicting physics.
 export class CraneView {
-  constructor(scene, camera, controls, { reducedMotion = false } = {}) {
+  constructor(scene, camera, controls, { reducedMotion = false, steadyOutline = false, highContrast = false } = {}) {
     this.reducedMotion = reducedMotion;
+    this.steadyOutline=steadyOutline;this.highContrast=highContrast;
     this.scene = scene;
     this.camera = camera;
     this.controls = controls;
@@ -76,7 +77,7 @@ export class CraneView {
     this.light = new THREE.PointLight("#fff1ce", 0, 140, 1);
     this.light.position.set(0, 22, 0);
     this.root.add(this.light);
-    this.reset();
+    if(!this.cameraInitialized){this.reset();this.cameraInitialized=true;}
   }
   reset() {
     const d = this.deck;
@@ -85,6 +86,7 @@ export class CraneView {
     this.controls.target.set(0, 1, z);
     this.camera.position.set(65, 85, 85 + z);
     this.controls.minZoom = 0.25;
+    this.controls.minPolarAngle=.03;
     this.camera.zoom = Math.min(
       0.8,
       80 / (Math.max(d.maxX - d.minX, this.dockMax - d.minZ) + 40),
@@ -92,6 +94,18 @@ export class CraneView {
     this.camera.updateProjectionMatrix();
     this.controls.update();
   }
+  cameraPreset(kind) {
+    if(!this.deck)return;
+    if(kind==='overview'){this.reset();return;}
+    const h=this.poseNext?.crane, held=h&&this.cargo.get(h.holding??h.candidate);
+    const center=kind==='focus'?(held?.position.clone()??new THREE.Vector3(h?.x??0,0,h?.z??0)):new THREE.Vector3((this.deck.minX+this.deck.maxX)/2,0,(this.deck.minZ+this.dockMax)/2);
+    this.controls.target.copy(center);
+    const offset=kind==='overhead'?new THREE.Vector3(0,130,.1):kind==='quay'?new THREE.Vector3(65,40,65):new THREE.Vector3(28,38,34);
+    this.camera.position.copy(center).add(offset);this.camera.zoom=kind==='focus'?1.6:Math.min(.9,80/(Math.max(this.deck.maxX-this.deck.minX,this.dockMax-this.deck.minZ)+30));
+    this.camera.updateProjectionMatrix();this.controls.update();
+  }
+  disconnect(){this.live=false;this.lastSettled=null;this.seen.clear();}
+  settledCue(){return this.lastSettled && this.poseNext?.serverTime-this.lastSettled.at<1800?this.lastSettled:null;}
   update(s) {
     const previous = this.poseNext;
     this.poseFrom = previous?.roundId === s.roundId && previous?.attemptId === s.attemptId && previous?.modeEpoch === s.modeEpoch && previous.phase === 'LOADING' && s.phase === 'LOADING' && s.serverTime - previous.serverTime <= 250 ? previous : null;
@@ -115,6 +129,7 @@ export class CraneView {
     for (const e of s.events ?? []) {
       if (this.seen.has(e.id)) continue;
       this.seen.add(e.id);
+      if(this.live && e.type==='settled' && s.serverTime-e.at<1500 && s.cargo.some(c=>c.id===e.instanceId&&c.loaded))this.lastSettled={instanceId:e.instanceId,at:e.at};
       if (
         this.live &&
         e.type === "splash" &&
@@ -150,6 +165,7 @@ export class CraneView {
       p.mesh.material.opacity = 0.6 * (1 - age);
       return true;
     });
+    if(this.lastSettled && (!s.cargo.some(c=>c.id===this.lastSettled.instanceId&&c.loaded)||s.phase!=='LOADING'))this.lastSettled=null;
     const h = s.crane;
     const ids = new Set(s.cargo.map((c) => c.id));
     for (const [id, g] of this.cargo)
@@ -183,6 +199,10 @@ export class CraneView {
         const lines = new THREE.LineSegments(edges,lineMaterial); lines.scale.setScalar(1.035);
         outline.add(lines,new THREE.Mesh(halo,haloMaterial)); g.add(outline);
         g.userData.availability = {outline,lineMaterial,haloMaterial};
+        const meter=new THREE.Group();meter.name='cargo-stability-meter';
+        const track=this.box([length,.035,.16],[0,-.94,1.63],'#34484b',meter);
+        const fill=this.box([1,.045,.18],[0,-.93,1.63],'#e7dc8b',meter);
+        g.add(meter);g.userData.stability={meter,track,fill,length};
         for (let x = -length / 2 + 0.5; x < length / 2; x += 0.7)
           this.box([0.09, 1.7, 3.04], [x, 0, 0], color, g);
         this.box([0.08, 1.5, 2.5], [length / 2 + 0.04, 0, 0], "#c6c5ad", g);
@@ -220,9 +240,18 @@ export class CraneView {
       const cue=g.userData.availability;
       if(cue) {
         cue.outline.visible = !s.crane.holding && !c.loaded && s.phase === 'LOADING';
-        const breath=this.reducedMotion ? .5 : .5+.5*Math.sin(now*Math.PI*2/2800);
+        const breath=(this.reducedMotion || this.steadyOutline) ? .5 : .5+.5*Math.sin(now*Math.PI*2/2800);
         cue.lineMaterial.opacity=.28+.24*breath;
         cue.haloMaterial.opacity=.035+.045*breath;
+        cue.lineMaterial.color.set(this.highContrast?'#ffffff':'#efdba2');cue.haloMaterial.color.copy(cue.lineMaterial.color);
+      }
+      const stability=g.userData.stability;
+      if(stability){
+        const progress=Math.max(0,Math.min(1,(c.stableMs??0)/1000));
+        stability.meter.visible=c.id!==s.crane.holding && progress>0;
+        stability.fill.scale.x=stability.length*progress;
+        stability.fill.position.x=-stability.length/2+stability.length*progress/2;
+        stability.fill.material.color.set(this.highContrast?'#ffffff':c.loaded?'#84c5a1':'#e7dc8b');
       }
       g.position.set(...c.position);
       g.quaternion.set(...c.quaternion);

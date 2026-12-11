@@ -351,3 +351,5 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) { .crane-pad button { transition: none; } .crane-pad button:active:not(:disabled), .crane-pad button.is-sending { transform: none; } }
 /* Keep the effects bar in flow so it cannot cover cargo actions on short screens. */
 .crane-controller .phone-effects { position: static; }
+.crane-result-ready [data-crane-action="retry"], .crane-result-ready [data-crane-action="next"] { border: 2px solid #34704a; background: #e0edda; font-weight: 700; }
+.crane-practice-guide { font-size: .8rem; }

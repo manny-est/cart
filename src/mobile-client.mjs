@@ -374,6 +374,12 @@ function renderHost() {
     if(state.isHost){const frozen=!['LOBBY','SUCCESS','TIMEOUT','ABORTED'].includes(state.phase),r=state.setupRules;
       $('crane-host-status').textContent=`${state.phase} · ${state.membership.roster.length} participants · ${Math.ceil(state.remainingMs/1000)} seconds remaining${state.pauseAuthority==='admin'?' · Server admin pause':''}`;
       for(const k of ['target','minutes','horizontal','hoist','yaw','automatic','horizontalLocked','hoistLocked','yawLocked']){const el=$('crane-host-'+k);if(!document.activeElement?.closest('#crane-host-rules')){if(el.type==='checkbox')el.checked=r[k];else el.value=r[k]}el.disabled=frozen||!!state.settings.cranePolicy[k+'Locked']||k.endsWith('Locked')&&!!state.settings.cranePolicy[k]}
+      const result=['SUCCESS','TIMEOUT','ABORTED'].includes(state.phase);
+      $('crane-host').classList.toggle('crane-result-ready',result);
+      for(const b of document.querySelectorAll('[data-crane-action]')){
+        const a=b.dataset.craneAction;
+        b.disabled=['start','retry','next','practice'].includes(a)?frozen:a==='resume'?state.phase!=='PAUSED'||state.pauseAuthority==='admin':['pause','endRound'].includes(a)?!['ACTIVE','COUNTDOWN','PAUSED'].includes(state.phase):false;
+      }
       const select=$('crane-host-guest'),old=select.value;select.replaceChildren();for(const m of state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
     }return;
   }

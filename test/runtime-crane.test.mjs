@@ -300,3 +300,18 @@ test("populated Cart saves and coherent held Crane checkpoint survive file-backe
  test('independent server motion updates retain other defaults and durably preserve the selected practice target',async t=>{const f=await fixture(t),g=await f.guest('Practice host');ok(await f.host(g,'configure',{rules:{target:1,minutes:3}}));ok(await f.post('admin/crane-policy',{hoist:4,hoistLocked:true}));ok(await f.post('admin/crane-policy',{horizontal:7,horizontalLocked:true}));assert.equal(f.app.game.crane.policy.hoist,4);assert.equal(f.app.game.crane.policy.hoistLocked,true);const saved=f.app.game.store.setting('crane');assert.equal(saved.setupRules.target,1);assert.equal(saved.setupRules.minutes,3);assert.equal(saved.setupRules.horizontal,7);assert.equal(saved.setupRules.hoist,4);ok(await f.host(g,'start'));assert.equal(f.app.game.crane.w.rules.target,1);assert.equal(f.app.game.crane.w.rules.horizontal,7)});
 
  test('a failed policy/scene transaction leaves both saved policy and practice setup unchanged',async t=>{const f=await fixture(t),g=await f.guest('Atomic host');ok(await f.host(g,'configure',{rules:{target:1}}));const store=f.app.game.store,before=structuredClone(f.app.game.crane.policy),saved=store.setting('crane');store.db.exec("CREATE TRIGGER crane_write_failure BEFORE UPDATE ON settings WHEN NEW.key='crane' BEGIN SELECT RAISE(ABORT,'isolated storage failure'); END");assert.throws(()=>f.app.game.setCranePolicy({horizontal:7,horizontalLocked:true}));assert.deepEqual(f.app.game.crane.policy,before);assert.deepEqual(store.setting('crane'),saved);assert.equal(store.setting('cranePolicy',null),null);store.db.exec('DROP TRIGGER crane_write_failure');ok(await f.post('admin/crane-policy',{horizontal:7,horizontalLocked:true}));assert.equal(store.setting('crane').setupRules.horizontal,7);assert.equal(store.setting('cranePolicy').horizontal,7)});
+
+test('only the current Host can launch practice and it keeps the ordinary personal cooldown',async t=>{
+ const f=await fixture(t),a=await f.guest('Practice Host'),b=await f.guest('Practice Guest');
+ ok(await f.host(b,'practice'),403);ok(await f.host(a,'practice'));
+ const round=f.app.game.crane.w.roundId;assert.equal(f.app.game.crane.w.practice,true);assert.equal(f.app.game.crane.w.rules.target,2);
+ f.tick(3.2);ok(await f.post('mobile/commands',f.command(await f.controller(a),'grab'),a.headers),202);
+ ok(await f.post('mobile/commands',f.command(await f.controller(a),'raise',{distance:2}),a.headers),429);
+ ok(await f.host(a,'practice'),409);assert.equal(f.app.game.crane.w.roundId,round);
+});
+
+test('server locks changed after practice also govern the restored normal setup',async t=>{
+ const f=await fixture(t),a=await f.guest('Restore Host');ok(await f.host(a,'practice'));ok(await f.host(a,'endRound'));
+ ok(await f.post('admin/crane-policy',{horizontal:7,horizontalLocked:true}));ok(await f.host(a,'next'));
+ assert.equal(f.app.game.crane.w.rules.target,10);assert.equal(f.app.game.crane.w.rules.horizontal,7);assert.equal(f.app.game.crane.w.rules.horizontalLocked,true);
+});
