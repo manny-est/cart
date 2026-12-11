@@ -1,6 +1,6 @@
 # Crane — prioritized improvement suggestions
 
-Based on source at `063b5a4`, the desktop browser walkthroughs, and player feedback through the approved harbor/control direction. These are proposed additions, not implemented features; the impact ranking is a design judgment to validate with short crew playtests.
+Based on source at `063b5a4`, the desktop browser walkthroughs, and player feedback through the approved harbor/control direction. The original ranking is a design judgment. Items1–9,11 and12 are now implemented in the unreleased [approved upgrade](CRANE_APPROVED_UPGRADE.md); item10 is explicitly excluded and13–15 remain proposals.
 
 Keep the current low-poly harbor, dock-anchored crane, label-free 3D world, shared physics and working controls as the baseline. Existing sound, music, celebration, outline cues, reduced motion, seeded progression and retry/recovery systems provide foundations to extend. All suggestions fit the existing application and local SQLite architecture.
 

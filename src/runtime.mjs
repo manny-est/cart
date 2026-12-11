@@ -12,7 +12,7 @@ export class Runtime {
     this.coop=new Game(store,config,{...options,now:this.now});
     this.mode=store.setting('mode','coop');this.modeEpoch=randomUUID();
     this.modePolicy=store.setting('modePolicy',{available:['coop','vs','crane'],allowHostSelection:false});
-    this.crane=new Crane({saved:store.setting('crane'),policy:store.setting('cranePolicy',CRANE_DEFAULTS),now:this.now,persist:s=>store.saveSetting('crane',s)});
+    this.crane=new Crane({saved:store.setting('crane'),policy:store.setting('cranePolicy',CRANE_DEFAULTS),now:this.now,recordContext:()=>({cooldownMs:this.config.cooldownMs}),persist:s=>{try{return store.saveCrane(s)}catch{this.ready=false;fail(503,'STORAGE_UNAVAILABLE','Crane storage failed; recover the volume before restarting.')}}});
     this.engine=new Competition({saved:store.setting('competition'),now:this.now,
       persist:s=>{try{store.saveSetting('competition',s)}catch{this.ready=false;fail(503,'STORAGE_UNAVAILABLE','Storage failed; recover the data volume before restarting.')}},onEvent:this.onEvent,
       hasTeams:()=>this.members?.hasTeams()??false,
@@ -160,6 +160,7 @@ export class Runtime {
     const now=this.now(),old=this.players.get(key),wait=(old?.nextAllowedAt??0)-now;
     if(wait>0&&!options.bypassCooldown)fail(429,'USER_COOLDOWN','Wait before your next command.',{retryAfterMs:wait});
     if(this.results.size>=10000)fail(429,'SERVER_BUSY','Recent command capacity reached.',{retryAfterMs:1000});
+    if(options.diagnostic||options.bypassCooldown||(this.crane.w.runInfo?.kind==='normal'&&this.crane.w.runInfo.cooldownMs!==this.config.cooldownMs))this.crane.markAdminTest();
     const player={...old,key,name,mode:this.config.useUserGuid?'guid':'name',guid:this.config.useUserGuid?p.userGuid.toLowerCase():undefined,acceptedCount:(old?.acceptedCount??0)+1,lastCommand:p.command,lastSeen:now,nextAllowedAt:options.bypassCooldown?Math.max(now,old?.nextAllowedAt??0):now+this.config.cooldownMs};
     this.coop.persist(player);this.players.set(key,player);
     const receipt={id:randomUUID(),status:'accepted',acceptedAt:now,nextAllowedAt:player.nextAllowedAt,mode:'crane',modeEpoch:this.crane.epoch,roundId:this.crane.w.roundId,attemptId:this.crane.w.attemptId};
@@ -229,7 +230,7 @@ export class Runtime {
     else if(!['transfer','team','shuffle'].includes(action))fail(400,'INVALID_ACTION','Unknown match action.');
     return this.state();
   }
-  admin(action,seed){if(this.mode==='crane'){if(['pause','resume'].includes(action)){this.crane[action]('admin');return this.state()}if(action==='stop'){this.crane.cancel('admin_stop');return this.state()}if(action==='restart'){this.crane.result('aborted');this.crane.start({admin:true,retry:true});return this.state()}fail(409,'CRANE_ACTION_REQUIRED','Use Crane round controls.')}if(this.mode!=='vs')return this.coop.admin(action,seed);
+  admin(action,seed){if(this.mode==='crane'){if(['pause','resume'].includes(action)){this.crane[action]('admin');return this.state()}if(action==='stop'){this.crane.cancel('admin_stop');return this.state()}if(action==='restart'){this.crane.result('aborted');this.crane.start({admin:true,retry:true,test:true});return this.state()}fail(409,'CRANE_ACTION_REQUIRED','Use Crane round controls.')}if(this.mode!=='vs')return this.coop.admin(action,seed);
     if(action==='stop'||action==='pause'){this.engine.pause('admin');return this.state()}
     if(action==='resume'){this.engine.resume('admin');return this.state()}
     fail(409,'VS_ACTION_REQUIRED','Use the competitive match controls.');

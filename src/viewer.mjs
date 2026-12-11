@@ -713,7 +713,7 @@ function receive(next) {
   if(state.reviewLabel){let label=$('review-build');if(!label){label=document.createElement('p');label.id='review-build';label.className='review-build';document.body.append(label)}label.textContent=state.reviewLabel;}
   if(state.mode==='crane'){
     if(!craneView){if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{o.geometry?.dispose();for(const m of (Array.isArray(o.material)?o.material:[o.material]).filter(Boolean))if(!Object.values(materials).includes(m))m.dispose();if(o.isInstancedMesh)o.dispose()});courseGroup=null;courseId=null}for(const view of cartVisuals.values()){view.cart.visible=false;view.gooseModel.visible=false;for(const bag of view.bags)bag.visible=false}craneView=new CraneView(scene,camera,controls,{reducedMotion:reduced,steadyOutline:craneOptions.steady,highContrast:craneOptions.contrast});soundEffects.disconnect();celebration.disconnect();}
-    craneView.update(state);scene.background=new THREE.Color(state.job.dark?'#142939':'#bdd9d5');ambient.intensity=state.job.dark?.65:2.1;sun.intensity=state.job.dark?.4:3;
+    craneView.effectsEnabled=!document.hidden;craneView.update(state);scene.background=new THREE.Color(state.job.dark?'#142939':'#bdd9d5');ambient.intensity=state.job.dark?.65:2.1;sun.intensity=state.job.dark?.4:3;
     document.querySelector('.battery-status').hidden=true;document.querySelector('.counters').hidden=true;if($('competition-hud'))$('competition-hud').hidden=true;
     document.body.classList.toggle('dark',state.job.dark);document.body.classList.add('crane-mode');
     document.querySelector('.course-label p').textContent='Crane · Load the ship';writeText($('course-label'),'THE SHARED HARBOR');writeText($('phase'),state.phase);
@@ -945,7 +945,7 @@ for(const [id,key] of [['crane-steady','steady'],['crane-contrast','contrast']])
 for(const button of document.querySelectorAll('[data-crane-camera]'))button.onclick=()=>craneView?.cameraPreset(button.dataset.craneCamera);
 addEventListener("visibilitychange", () => {
   if (document.hidden) { soundEffects.disconnect(); music.disconnect(); craneView?.disconnect(); }
-  else music.update(state, connected, true);
+  else {craneView?.disconnect();music.update(state, connected, true);}
 });
 function honk(e) {
   $("horn").hidden = false;
@@ -975,7 +975,7 @@ function connect() {
   ws.onclose = () => {
     connected = false;
     soundEffects.disconnect();
-    music.disconnect(); celebration.disconnect();craneView?.disconnect();
+    music.disconnect(); celebration.disconnect();if(craneView){craneView.effectsEnabled=false;craneView.disconnect();}
     $("connection").textContent = "Reconnecting…";
     $("connection").className = "offline";
     setTimeout(connect, 1200);
@@ -1343,6 +1343,7 @@ window.cartView = (options = {}) => ({
     camera: {position:camera.position.toArray(),target:controls.target.toArray(),zoom:camera.zoom},
     outlines:[...craneView.cargo.values()].filter(g=>g.userData.availability?.outline.visible).length,
     steady:craneView.steadyOutline,contrast:craneView.highContrast,
+    mechanism:{lockAngle:craneView.lockAngle,drumAngle:craneView.drumAngle,dust:craneView.dust.length},
     meters:[...craneView.cargo.values()].filter(g=>g.userData.stability?.meter.visible).length
   } : null,
   audio: soundEffects.diagnostics(),

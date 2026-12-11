@@ -80,3 +80,19 @@ test('stability meters revoke immediately, settled HUD cues baseline/dedupe, and
  v.update({...s,roundId:'new-round',serverTime:400});assert.deepEqual(v.camera.position.toArray(),camera,'New jobs retain the viewer camera');
  v.disconnect();assert.equal(v.settledCue(),null);v.dispose();
 });
+
+test('mechanisms follow actual hoist/attachment state, contact dust is bounded, paused and never replayed',()=>{
+ const make=(reducedMotion=false)=>new CraneView(new THREE.Scene(),new THREE.PerspectiveCamera(),{target:new THREE.Vector3(),update(){}},{reducedMotion});
+ const job={deck:{minX:-28,maxX:28,minZ:-25,maxZ:0},dock:{minX:-28,maxX:28,minZ:12,maxZ:28},pads:[{x:-20,z:20},{x:-10,z:20}]};
+ const s={job,roundId:'r',attemptId:'a',modeEpoch:'e',phase:'LOADING',serverTime:100,activeElapsedMs:0,crane:{x:-20,y:3,z:20,yaw:0,holding:null},cargo:[{id:'c',jobId:'job-1',size:'short',position:[-20,1,20],quaternion:[0,0,0,1]}],events:[]};
+ const v=make();v.update(s);v.update({...s,serverTime:200,crane:{...s.crane,y:5}});v.frame(v.poseAt+100);assert.notEqual(v.drumAngle,0);
+ v.update({...s,serverTime:300,crane:{...s.crane,holding:'c'}});v.frame(v.poseAt+100);assert.ok(v.lockAngle>0);
+ assert.deepEqual(v.cargo.get('c').position.toArray(),s.cargo[0].position,'Cosmetics do not move cargo');
+ const angle=v.lockAngle;v.update({...s,serverTime:400,attemptId:'pause',phase:'PAUSED',crane:{...s.crane,holding:'c'}});v.frame(v.poseAt+1000);assert.equal(v.lockAngle,angle);
+ const events=Array.from({length:10},(_,i)=>({id:`hit-${i}`,type:'contact',at:500,strength:3,position:[0,0,0],simAt:0}));
+ v.update({...s,serverTime:500,events});assert.equal(v.dust.length,4);v.update({...s,serverTime:510,events});assert.equal(v.dust.length,4);
+ v.disconnect();v.update({...s,serverTime:520,events});assert.equal(v.dust.length,0,'Reconnect establishes a baseline');
+ const reduced=make(true);reduced.update(s);reduced.update({...s,serverTime:500,events,crane:{...s.crane,holding:'c',y:6}});
+ assert.equal(reduced.dust.length,0);assert.equal(reduced.lockAngle,Math.PI/2);assert.equal(reduced.drumAngle,0);
+ v.dispose();reduced.dispose();
+});

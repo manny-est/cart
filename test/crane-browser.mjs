@@ -71,6 +71,7 @@ try {
   );
   assert.equal(await a.locator('#crane-operation').textContent(), 'Ready to grab');
   await viewer.waitForFunction(() => window.cartView().state.phase === 'LOADING' && !window.cartView().state.crane.holding);
+  assert.ok(await viewer.evaluate(()=>document.querySelector('#crane-view-options summary').getBoundingClientRect().top>=document.querySelector('.activity-panel').getBoundingClientRect().bottom),'View options do not overlap the desktop command feed');
   await viewer.locator('#crane-view-options summary').click();
   await viewer.locator('#crane-quality').selectOption('low');
   await viewer.waitForFunction(()=>window.cartView().renderPerformance.qualityScale===.6);
@@ -218,6 +219,8 @@ try {
   );
   await viewer.locator("#celebration").getByText("SHIP LOADED!").waitFor();
   await viewer.waitForFunction(()=>window.cartView().audio.played.shipWin===1);
+  await viewer.locator('.crane-zero-loss').waitFor();
+  assert.match(await viewer.locator('.crane-records').textContent(),/Admin-test/);
   await viewer.screenshot({ path: output + "/success.png" });
   const geometries = await viewer.evaluate(
     () => window.cartView().renderPerformance.geometries,
@@ -249,6 +252,12 @@ try {
   await operator('crane',{action:'endRound'});await operator('crane-policy',{horizontal:5,horizontalLocked:false});
   await b.locator('#crane-host').evaluate(n=>n.open=true);await b.waitForFunction(()=>!document.querySelector('#crane-host-horizontalLocked').disabled);await b.locator('#crane-host-horizontalLocked').check();await b.locator('#crane-host-rules button').click();await b.locator('[data-crane-action="start"]').click();
   await b.waitForFunction(()=>document.querySelector('#guest-locks').textContent.includes('Host round rules'));await operator('crane',{action:'endRound'});
+  await b.locator('[data-crane-action="practice"]').click();
+  await viewer.waitForFunction(()=>window.cartView().state.practice&&window.cartView().state.target===2);
+  assert.equal(await viewer.evaluate(()=>window.cartView().state.rules.minutes),12);
+  assert.match(await viewer.locator('.crane-practice').textContent(),/Grab → Raise/);
+  await operator('crane',{action:'endRound'});
+  await viewer.waitForFunction(()=>document.querySelector('.crane-records')?.textContent.includes('Practice'));
   await operator("mode", { mode: "coop" });
   await viewer.waitForFunction(() => window.cartView().state.mode === "coop");
   app.game.coop.world.phase='FALLING';app.game.coop.world.phaseSince=Date.now();

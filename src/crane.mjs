@@ -1,3 +1,4 @@
+import {craneRecordKey,CRANE_RECORD_PROFILE} from "./crane-records.mjs";
 import * as C from "cannon-es";
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./game.mjs";
@@ -192,8 +193,10 @@ export class Crane {
     policy = CRANE_DEFAULTS,
     now = () => Date.now(),
     persist = () => {},
+    recordContext = () => ({cooldownMs:5000}),
   } = {}) {
     this.now = now;
+    this.recordContext=recordContext;
     this.save = persist;
     this.policy = { ...CRANE_DEFAULTS, ...policy };
     this.events = [];
@@ -204,6 +207,7 @@ export class Crane {
     this.checkpoint = 0;
     if (saved) {
       this.w = copy(saved);
+      this.w.runInfo ??= {profile:CRANE_RECORD_PROFILE,kind:'legacy',cooldownMs:null};
       this.validateSnapshot();
       this.w.attemptId = uuid();
       if (["LOADING", "COUNTDOWN", "PAUSED"].includes(this.w.phase)) {
@@ -381,7 +385,8 @@ export class Crane {
         this.w.elapsedMs - (this.lastContact ?? -1000) > 180
       ) {
         this.lastContact = this.w.elapsedMs;
-        this.event("contact");
+        const position=e.contact.bi.position.vadd(e.contact.ri);
+        this.event("contact",{position:position.toArray(),strength:Math.min(12,Math.abs(e.contact.getImpactVelocityAlongNormal())),simAt:this.w.elapsedMs});
       }
     });
     this.physics.addBody(b);
@@ -427,7 +432,8 @@ export class Crane {
     return copy(this.w);
   }
   persist() {
-    this.save(this.snapshot());
+    const committed=this.save(this.snapshot());
+    if(committed && this.w.result && committed.id===this.w.result.id)this.w.result=copy(committed);
     this.checkpoint = 0;
   }
   sync() {
@@ -661,6 +667,7 @@ export class Crane {
       waitingForPad: !!this.waitingForPad,
       activeElapsedMs: w.elapsedMs,
       practice: !!w.practice,
+      runKind:w.runInfo?.kind??(w.practice?"practice":"legacy"),
       holdMs: !w.holding && w.cargo.length===w.job.manifest.length ? Math.min(2000,...w.cargo.map(c=>c.stableMs??0)) : 0,
       target: w.job.manifest.length,
       loaded: w.cargo.filter((c) => c.loaded).length,
@@ -919,18 +926,20 @@ export class Crane {
     if (changed) this.persist();
   }
   result(kind) {
+    if(this.w.result)return this.w.result;
     this.cancel("round_result");
     this.w.phase = kind.toUpperCase();
     this.w.result = {
       id: uuid(),
       kind,
+      elapsedMs:this.w.elapsedMs,
       remainingMs: this.w.remainingMs,
       lost: this.w.lost,
       loaded: this.w.cargo.filter((c) => c.loaded).length,
       target: this.w.job.manifest.length,
     };
-    this.event(kind === "success" ? "win" : "draw");
     this.persist();
+    this.event(kind === "success" ? "win" : "draw");
   }
   configure(input) {
     if (!["LOBBY", "SUCCESS", "TIMEOUT", "ABORTED"].includes(this.w.phase))
@@ -939,7 +948,7 @@ export class Crane {
     if(this.w.practice)this.w.returnSetup=copy(this.w.setupRules);
     this.persist();
   }
-  start({ admin = false, participants = 0, retry = false, next = false, practice = false } = {}) {
+  start({ admin = false, participants = 0, retry = false, next = false, practice = false, test = false } = {}) {
     if (!["LOBBY", "SUCCESS", "TIMEOUT", "ABORTED"].includes(this.w.phase))
       fail("INVALID_PHASE", "Start from setup or a result.");
     if (!admin && !participants)
@@ -953,15 +962,21 @@ export class Crane {
     const old = this.w,
       seed = retry ? old.job.seed : next ? `harbor-${uuid()}` : old.job.seed,
       index = next ? old.job.index + 1 : old.job.index,
-      r = retry ? old.rules : craneRules(practice ? {...old.setupRules,target:2,minutes:12,automatic:false} : old.practice && old.returnSetup ? old.returnSetup : old.setupRules, this.policy);
+      r = retry ? craneRules(old.rules, this.policy) : craneRules(practice ? {...old.setupRules,target:2,minutes:12,automatic:false} : old.practice && old.returnSetup ? old.returnSetup : old.setupRules, this.policy);
     this.cancel("new_round");
     this.fresh(seed, index, r);
     this.w.practice=practice || (retry && !!old.practice);
     if(this.w.practice)this.w.returnSetup=copy(old.returnSetup??old.setupRules);
+    const {cooldownMs}=this.recordContext();
+    this.w.runInfo={profile:CRANE_RECORD_PROFILE,kind:this.w.practice?'practice':test?'admin-test':'normal',cooldownMs,key:craneRecordKey(this.w.job,this.w.rules,cooldownMs)};
     this.install();
     this.w.phase = "COUNTDOWN";
     this.events = [];
     this.persist();
+  }
+  markAdminTest() {
+    if(!this.w.runInfo || this.w.runInfo.kind==='admin-test' || this.w.runInfo.kind==='practice')return;
+    this.w.runInfo.kind='admin-test';this.persist();
   }
   pause(authority = "host") {
     if (!["LOADING", "COUNTDOWN", "PAUSED"].includes(this.w.phase))

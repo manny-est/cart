@@ -1,3 +1,9 @@
+# Approved improvements 1–9, 11–12 — unreleased
+
+2026-12-11: both requested phases implemented. Phase1 covers authoritative placement/hold feedback, distinct sound, practice/debrief, graphics, readiness/cue/camera options and crew queue; Phase2 adds cosmetic mechanisms/contact dust and atomic local crew records. Item10 keyboard controls and13–15 remain excluded. [Per-item behavior and verification](CRANE_APPROVED_UPGRADE.md) · [phase checkpoint](CRANE_UPGRADE_PROGRESS.md).
+
+Phase1 passed228 unit/API tests, build and browser flow; Phase2 passed239 unit/API tests, build, expanded Crane browser and existing Cart controller regression. Records are local SQLite aggregates with compatibility fingerprints, durable exclusion flags and atomic result receipts. Harbor, physics, controls, personal cooldowns and inactive-mode saves remain intact. Private preview/image/CI evidence is supplied separately. Production/public releases remain untouched pending explicit approval.
+
 # Dock-anchored berth scene — unreleased
 
 2026-12-10 desktop 3D scene follow-up: removed all world-space label plaques, added empty-claw cargo outline breathing with reduced-motion fallback, joined the quay to continuous background land with water only seaward, and replaced ship-side crane legs with dock-side portal frames/cantilever girders. Existing ship art, physics, pickup bounds, targets and controls remain unchanged. No mobile/responsive/layout changes. [Current scene details and screenshots](CRANE_HARBOR.md).

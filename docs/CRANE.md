@@ -67,3 +67,5 @@ Synthetic candidate screenshots: [day viewer](images/crane-review.png), [night v
 Control-polish follow-up: [UI changes and hands-on test steps](CRANE_POLISH.md).
 
 Harbor art follow-up: [quay/ship modeling, screenshots and viewing instructions](CRANE_HARBOR.md).
+
+Approved two-phase additions: [items1–9,11–12 and verification](CRANE_APPROVED_UPGRADE.md). Keyboard commands remain excluded.

@@ -315,3 +315,32 @@ test('server locks changed after practice also govern the restored normal setup'
  ok(await f.post('admin/crane-policy',{horizontal:7,horizontalLocked:true}));ok(await f.host(a,'next'));
  assert.equal(f.app.game.crane.w.rules.target,10);assert.equal(f.app.game.crane.w.rules.horizontal,7);assert.equal(f.app.game.crane.w.rules.horizontalLocked,true);
 });
+
+test('accepted diagnostics exclude the current run but old receipts cannot taint a later Host retry',async t=>{
+ const f=await fixture(t),a=await f.guest('Record Host');ok(await f.host(a,'start'));f.tick(3.2);
+ assert.equal(f.app.game.crane.w.runInfo.kind,'normal');const body={...f.command(await f.controller(a),'raise',{distance:2}),payload:{command:'raise',distance:2,user:'Record diagnostic'}};
+ const receipt=ok(await f.post('admin/commands',body),202);assert.equal(f.app.game.crane.w.runInfo.kind,'admin-test');
+ ok(await f.host(a,'endRound'));ok(await f.host(a,'retry'));assert.equal(f.app.game.crane.w.runInfo.kind,'normal');
+ const retry=ok(await f.post('admin/commands',body),202);assert.equal(retry.id,receipt.id);assert.equal(f.app.game.crane.w.runInfo.kind,'normal');
+});
+
+test('a normal Host completion writes a crew record and retry compares against the same job',async t=>{
+ const f=await fixture(t),a=await f.guest('Crew Record Host');ok(await f.host(a,'configure',{rules:{target:1}}));
+ const finish=()=>{const c=f.app.game.crane,b=[...c.bodies.values()][0],p=c.w.job.reference[0];b.position.set(p.x,1,p.z);b.velocity.setZero();b.angularVelocity.setZero();f.tick(2.2);assert.equal(c.w.phase,'SUCCESS');};
+ ok(await f.host(a,'start'));f.tick(3.2);finish();const first=f.app.game.crane.w.result.records;
+ assert.equal(first.eligible,true);assert.equal(first.previous,null);
+ ok(await f.host(a,'retry'));f.tick(3.2);finish();const second=f.app.game.crane.w.result.records;
+ assert.equal(second.key,first.key);assert.equal(second.previous.wins,1);assert.equal(second.best.wins,2);
+});
+
+test('Retry cannot replay old frozen units through a newly enforced server lock',async t=>{
+ const f=await fixture(t),a=await f.guest('Locked Retry Host');ok(await f.host(a,'start'));ok(await f.host(a,'endRound'));
+ ok(await f.post('admin/crane-policy',{horizontal:7,horizontalLocked:true}));
+ const round=f.app.game.crane.w.roundId;ok(await f.host(a,'retry'),409);assert.equal(f.app.game.crane.w.roundId,round);
+ ok(await f.host(a,'next'));assert.equal(f.app.game.crane.w.rules.horizontal,7);
+});
+
+test('ordinary admin round management does not disqualify a crew, while forced test restart does',async t=>{
+ const f=await fixture(t);await f.guest('Admin Managed Crew');ok(await f.post('admin/crane',{action:'start'}));
+ assert.equal(f.app.game.crane.w.runInfo.kind,'normal');f.app.game.admin('restart');assert.equal(f.app.game.crane.w.runInfo.kind,'admin-test');
+});

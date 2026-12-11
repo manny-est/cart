@@ -12,6 +12,7 @@ export class CraneView {
     this.cargo = new Map();
     this.seen = new Set();
     this.splashes = [];
+    this.dust = [];
     this.live = false;
     this.materials = [];
     this.geometries = [];
@@ -55,6 +56,19 @@ export class CraneView {
       [s.crane.x, s.crane.y, s.crane.z],
       "#f2cb57",
     );
+    this.twistlocks=[];
+    for(const x of [-1.6,1.6])for(const z of [-.6,.6]){
+      const pivot=new THREE.Group();pivot.position.set(x,-.22,z);this.grabber.add(pivot);
+      this.box([.6,.16,.22],[0,-.15,0],'#354b50',pivot);this.twistlocks.push(pivot);
+    }
+    this.winchDrums=[];
+    for(const x of [-1,1]){
+      const pivot=new THREE.Group();pivot.position.set(x,.9,0);this.trolley.add(pivot);
+      const geometry=new THREE.CylinderGeometry(.55,.55,1.25,10);geometry.rotateX(Math.PI/2);this.geometries.push(geometry);
+      const drum=new THREE.Mesh(geometry,this.material('#748589'));pivot.add(drum);
+      this.box([.15,1.1,1.28],[0,0,0],'#e1b650',pivot);this.winchDrums.push(pivot);
+    }
+    this.mechanismBaseline=null;this.lockAngle=null;this.drumAngle=0;
     const g = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(),
       new THREE.Vector3(),
@@ -104,7 +118,8 @@ export class CraneView {
     this.camera.position.copy(center).add(offset);this.camera.zoom=kind==='focus'?1.6:Math.min(.9,80/(Math.max(this.deck.maxX-this.deck.minX,this.dockMax-this.deck.minZ)+30));
     this.camera.updateProjectionMatrix();this.controls.update();
   }
-  disconnect(){this.live=false;this.lastSettled=null;this.seen.clear();}
+  clearDust(){for(const p of this.dust){this.root.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();}this.dust=[];}
+  disconnect(){this.live=false;this.lastSettled=null;this.seen.clear();this.mechanismBaseline=null;this.clearDust();}
   settledCue(){return this.lastSettled && this.poseNext?.serverTime-this.lastSettled.at<1800?this.lastSettled:null;}
   update(s) {
     const previous = this.poseNext;
@@ -130,8 +145,15 @@ export class CraneView {
       if (this.seen.has(e.id)) continue;
       this.seen.add(e.id);
       if(this.live && e.type==='settled' && s.serverTime-e.at<1500 && s.cargo.some(c=>c.id===e.instanceId&&c.loaded))this.lastSettled={instanceId:e.instanceId,at:e.at};
+      if(this.live && this.effectsEnabled!==false && !this.reducedMotion && s.phase==='LOADING' && e.type==='contact' && e.position && e.strength>1 && s.serverTime-e.at<1000){
+        while(this.dust.length>=4){const old=this.dust.shift();this.root.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.material.dispose();}
+        const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(18),3));
+        const mesh=new THREE.Points(geometry,new THREE.PointsMaterial({color:'#d9d1af',size:.2,transparent:true,opacity:.5,depthWrite:false}));
+        mesh.position.set(...e.position);this.root.add(mesh);this.dust.push({mesh,age:Math.max(0,((s.activeElapsedMs??0)-(e.simAt??s.activeElapsedMs??0))/1000),strength:Math.min(2,e.strength/4)});
+      }
+
       if (
-        this.live &&
+        this.live && this.effectsEnabled!==false &&
         e.type === "splash" &&
         e.position &&
         s.serverTime - e.at < 1500 &&
@@ -260,6 +282,25 @@ export class CraneView {
         g.quaternion.slerpQuaternions(this.oldRotation.fromArray(old.quaternion), this.newRotation.fromArray(c.quaternion), t);
       }
     }
+    const elapsed=Math.max(0,Math.min(.05,(now-(this.cosmeticAt??now))/1000));this.cosmeticAt=now;
+    const context=`${s.modeEpoch}:${s.roundId}:${s.attemptId}`;
+    const baseline=this.mechanismBaseline;
+    const target=h.holding?Math.PI/2:0;
+    if(!baseline || (baseline.context!==context && s.phase!=='PAUSED')){this.lockAngle=target;}
+    if(s.phase==='LOADING' && this.effectsEnabled!==false){
+      this.lockAngle=this.reducedMotion?target:THREE.MathUtils.damp(this.lockAngle??target,target,14,elapsed);
+      if(!this.reducedMotion && baseline?.context===context)this.drumAngle=(this.drumAngle??0)+(h.y-baseline.y)*.8;
+    }
+    for(const pivot of this.twistlocks??[])pivot.rotation.y=this.lockAngle??target;
+    for(const drum of this.winchDrums??[])drum.rotation.z=this.reducedMotion?0:this.drumAngle??0;
+    this.mechanismBaseline=this.effectsEnabled===false?null:{context,y:h.y};
+    this.dust=this.dust.filter(p=>{
+      if(s.phase==='LOADING' && this.effectsEnabled!==false)p.age+=elapsed;
+      if(p.age>.6){this.root.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();return false;}
+      const positions=p.mesh.geometry.attributes.position;
+      for(let i=0;i<6;i++){const angle=i*Math.PI/3;positions.setXYZ(i,Math.cos(angle)*p.age*p.strength,p.age*.9-p.age*p.age,Math.sin(angle)*p.age*p.strength);}
+      positions.needsUpdate=true;p.mesh.geometry.computeBoundingSphere();p.mesh.material.opacity=.45*(1-p.age/.6);return true;
+    });
     this.bridge.position.z = h.z;
     this.trolley.position.set(h.x, 23.2, h.z);
     this.grabber.position.set(h.x, h.y, h.z);
@@ -289,6 +330,7 @@ export class CraneView {
     this.shadow.rotation.y = h.yaw;
   }
   dispose() {
+    this.clearDust();
     for (const p of this.splashes) {
       p.mesh.geometry.dispose();
       p.mesh.material.dispose();
