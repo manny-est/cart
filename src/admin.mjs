@@ -114,7 +114,8 @@ async function refresh() {
     if (observeFactoryReset(d.state.factoryResetId)) { location.reload(); return; }
     renderCompetition(d);
     csrf = d.csrfToken;
-    $("last-game-reset").textContent = d.lastGameReset ? `Last complete reset: ${new Date(d.lastGameReset.acceptedAt).toLocaleString()} by Server admin` : "No complete reset recorded.";
+    $("last-game-reset").hidden = !d.lastGameReset;
+    $("last-game-reset").textContent = d.lastGameReset ? `Last complete reset: ${new Date(d.lastGameReset.acceptedAt).toLocaleString()} by Server admin` : "";
     renderMobile(d.mobile);
     serverOffset = d.state.serverTime - Date.now();
     if (manual && manual.state.runId !== d.state.runId) {
