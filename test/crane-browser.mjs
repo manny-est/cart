@@ -287,10 +287,37 @@ try {
   await operator("mode", { mode: "crane" });
   await viewer.waitForFunction(() => window.cartView().state.mode === "crane");
   assert.equal(await viewer.evaluate(()=>window.cartView().cartArtifactsVisible),false,'No detached Cart bag survives the game switch');
+  // Factory reset from Crane returns to co-op, revokes the crew and clears local preferences.
+  await viewer.evaluate(()=>{localStorage.setItem('cart-crane-view','{"quality":"low","contrast":true}');localStorage.setItem('cart-volume','.8');localStorage.setItem('cart-music-volume','.6')});
+  app.game.store.db.prepare('INSERT INTO crane_records VALUES(?,?)').run('browser-old-record','{"bestTimeMs":12000,"fewestLosses":0,"wins":1}');
+  await admin.getByRole('tab',{name:'Game',exact:true}).click();
+  admin.once('dialog', d=>d.accept('RESET GAME STATE'));
+  await admin.getByRole('button',{name:'RESET GAME STATE',exact:true}).click();
+  await viewer.waitForFunction(()=>window.cartView?.().state?.mode==='coop'&&window.cartView?.().state?.factoryResetId);
+  await viewer.locator('#feed').filter({hasText:'resetGameState'}).waitFor();
+  assert.equal(await viewer.locator('#feed .feed-entry').count(),1);
+  assert.equal(app.game.store.craneRecord('browser-old-record'),null);
+  await a.locator('#join-screen').waitFor();await b.locator('#join-screen').waitFor();
+  assert.equal(await viewer.evaluate(()=>localStorage.getItem('cart-crane-view')),null);
+  assert.equal(await viewer.locator('#volume').inputValue(),'0.25');
+  assert.equal(await viewer.locator('#music-volume').inputValue(),'0.1');
+  assert.equal(await viewer.locator('#review-build').count(),0);
+  await admin.locator('#dashboard').waitFor();
+  await admin.getByRole('tab',{name:'Mobile',exact:true}).click();
+  assert.equal(await admin.locator('#mobile-enabled').isChecked(),false);
+  await admin.locator('#mobile-enabled').check();
+  await operator('mode',{mode:'crane'});
+  await b.locator('#guest-name').fill('Harbor Two');await b.locator('#guest-join').click();
+  await b.locator('#crane-host').waitFor();await b.locator('#crane-host').evaluate(n=>n.open=true);
+  assert.equal(app.game.crane.policy.horizontalLocked,false);
+  assert.equal(app.game.crane.w.setupRules.target,10);
+  await b.locator('[data-crane-action="start"]').click();
+  await viewer.waitForFunction(()=>window.cartView().state.phase==='COUNTDOWN');
+  await operator('crane',{action:'endRound'});
   assert.deepEqual(errors, []);
   assert.ok(await viewer.locator("[data-join-qr]").isVisible());
   console.log(
-    "Crane viewer/two phones/Host join presentation/host transfer/password admin/music/effects/QR browser flow passed. No physical device/speaker claim.",
+    "Crane viewer/two phones/Host join presentation/host transfer/password admin/music/effects/QR/factory reset with crew revocation and preference defaults browser flow passed. No physical device/speaker claim.",
   );
 } finally {
   await browser.close();

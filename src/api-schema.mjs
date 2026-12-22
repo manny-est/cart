@@ -85,7 +85,7 @@ for (const [path, method, summary] of [
   [
     "/api/v1/admin/actions",
     "post",
-    "stop, pause, resume, restart, skip, newRun, resetGoose",
+    "stop, pause, resume, restart, skip, legacy newRun, resetGoose; resetGameState requires typed confirmation and factory-resets all modes/stats/records/settings and revokes all guests",
   ],
 ]) {
   openapi.paths[path] = {
@@ -175,6 +175,7 @@ openapi.paths["/api/v1/admin/actions"].post.requestBody = {
         type: "object",
         additionalProperties: false,
         required: ["action"],
+        allOf: [{if:{properties:{action:{const:"resetGameState"}},required:["action"]},then:{required:["confirmation"],not:{required:["seed"]}}}],
         properties: {
           action: {
             enum: [
@@ -184,9 +185,11 @@ openapi.paths["/api/v1/admin/actions"].post.requestBody = {
               "restart",
               "skip",
               "newRun",
+              "resetGameState",
               "resetGoose",
             ],
           },
+          confirmation: { const: "RESET GAME STATE", description: "Required for resetGameState. Complete factory reset; all guests revoked and shipped game settings restored." },
           seed: { type: "string", maxLength: 128 },
         },
       },

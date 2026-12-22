@@ -1,3 +1,7 @@
+# Factory admin reset — unreleased review
+
+RESET GAME STATE replaces the portal's partial New game control. Typed confirmation triggers an atomic reset of all saved progress, achievements, statistics/records/history and game settings; all guests/names/Host enrollment are revoked. Shipped defaults persist across restart despite old environment overrides, and browser-local preferences clear on connection. Deployment credentials/network/data wiring survive. [Exact behavior and verification](RESET_GAME_STATE.md). Validation:250 unit/API tests, build and mobile/Crane/general browser suites pass, including revocation, defaults, confirmation/cancel, preference clearing and fresh rejoin. Isolated image/CI/preview evidence is maintained privately. Destructive checks use disposable data only. Production/release hold remains in effect.
+
 # Join presentation option — unreleased review
 
 QR/link-only selection is implemented in Admin → Mobile and current Host phone controls. The SQLite choice survives restarts; link mode renders no QR and uses the same mobile enrollment/controller flow, caps and cooldowns. [Behavior and verification](JOIN_PRESENTATION.md). Validation: 241 unit/API tests, build, mobile browser and Crane browser flows pass, including link-only enrollment/play, HTTP copy fallback, fresh-viewer QR absence and Host transfer. Isolated image/preview evidence is maintained privately. Production/public releases remain untouched pending explicit approval.

@@ -3,7 +3,7 @@ import websocket from "@fastify/websocket";
 import staticFiles from "@fastify/static";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { readConfig } from "./config.mjs";
+import { readConfig, applyFactoryGameDefaults } from "./config.mjs";
 import { Store } from "./store.mjs";
 import { ApiError } from "./game.mjs";
 import { Runtime } from "./runtime.mjs";
@@ -25,6 +25,8 @@ export async function createApp(
   config,
   { store = new Store(config.dataPath), clock, mobileClock, loop = true } = {},
 ) {
+  if (store.setting('factoryDefaults',false) === true) applyFactoryGameDefaults(config);
+  config.factoryResetId=store.setting('factoryResetId',null);
   const adminCookie=`${config.cookieNamespace??"cart"}_session`;
   const app = Fastify({
     logger: false,
@@ -35,8 +37,8 @@ export async function createApp(
     requestTimeout: 10000,
   });
   const inspector = new ApiInspector(config);
-  const roofLogo = loadRoofLogo(config);
-  const logoUrl = roofLogo
+  let roofLogo = loadRoofLogo(config);
+  let logoUrl = roofLogo
     ? "/branding/roof-logo?v=" +
       createHash("sha256").update(roofLogo.data).digest("hex").slice(0, 16)
     : null;
@@ -44,6 +46,7 @@ export async function createApp(
   let adminCooldownDisabled = store.setting("adminCooldownDisabled", false);
   const state = () => ({
     ...game.state(),
+    factoryResetId:config.factoryResetId,
     mobile: mobile.publicState(),
     presentation: {
       banner,
@@ -291,6 +294,7 @@ export async function createApp(
       settings: game.settings(),
       connectedViewers: viewers.size,
       csrfToken: s.csrf,
+      lastGameReset: store.setting("lastGameReset"),
       manualControls: {
         identity: manualDriver,
         cooldownDisabled: adminCooldownDisabled,
@@ -431,14 +435,27 @@ export async function createApp(
     session(req, true);
     if (
       !req.body ||
-      Object.keys(req.body).some((k) => !["action", "seed"].includes(k))
+      Object.keys(req.body).some((k) => !["action", "seed", "confirmation"].includes(k))
     )
       throw new ApiError(
         400,
         "INVALID_ACTION",
         "Supply action and optional seed.",
       );
-    const result = game.admin(req.body.action, req.body.seed);
+    const completeReset = req.body.action === "resetGameState";
+    if (completeReset && Object.keys(req.body).some(key=>!['action','confirmation'].includes(key)))
+      throw new ApiError(400,'INVALID_RESET','Factory reset accepts only action and typed confirmation.');
+    let result = completeReset
+      ? game.resetGameState(req.body.confirmation)
+      : game.admin(req.body.action, req.body.seed);
+    if (completeReset) {
+      config.factoryResetId=store.setting('factoryResetId');
+      banner=store.banner();adminCooldownDisabled=false;roofLogo=null;logoUrl=null;
+      mobile.factoryReset();
+      inspector.reset();
+      result=state();
+      broadcast({type:"state",state:state()});
+    }
     mobile.cleanup();
     return result;
   });

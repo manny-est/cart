@@ -1,3 +1,5 @@
+import {applyFactoryGameDefaults} from './config.mjs';
+import {Store} from './store.mjs';
 import {Crane,CRANE_DEFAULTS,craneRules,craneParameters,CRANE_COMMANDS} from './crane.mjs';
 import {randomUUID} from 'node:crypto';
 import {Game,ApiError,validate,batteryCapacity} from './game.mjs';
@@ -8,6 +10,7 @@ import {terrainAt} from './course.mjs';
 const fail=(s,e,m,x)=>{throw new ApiError(s,e,m,x)};
 export class Runtime {
   constructor(store,config,options={}) {
+    if(store.setting('factoryDefaults',false) === true)applyFactoryGameDefaults(config);
     this.store=store; this.config=config; this.now=options.now??(()=>Date.now()); this.onEvent=options.onEvent??(()=>{});
     this.coop=new Game(store,config,{...options,now:this.now});
     this.mode=store.setting('mode','coop');this.modeEpoch=randomUUID();
@@ -17,13 +20,16 @@ export class Runtime {
       persist:s=>{try{store.saveSetting('competition',s)}catch{this.ready=false;fail(503,'STORAGE_UNAVAILABLE','Storage failed; recover the data volume before restarting.')}},onEvent:this.onEvent,
       hasTeams:()=>this.members?.hasTeams()??false,
       gooseAchievement:()=>{this.coop.gooseAchievement=true;store.saveSetting('gooseAchievement',true)}});
-    this.members=new CompetitionMembers({store,now:this.now,onChange:()=>{},
+    this.members=this.createMembers();
+    if(!store.setting('competition')) { this.engine.world.setupRules={...this.engine.world.setupRules,moveDistance:this.policy.moveDistance,steering:this.policy.steering}; }
+    if(this.mode==='vs'||this.mode==='crane')this.members.enable();
+  }
+  createMembers(){
+    return new CompetitionMembers({store:this.store,now:this.now,onChange:()=>{},
       onCancel:(id,reason,key)=>{this.cancelPendingOwners(new Set([id??key]));},
       context:()=>this.mode==='crane'?{matchId:this.crane.epoch,roundId:this.crane.w.roundId}:this.mode==='coop'?{matchId:this.modeEpoch,roundId:this.coop.world.levelInstanceId}:({matchId:this.engine.world.matchId,roundId:this.engine.world.roundId}),
       phase:()=>this.mode==='crane'?this.crane.w.phase:this.mode==='coop'?'LOBBY':this.engine.world.phase,
       setupPhase:()=>this.engine.world.phase==='PAUSED'?this.engine.world.pausedPhase:this.engine.world.phase});
-    if(!store.setting('competition')) { this.engine.world.setupRules={...this.engine.world.setupRules,moveDistance:this.policy.moveDistance,steering:this.policy.steering}; }
-    if(this.mode==='vs'||this.mode==='crane')this.members.enable();
   }
   get world(){return this.coop.world}
   get active(){return this.coop.active}
@@ -228,6 +234,31 @@ export class Runtime {
     else if(action==='endRound')this.engine.endRound();
     else if(action==='endMatch')this.engine.endMatch();
     else if(!['transfer','team','shuffle'].includes(action))fail(400,'INVALID_ACTION','Unknown match action.');
+    return this.state();
+  }
+  resetGameState(confirmation) {
+    this.ensureReady();
+    if (confirmation !== 'RESET GAME STATE') fail(400,'RESET_CONFIRMATION_REQUIRED','Type RESET GAME STATE exactly to confirm factory reset and disconnect all guests.');
+    const nextConfig=applyFactoryGameDefaults({...this.config});
+    const scratch=new Store(':memory:');
+    let coop,crane,engine;
+    const audit={id:randomUUID(),type:'gameReset',user:'Server admin',command:'resetGameState',parameters:{},status:'completed',sequence:1,acceptedAt:this.now()};
+    try {
+      coop=new Game(scratch,nextConfig,{now:this.now});
+      crane=new Crane({policy:CRANE_DEFAULTS,now:this.now,recordContext:()=>({cooldownMs:this.config.cooldownMs})});
+      engine=new Competition({now:this.now});
+      this.store.resetGameState({world:coop.world,crane:crane.snapshot(),competition:engine.snapshot(),audit});
+    } finally { scratch.close(); }
+    // Do not run old callbacks: they could checkpoint the state just erased.
+    Object.assign(this.config,nextConfig);
+    coop.store=this.store;coop.config=this.config;coop.onEvent=this.onEvent;coop.feed=[audit];coop.sequence=1;
+    crane.save=this.crane.save;
+    engine.save=this.engine.save;engine.onEvent=this.engine.onEvent;
+    engine.hasTeams=this.engine.hasTeams;engine.awardGoose=this.engine.awardGoose;
+    this.coop=coop;this.crane=crane;this.engine=engine;
+    this.mode='coop';this.modeEpoch=randomUUID();
+    this.modePolicy={available:['coop','vs','crane'],allowHostSelection:false};
+    this.members=this.createMembers();
     return this.state();
   }
   admin(action,seed){if(this.mode==='crane'){if(['pause','resume'].includes(action)){this.crane[action]('admin');return this.state()}if(action==='stop'){this.crane.cancel('admin_stop');return this.state()}if(action==='restart'){this.crane.result('aborted');this.crane.start({admin:true,retry:true,test:true});return this.state()}fail(409,'CRANE_ACTION_REQUIRED','Use Crane round controls.')}if(this.mode!=='vs')return this.coop.admin(action,seed);

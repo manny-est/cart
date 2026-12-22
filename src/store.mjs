@@ -104,6 +104,17 @@ export class Store {
       this.db.exec('COMMIT');return result;
     }catch(error){this.db.exec('ROLLBACK');throw error;}
   }
+  resetGameState({ world, crane, competition, audit }) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec("DELETE FROM players; DELETE FROM crane_records; DELETE FROM crane_record_results; DELETE FROM mobile_identities; DELETE FROM settings; DELETE FROM world;");
+      this.db.prepare("INSERT INTO world(id,value) VALUES(1,?)").run(JSON.stringify(world));
+      // Audit is inserted only after history/configuration have been cleared.
+      for (const [key, value] of Object.entries({crane, competition, mode:'coop', gooseAchievement:false, factoryDefaults:true, factoryResetId:audit.id, lastGameReset:audit}))
+        this.saveSetting(key, value);
+      this.db.exec("COMMIT");
+    } catch (error) { this.db.exec("ROLLBACK"); throw error; }
+  }
   close() {
     this.db.close();
   }

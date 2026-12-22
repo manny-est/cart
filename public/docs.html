@@ -234,9 +234,7 @@ return msg;</pre
           earned cover; stop an active rescue first. Admin → Game → Test drive
           has an optional cooldown exemption for authenticated Admin test driver
           commands. API and mobile players keep their normal cooldowns; the
-          shared one-second horn limit still applies. A new game resets progress
-          and run statistics while retaining valid guest sessions and earned
-          cosmetics.
+          shared one-second horn limit still applies. Admin → Game → RESET GAME STATE requires typing that phrase. It factory-resets all progress, achievements, stats/cooldowns, records and history, restores shipped game settings and revokes every mobile session/name/Host enrollment. Co-op/level 1 and disabled joining (50 slots, 8 hours, QR) return; browser graphics/audio preferences clear on connection. Credentials/network wiring and the administrator session remain. A new first feed row and durable last-reset timestamp audit the transaction. Persisted defaults prevent old game environment overrides returning after restart. Legacy API newRun remains a partial co-op reset.
         </p>
         <p>
           Recreate the container after changing environment settings; a plain

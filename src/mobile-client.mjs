@@ -1,3 +1,5 @@
+import {factoryResetObserver} from "./factory-preferences.mjs";
+const observeFactoryReset=factoryResetObserver(localStorage);
 import { CRANE_LABELS, craneFeedback, craneOutcome } from "./crane-feedback.mjs";
 const $ = (id) => document.getElementById(id);
 const text = (element, value) => { if (element.textContent !== value) element.textContent = value; };
@@ -46,6 +48,7 @@ function setState(next) {
     (localFailure && next.lastRequestId !== failedBaseline)
   )
     localFailure = "";
+  if (state && state.runId !== next.runId) { uncertain = null; failedBaseline = null; acceptedStateTime = 0; reactionUntil = 0; }
   const changedMode = state?.mode !== next.mode;
   state = next;
   offset = next.serverTime - Date.now();
@@ -174,6 +177,7 @@ function render() {
 async function bootstrap() {
   try {
     const data = await api("session");
+    if (observeFactoryReset(data.factoryResetId ?? data.state?.factoryResetId)) { location.reload(); return; }
     connected = true;
     lastUpdate = performance.now();
     csrf = data.csrfToken ?? "";
@@ -245,6 +249,7 @@ function newId() {
 }
 async function send(body) {
   if (pending || !connected || !state || document.hidden) return;
+  const submittedRunId = state.runId;
   pending = true;
   sendingCommand = body.payload.command;
   localFailure = "";
@@ -252,6 +257,7 @@ async function send(body) {
   render();
   try {
     const receipt = await api("commands", body);
+    if (state?.runId !== submittedRunId) return;
     state.nextAllowedAt = receipt.nextAllowedAt;
     acceptedStateTime = receipt.acceptedAt;
     if (state.mode === "crane") state.lastCommand = {...receipt, command: body.payload.command};
@@ -259,6 +265,7 @@ async function send(body) {
     $("guest-outcome").textContent = state.mode === "crane" ? craneOutcome({...receipt, command: body.payload.command}) : `${body.payload.command}: accepted`;
     await poll();
   } catch (e) {
+    if (state?.runId !== submittedRunId) return;
     if (!e.status) {
       uncertain = body;
       connected = false;

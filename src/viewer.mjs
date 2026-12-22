@@ -1,3 +1,5 @@
+import {factoryResetObserver} from "./factory-preferences.mjs";
+const observeFactoryReset=factoryResetObserver(localStorage);
 import {loadCraneOptions,saveCraneOptions} from "./crane-options.mjs";
 import {readinessText} from "./crane-debrief.mjs";
 import {CRANE_LABELS} from "./crane-feedback.mjs";
@@ -692,6 +694,7 @@ function setup() {
   animate();
 }
 function receive(next) {
+  if (observeFactoryReset(next.factoryResetId)) { location.reload(); return; }
   if(next.mode==='crane'&&!next.job?.deck&&state?.roundId===next.roundId)next={...next,job:{...state.job,...next.job}};
   next = normalizeSnapshot(next);
   renderJoinPanel(
@@ -881,6 +884,9 @@ function syncReactions(){
     }
 }
 function syncFeed(){
+  const currentIds = new Set(state.feed.map(r => r.id));
+  for (const [id,node] of feedNodes) if (!currentIds.has(id)) { node.remove(); feedNodes.delete(id); }
+
   for (const r of state.feed) {
     let node = feedNodes.get(r.id);
     if (!node) {

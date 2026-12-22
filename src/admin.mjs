@@ -1,3 +1,5 @@
+import {factoryResetObserver} from "./factory-preferences.mjs";
+const observeFactoryReset=factoryResetObserver(localStorage);
 import { renderJoinPanel } from "./join-qr.mjs";
 const $ = (id) => document.getElementById(id);
 let csrf = "",
@@ -109,8 +111,10 @@ async function api(path, body) {
 async function refresh() {
   try {
     const d = await api("state");
+    if (observeFactoryReset(d.state.factoryResetId)) { location.reload(); return; }
     renderCompetition(d);
     csrf = d.csrfToken;
+    $("last-game-reset").textContent = d.lastGameReset ? `Last complete reset: ${new Date(d.lastGameReset.acceptedAt).toLocaleString()} by Server admin` : "No complete reset recorded.";
     renderMobile(d.mobile);
     serverOffset = d.state.serverTime - Date.now();
     if (manual && manual.state.runId !== d.state.runId) {
@@ -193,13 +197,14 @@ $("login-form").onsubmit = async (e) => {
     $("login-error").textContent = e.message;
   }
 };
-async function action(name, seed) {
+async function action(name, seed, confirmation) {
   if (busy) return;
   busy = true;
   try {
-    await api("actions", { action: name, ...(seed ? { seed } : {}) });
+    await api("actions", { action: name, ...(seed ? { seed } : {}), ...(confirmation ? { confirmation } : {}) });
+    if (name === "resetGameState") { manualReceipt = null; $("manual-feedback").textContent = ""; wipeInspector(); }
     $("admin-feedback").textContent =
-      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started", resetGoose: "Goose availability reset for this level band" }[name]}.`;
+      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started", resetGameState: "Factory reset complete; all mobile guests disconnected", resetGoose: "Goose availability reset for this level band" }[name]}.`;
     await refresh();
   } catch (e) {
     $("admin-feedback").textContent = e.message;
@@ -211,12 +216,13 @@ $("actions").onclick = (e) => {
   if (e.target.dataset.action) action(e.target.dataset.action);
 };
 $("new-game").onclick = () => {
-  if (
-    confirm(
-      "Start a new game? This resets level to 1, falls, headlights, player activity and all player cooldowns.",
-    )
-  )
-    action("newRun", $("seed").value.trim());
+  const confirmation = prompt("FACTORY RESET: erase ALL progress, achievements, player/crew records and history, restore shipped game settings and disconnect every mobile guest. This cannot be undone. Type RESET GAME STATE to confirm.");
+  if (confirmation === null) return;
+  if (confirmation !== "RESET GAME STATE") {
+    $("admin-feedback").textContent = "Reset cancelled: type RESET GAME STATE exactly.";
+    return;
+  }
+  action("resetGameState", undefined, confirmation);
 };
 $("logout").onclick = async () => {
   try {

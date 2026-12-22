@@ -109,3 +109,12 @@ export function readConfig(env = process.env) {
     port: Number(env.PORT ?? 3000),
   };
 }
+
+// Deployment/security wiring has no public factory credential. Only product
+// configuration is reset; transport, credentials and the data volume stay valid.
+export function applyFactoryGameDefaults(config) {
+  const defaults = readConfig({ADMIN_PASSWORD:config.adminPassword, API_TOKEN:config.apiToken});
+  for (const key of ['reviewLabel','mobileEnabled','mobileMaxPlayers','mobileSessionMs','logoEnabled','logoFile','useUserGuid','cooldownMs'])
+    config[key] = defaults[key];
+  return config;
+}

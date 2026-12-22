@@ -14,7 +14,9 @@ export class ApiInspector {
     this.guestSecrets = () => [];
     this.entries = [];
     this.sequence = 0;
+    this.generation = 0;
   }
+  reset() { this.entries = []; this.sequence = 0; this.generation++; }
   redact(value) {
     let text = String(value);
     let guestSecrets;
@@ -74,6 +76,7 @@ export class ApiInspector {
     for (const key of [...url.searchParams.keys()])
       if (sensitive.test(key)) url.searchParams.set(key, hidden);
     req.apiActivity = {
+      generation: this.generation,
       started: performance.now(),
       at: Date.now(),
       method: req.method,
@@ -116,7 +119,7 @@ export class ApiInspector {
   }
   complete(req, status) {
     const r = req.apiActivity;
-    if (!r) return;
+    if (!r || r.generation !== this.generation) return;
     this.entries.push({
       id: ++this.sequence,
       at: r.at,

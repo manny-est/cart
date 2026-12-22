@@ -1,3 +1,7 @@
+# Factory admin reset — unreleased review
+
+RESET GAME STATE replaces the portal's partial New game control. Typed confirmation triggers an atomic reset of all saved progress, achievements, statistics/records/history and game settings; all guests/names/Host enrollment are revoked. Shipped defaults persist across restart despite old environment overrides, and browser-local preferences clear on connection. Deployment credentials/network/data wiring survive. [Exact behavior and verification](RESET_GAME_STATE.md). Validation:250 unit/API tests, build and mobile/Crane/general browser suites pass, including revocation, defaults, confirmation/cancel, preference clearing and fresh rejoin. Isolated image/CI/preview evidence is maintained privately. Destructive checks use disposable data only. Production/release hold remains in effect.
+
 # Unreleased review: QR/link-only join presentation
 
 Admin and current Host can choose saved QR or link-only presentation. The latter removes QR nodes/encoding and shows a selectable/clickable URL with accessible copying and HTTP LAN fallback. Mobile authentication, enablement/cap, cooldowns and the common `/join` path are preserved. 241 unit/API tests, build, mobile/Crane browser suites and runtime dependency audit pass. [Behavior and verification](JOIN_PRESENTATION.md). Stable release/production hold remains in effect; private review image and preview evidence are tracked outside Git.

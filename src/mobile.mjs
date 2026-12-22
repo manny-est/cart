@@ -55,7 +55,7 @@ export function registerMobile(
   const sessions = new Map(),
     bootstraps = new Map(),
     attempts = new Map();
-  const limit = config.mobileMaxPlayers ?? 50,
+  let limit = config.mobileMaxPlayers ?? 50,
     lifetime = config.mobileSessionMs ?? 8 * 3600000;
   function expire(ids) {
     if (!ids.length) return;
@@ -84,6 +84,7 @@ export function registerMobile(
     cleanup();
     return {
       enabled,
+      factoryResetId: config.factoryResetId ?? null,
       joinMode,
       count: sessions.size,
       capacity: limit,
@@ -139,7 +140,7 @@ export function registerMobile(
   const reactions = [];
   function controllerState(s) {
     const competitive = game.controller?.(s);
-    if (competitive) return { ...competitive, joinMode };
+    if (competitive) return { ...competitive, joinMode, factoryResetId:config.factoryResetId ?? null };
     const snapshot = game.state();
     const p = player(s),
       result = game.results.get(s.lastId);
@@ -171,6 +172,7 @@ export function registerMobile(
           }
         : null,
       joinMode,
+      factoryResetId:config.factoryResetId ?? null,
       mode: "coop",modeEpoch:snapshot.modeEpoch,modePolicy:game.modePolicy,isHost:game.members.hostSessionId===s.id,membership:game.members.state(),
       settings: {
         moveDistance: game.settings().moveDistance,
@@ -204,6 +206,8 @@ export function registerMobile(
         csrfToken: s.csrf,
         state: controllerState(s),
       };
+    if (cookie(req, cookieName("guest"))) setCookie(req, reply, cookieName("guest"), "", 0);
+    if (!enabled && cookie(req, cookieName("join"))) setCookie(req, reply, cookieName("join"), "", 0);
     return {
       joined: false,
       ...publicState(),
@@ -472,9 +476,14 @@ export function registerMobile(
     changed();
     return { ok: true };
   });
+  function factoryReset() {
+    sessions.clear(); bootstraps.clear(); attempts.clear(); identities.clear();
+    reactions.length=0;joinSequence=0;runId=game.world.runId;
+    enabled=config.mobileEnabled;limit=config.mobileMaxPlayers;lifetime=config.mobileSessionMs;joinMode='qr';
+  }
   const protectedSecrets = () => [
     ...[...sessions.values()].flatMap((s) => [s.sid, s.csrf]),
     ...[...bootstraps.entries()].flatMap(([sid, b]) => [sid, b.csrf]),
   ];
-  return { publicState, adminState, cleanup, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
+  return { publicState, adminState, cleanup, factoryReset, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
 }

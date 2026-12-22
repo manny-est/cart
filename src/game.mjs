@@ -190,10 +190,11 @@ export class Game {
     this.queue = [];
     this.instant = [];
     this.active = null;
-    this.feed = [];
+    const resetAudit = store.setting("lastGameReset");
+    this.feed = resetAudit && this.now() - resetAudit.acceptedAt < 30000 ? [resetAudit] : [];
     this.results = new Map();
     this.retries = new Map();
-    this.sequence = 0;
+    this.sequence = resetAudit?.sequence ?? 0;
     this.lastHorn = -Infinity;
     this.ready = true;
     this.respawn();

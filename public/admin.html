@@ -105,8 +105,7 @@
             <p class="hint">
               Disabling revokes guest sessions and cancels their unstarted
               commands. API integrations and administrator controls stay
-              available. The environment defines the initial state after
-              restart.
+              available. The environment defines the initial state after restart unless a factory reset has restored persisted shipped defaults.
             </p>
             <label>Join presentation<select id="mobile-join-mode"><option value="qr">QR code</option><option value="link">Link only (no QR)</option></select></label>
             <p class="hint">Presentation is saved across restarts. The same join URL works in either mode.</p>
@@ -266,19 +265,12 @@
                 </div>
                 <hr />
                 <p>
-                  New game resets level to 1, falls, headlights, player activity
-                  and all player cooldowns.
+                  Factory reset: erase progress, achievements, statistics, records and history in ALL modes. Restore shipped game settings and disconnect every mobile guest. This cannot be undone.
                 </p>
                 <div class="form-row">
-                  <label
-                    >Optional seed
-                    <input
-                      id="seed"
-                      type="text"
-                      maxlength="128"
-                      placeholder="A new shared adventure" /></label
-                  ><button id="new-game" class="danger">New game…</button>
+                  <button id="new-game" class="danger">RESET GAME STATE</button>
                 </div>
+                <p id="last-game-reset" class="hint"></p>
               </section>
               <section class="card" aria-labelledby="goose-title">
                 <h2 id="goose-title">Goose helper</h2>

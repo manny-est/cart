@@ -53,6 +53,11 @@ async function start() {
     "-v",
     volume + ":/data",
     "-e",
+    "MOBILE_JOIN_ENABLED=true",
+    "-e", "MOBILE_MAX_PLAYERS=17",
+    "-e", "MOBILE_SESSION_HOURS=2",
+    "-e", "REVIEW_LABEL=custom reset fixture",
+    "-e",
     "ADMIN_PASSWORD=" + password,
     "-e",
     "API_TOKEN=" + token,
@@ -126,12 +131,40 @@ try {
   assert.deepEqual(after.course, coop.course);
   assert.equal(after.runId, coop.runId);
   assert.equal(after.level, coop.level);
+  // Destructive checks are confined to this uniquely owned disposable volume.
+  await admin("mobile", {enabled:true, joinMode:"link"});
+  const bootstrap=await req("/api/v1/mobile/session");
+  const joinCookie=bootstrap.r.headers.getSetCookie().find(c=>c.startsWith("cart_join=")).split(';')[0];
+  const joined=await req("/api/v1/mobile/join",{name:"Reset image crew"},{cookie:joinCookie,"x-csrf-token":bootstrap.data.csrfToken});
+  assert.equal(joined.r.status,200);
+  const guestHeaders={cookie:joined.r.headers.getSetCookie().find(c=>c.startsWith("cart_guest=")).split(';')[0],"x-csrf-token":joined.data.csrfToken};
+  docker(['exec',name,'node','--input-type=module','-e',"import{DatabaseSync}from'node:sqlite';const db=new DatabaseSync('/data/cart.sqlite');db.prepare('INSERT INTO crane_records VALUES(?,?)').run('image-reset-record','{}');db.close();"]);
+  assert.equal((await req('/api/v1/admin/actions',{action:'resetGameState'},auth)).r.status,400);
+  await admin('actions',{action:'resetGameState',confirmation:'RESET GAME STATE'});
+  const fresh=(await req('/api/v1/state')).data;
+  assert.notEqual(fresh.runId,after.runId);assert.equal(fresh.level,1);assert.equal(fresh.gooseAchievement,false);assert.equal(fresh.mobile.joinMode,'qr');assert.equal(fresh.mobile.enabled,false);assert.equal(fresh.mobile.capacity,50);assert.equal(fresh.reviewLabel,'');
+  const continuing=await req('/api/v1/mobile/state',null,guestHeaders);
+  assert.equal(continuing.r.status,403);
+  await admin('mobile',{enabled:true});
+  assert.equal((await req('/api/v1/mobile/state',null,guestHeaders)).r.status,401);
+  const audit=(await req('/api/v1/admin/state',null,auth)).data.lastGameReset;
+  assert.equal(audit.command,'resetGameState');
+  const recordCount=docker(['exec',name,'node','--input-type=module','-e',"import{DatabaseSync}from'node:sqlite';const db=new DatabaseSync('/data/cart.sqlite');console.log(db.prepare('SELECT count(*) AS n FROM crane_records').get().n);db.close();"]);
+  assert.equal(recordCount,'0');
+  docker(['stop','-t','10',name]);docker(['rm',name]);await start();await login();
+  assert.equal((await req('/api/v1/admin/state',null,auth)).data.lastGameReset.id,audit.id);
+  assert.equal((await req('/api/v1/admin/state',null,auth)).data.players.length,0);
+  await admin('mode',{mode:'crane'});
+  const resetCrane=(await req('/api/v1/state')).data;
+  assert.equal(resetCrane.phase,'LOBBY');assert.equal(resetCrane.job.index,1);assert.equal(resetCrane.lost,0);assert.equal(resetCrane.mobile.joinMode,'qr');assert.equal(resetCrane.mobile.enabled,false);assert.equal(resetCrane.mobile.capacity,50);
+  assert.equal((await req('/api/v1/admin/state',null,auth)).data.mobile.sessionHours,8);
   console.log(
     JSON.stringify({
       passed: true,
       image,
       checks: [
         "persisted join presentation after container replacement",
+        "factory reset confirmation, guest revocation, shipped settings, records purge and replacement persistence",
         "local image Crane pickup",
         "coherent held volume replacement",
         "fresh context and revoked sessions",

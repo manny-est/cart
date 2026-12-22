@@ -450,14 +450,32 @@ try {
       );
     }
   }
-  admin.once("dialog", (d) => d.accept());
-  await admin.getByRole("button", { name: "New game…", exact: true }).click();
-  await first.waitForFunction(
-    () => document.querySelector("#guest-level").textContent === "01",
-  );
-  assert.equal(await first.locator("#guest-player").textContent(), "Avery");
-  await untilReady(first);
-  await admin.getByRole("tab", { name: "Mobile", exact: true }).click();
+  const beforeResetRun = await viewer.evaluate(()=>window.cartView().state.runId);
+  admin.once('dialog', d=>d.dismiss());
+  await admin.getByRole('button',{name:'RESET GAME STATE',exact:true}).click();
+  assert.equal(await viewer.evaluate(()=>window.cartView().state.runId),beforeResetRun);
+  admin.once('dialog', d=>d.accept('wrong phrase'));
+  await admin.getByRole('button',{name:'RESET GAME STATE',exact:true}).click();
+  await admin.locator('#admin-feedback').filter({hasText:'Reset cancelled'}).waitFor();
+  assert.equal(await viewer.evaluate(()=>window.cartView().state.runId),beforeResetRun);
+  admin.once("dialog", (d) => d.accept("RESET GAME STATE"));
+  await admin.getByRole("button", { name: "RESET GAME STATE", exact: true }).click();
+  await viewer.waitForFunction(old=>window.cartView?.().state?.runId!==old&&window.cartView?.().state?.factoryResetId,beforeResetRun);
+  await first.locator('#join-screen').waitFor();await second.locator('#join-screen').waitFor();
+  await admin.locator('#dashboard').waitFor();
+  await admin.locator('#last-game-reset').filter({hasText:'Server admin'}).waitFor();
+  await viewer.locator('#feed').filter({hasText:'resetGameState'}).waitFor();
+  assert.equal(await viewer.locator('#feed .feed-entry').count(),1);
+  assert.equal(await viewer.locator('#join-panel').isVisible(),false);
+  await admin.getByRole('tab',{name:'Mobile',exact:true}).click();
+  assert.equal(await admin.locator('#mobile-enabled').isChecked(),false);
+  assert.equal(await admin.locator('#mobile-join-mode').inputValue(),'qr');
+  await admin.locator('#mobile-enabled').check();
+  // The old names are free, but both players must establish fresh sessions.
+  for(const [page,name] of [[first,'Avery'],[second,'Jordan']]){
+    await page.locator('#guest-name').fill(name);
+    await page.locator('#guest-join').click();await untilReady(page);
+  }
   await admin
     .getByRole("button", { name: "Kick Jordan", exact: true })
     .waitFor();
@@ -505,7 +523,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Mobile browser acceptance passed: QR/link-only switch and fresh viewer; selectable URL; clipboard success/rejection/HTTP fallback; link enrollment/play; actual QR decode/custom port; iPhone/Android-sized independent sessions; duplicate names; all controls; independent cooldown/reload/tab protection; explicit retry/no replay; minimal state/no 3D; shared feed; dark/phase QR; new game, kick/disable and API coexistence. Physical devices were not tested.",
+    "Mobile browser acceptance passed: QR/link-only switch and fresh viewer; selectable URL; clipboard success/rejection/HTTP fallback; link enrollment/play; actual QR decode/custom port; iPhone/Android-sized independent sessions; duplicate names; all controls; independent cooldown/reload/tab protection; explicit retry/no replay; minimal state/no 3D; shared feed; dark/phase QR; factory reset/cancel/confirmation/feed/guest revocation and fresh join, kick/disable and API coexistence. Physical devices were not tested.",
   );
   console.log("Screenshots: " + output);
 } finally {
