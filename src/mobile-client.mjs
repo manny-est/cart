@@ -15,7 +15,9 @@ let csrf = "",
   optionsSignature = "",
   localFailure = "",
   failedBaseline = null,
-  joinNotice = "";
+  joinNotice = "",
+  joinModeDirty = false,
+  joinModeBusy = false;
 async function api(path, body) {
   const r = await fetch("/api/v1/mobile/" + path, {
     method: body ? "POST" : "GET",
@@ -223,6 +225,8 @@ $("guest-form").onsubmit = async (event) => {
     csrf = data.csrfToken;
     uncertain = null;
     joinNotice = "";
+    joinModeDirty = false;
+    joinModeBusy = false;
     localFailure = "";
     setState(data.state);
     $("guest-name").blur();
@@ -368,7 +372,8 @@ setInterval(() => {
 
 function renderHost() {
   $('host-join-presentation').hidden = !state.isHost;
-  if (document.activeElement !== $('host-join-mode')) $('host-join-mode').value = state.joinMode ?? 'qr';
+  if (!state.isHost) joinModeDirty = false;
+  if (!joinModeDirty && !joinModeBusy) $('host-join-mode').value = state.joinMode ?? 'qr';
   const vs=state.mode==='vs',crane=state.mode==='crane';document.body.dataset.team=vs?state.teamId:'';
   $('crane-host').hidden=!(crane&&state.isHost);
   $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
@@ -436,13 +441,18 @@ $('crane-host-transfer').onclick=()=>craneHost('transfer',{targetId:$('crane-hos
 $('crane-host-remove').onclick=()=>craneHost('remove',{targetId:$('crane-host-guest').value});
 $('host-change-mode').onclick=()=>craneHost('mode',{mode:$('host-mode').value});
 
+$('host-join-mode').onchange = () => { joinModeDirty = true; };
 $('host-save-join-mode').onclick = async () => {
   const button = $('host-save-join-mode');
+  const requestedMode = $('host-join-mode').value;
+  joinModeBusy = true;
   button.disabled = true;
   try {
-    await api('host', { action: 'joinPresentation', context: state.membership.context, joinMode: $('host-join-mode').value });
+    await api('host', { action: 'joinPresentation', context: state.membership.context, joinMode: requestedMode });
+    // A selection made while this save was in flight remains an unsaved draft.
+    joinModeDirty = $('host-join-mode').value !== requestedMode;
     $('host-join-feedback').textContent = 'Join presentation saved.';
     await poll();
   } catch (e) { $('host-join-feedback').textContent = e.message; }
-  finally { button.disabled = false; }
+  finally { joinModeBusy = false; button.disabled = false; }
 };

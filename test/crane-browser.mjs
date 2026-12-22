@@ -64,6 +64,10 @@ try {
   await a.locator('#host-join-presentation').waitFor();
   assert.equal(await b.locator('#host-join-presentation').isVisible(), false);
   await a.locator('#host-join-mode').selectOption('link');
+  await a.locator('#host-save-join-mode').focus();
+  // A blurred draft must survive normal server polls before its explicit Save.
+  for(let i=0;i<2;i++) await a.waitForResponse(r=>r.url().endsWith('/api/v1/mobile/state')&&r.ok());
+  assert.equal(await a.locator('#host-join-mode').inputValue(),'link','Polling preserves an unsaved Host presentation choice');
   await a.locator('#host-save-join-mode').click();
   await a.locator('#host-join-feedback').filter({hasText:'saved'}).waitFor();
   await viewer.waitForFunction(()=>document.querySelector('#join-panel').dataset.joinMode==='link');

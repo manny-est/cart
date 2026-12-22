@@ -1,6 +1,6 @@
 # QR or link-only mobile joining — unreleased review
 
-Mobile participation has a saved **Join presentation** choice: **QR code** (the existing default) or **Link only (no QR)**. Admin → Mobile changes it even while participation is disabled. A connected current Host has the same choice on their phone in hosted games. Host changes require the existing authenticated guest session, CSRF token and current lobby/match/round/phase context; transfer immediately removes the former Host's authority.
+Mobile participation has a saved **Join presentation** choice: **QR code** (the existing default) or **Link only (no QR)**. Admin → Mobile changes it even while participation is disabled. A connected current Host has the same choice on their phone in hosted games. Unsaved Host selections survive background polling and edits made during an in-flight save are retained. Host changes require the existing authenticated guest session, CSRF token and current lobby/match/round/phase context; transfer immediately removes the former Host's authority.
 
 Link mode shows a prominent selectable/clickable URL, Copy join link and accessible copy feedback. It removes QR image nodes and does not call the QR encoder, including when switching from an already displayed QR. New viewers and the admin preview honor the same mode. QR mode restores its image and retains the URL/copy option. Browser Clipboard API failures fall back to copying selected text on HTTP LANs; if copying is denied, the URL remains selected for manual copying.
 
