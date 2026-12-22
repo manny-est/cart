@@ -31,6 +31,7 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 | avvio | 9.3.1 | MIT | Runtime |
 | balanced-match | 4.0.4 | MIT | Runtime |
 | brace-expansion | 5.1.2 | MIT | Runtime |
+| cannon-es | 0.20.0 | MIT | Runtime |
 | content-disposition | 3.1.0 | MIT | Runtime |
 | cookie | 2.0.2 | MIT | Runtime |
 | depd | 2.0.0 | MIT | Runtime |
@@ -96,8 +97,3 @@ The lockfile pins the dependency tree. The following inventory and third_party/D
 | util-deprecate | 1.0.2 | MIT | Runtime |
 | wrappy | 1.0.2 | ISC | Runtime |
 | ws | 8.23.1 | MIT | Runtime |
-
-
-## Original synthesized sound
-
-`src/music.mjs` composes the original local arcade background loop; `src/sound.mjs` creates Cart effects from Web Audio oscillators/noise in the browser. These original project sounds/code are distributed under the repository MIT license. No third-party recordings, streamed audio or additional attribution/license is required. Phones do not load this audio engine.

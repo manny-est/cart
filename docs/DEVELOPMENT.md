@@ -66,3 +66,7 @@ For a disposable release image at the normal five-second cooldown, set `CART_TES
 `CART_VERIFY_COMPOSE_OVERRIDE` optionally names an operator-owned test-only Compose override (for example `network_mode: bridge` when a shared host has no free default network pools). The portable file and CI verification remain unchanged. Cleanup stops only its unique project and removes its precisely identified labeled test volume; it never prunes shared resources.
 
 Native and offline image fixtures enforce the production 384 MiB/one-CPU application limit. Temporary offline browser fixtures have explicit names, a 2 GiB/four-CPU ceiling and guaranteed cleanup. These are separate client software-rendering resources, not additional application services.
+
+## Unreleased Crane review
+
+`node --test test/crane.test.mjs test/runtime-crane.test.mjs` checks physical loading/accounting, context, authority, locks and recovery. `node scripts/verify-crane-practical.mjs` completes the default manifest through actual admission/physics with two integrations respecting five-second cooldowns. `node test/crane-browser.mjs` exercises the viewer, separate phone Host/guest, password admin, QR and audio. Use only disposable state. Crane images remain local; do not tag/publish/merge or change production before explicit owner approval. See [Crane](CRANE.md).

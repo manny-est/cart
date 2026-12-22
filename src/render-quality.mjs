@@ -3,11 +3,18 @@
 export class RenderQuality {
   constructor() {
     this.mode = null;
+    this.preference = "auto";
     this.level = 0;
     this.changes = 0;
     this.sinceChangeMs = 0;
     this.lastWindowFrameMs = null;
     this.resetWindow();
+  }
+  setPreference(value) {
+    this.preference=['auto','high','balanced','low'].includes(value)?value:'auto';
+    this.resetWindow();this.sinceChangeMs=0;
+    if(this.mode==='crane'){this.level={auto:0,high:0,balanced:1,low:2}[this.preference];return this.changed();}
+    return this.settings();
   }
   resetWindow() {
     this.windowMs = 0; this.frames = 0; this.slowWindows = 0; this.fastMs = 0;
@@ -32,9 +39,10 @@ export class RenderQuality {
       this.mode = mode;
       this.sinceChangeMs = 0;
       this.resetWindow();
-      if (this.level) { this.level = 0; return this.changed(); }
+      const level=mode==='crane'?{auto:0,high:0,balanced:1,low:2}[this.preference]:0;
+      if(this.level!==level){this.level=level;return this.changed();}
     }
-    if (mode !== 'vs' || !visible || !connected || !Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 2000) {
+    if ((mode !== 'vs' && mode !== 'crane') || (mode==='crane' && this.preference!=='auto') || !visible || !connected || !Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 2000) {
       this.resetWindow();
       return null;
     }

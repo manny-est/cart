@@ -1,3 +1,13 @@
+# Factory admin reset — unreleased review
+
+RESET GAME STATE replaces the portal's partial New game control. Typed confirmation triggers an atomic reset of all saved progress, achievements, statistics/records/history and game settings; all guests/names/Host enrollment are revoked. Shipped defaults persist across restart despite old environment overrides, and browser-local preferences clear on connection. Deployment credentials/network/data wiring survive. [Exact behavior and verification](RESET_GAME_STATE.md). Validation:250 unit/API tests, build and mobile/Crane/general browser suites pass, including revocation, defaults, confirmation/cancel, preference clearing and fresh rejoin. Isolated image/CI/preview evidence is maintained privately. Destructive checks use disposable data only. Production/release hold remains in effect.
+
+# Unreleased review: QR/link-only join presentation
+
+Admin and current Host can choose saved QR or link-only presentation. The latter removes QR nodes/encoding and shows a selectable/clickable URL with accessible copying and HTTP LAN fallback. Mobile authentication, enablement/cap, cooldowns and the common `/join` path are preserved. 241 unit/API tests, build, mobile/Crane browser suites and runtime dependency audit pass. [Behavior and verification](JOIN_PRESENTATION.md). Stable release/production hold remains in effect; private review image and preview evidence are tracked outside Git.
+
+> Unreleased Crane review: [candidate checkpoint](CRANE_STATUS.md). Owner testing and explicit approval are required before any release or production change. The 2.1.0 release record below remains the current production baseline.
+
 # Current checkpoint — Cart 2.1.0 complete
 
 Completed 2026-12-06. [PR #5](https://github.com/manny-est/cart/pull/5) merged normally; immutable release/source `c33b2eda03db5c5b87de2d01edc4f8fff7b7579abc3b2297e981c6a222ade1f1`, tag `v2.1.0`. [PR CI](https://github.com/manny-est/cart/actions/runs/47693415338), [main CI](https://github.com/manny-est/cart/actions/runs/47694404082), and [release CI](https://github.com/manny-est/cart/actions/runs/47694410257) passed, including native linux/amd64 and linux/arm64. Final source tree matches the tested PR tree. This checkpoint/screenshot update is documentation only; no tag or numbered image was overwritten.

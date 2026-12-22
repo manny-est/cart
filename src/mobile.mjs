@@ -39,7 +39,14 @@ export function registerMobile(
     now = () => Date.now(),
   },
 ) {
+  const cookieName=name=>`${config.cookieNamespace??"cart"}_${name}`;
   let enabled = config.mobileEnabled ?? false;
+  let joinMode = store.setting("mobileJoinMode", "qr");
+  if (!["qr", "link"].includes(joinMode)) joinMode = "qr";
+  function saveJoinMode(mode) {
+    store.saveSetting("mobileJoinMode", mode);
+    joinMode = mode;
+  }
   let runId = game.world.runId;
   let joinSequence = 0;
   const identities = new Map(
@@ -48,7 +55,7 @@ export function registerMobile(
   const sessions = new Map(),
     bootstraps = new Map(),
     attempts = new Map();
-  const limit = config.mobileMaxPlayers ?? 50,
+  let limit = config.mobileMaxPlayers ?? 50,
     lifetime = config.mobileSessionMs ?? 8 * 3600000;
   function expire(ids) {
     if (!ids.length) return;
@@ -77,12 +84,14 @@ export function registerMobile(
     cleanup();
     return {
       enabled,
+      factoryResetId: config.factoryResetId ?? null,
+      joinMode,
       count: sessions.size,
       capacity: limit,
       reactions: reactions.filter(
         (r) =>
           game.now() - r.at < REACTION_LIFETIME_MS &&
-          r.levelInstanceId === (game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId),
+          r.levelInstanceId === (game.mode === "crane" ? game.crane.w.roundId : game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId),
       ),
       publicOrigin: config.publicOrigin ?? null,
     };
@@ -109,7 +118,7 @@ export function registerMobile(
   function authenticate(req, csrf = false) {
     cleanup();
     assertEnabled();
-    const s = sessions.get(cookie(req, "cart_guest"));
+    const s = sessions.get(cookie(req, cookieName("guest")));
     if (!s)
       fail(
         401,
@@ -131,7 +140,7 @@ export function registerMobile(
   const reactions = [];
   function controllerState(s) {
     const competitive = game.controller?.(s);
-    if (competitive) return competitive;
+    if (competitive) return { ...competitive, joinMode, factoryResetId:config.factoryResetId ?? null };
     const snapshot = game.state();
     const p = player(s),
       result = game.results.get(s.lastId);
@@ -162,7 +171,9 @@ export function registerMobile(
             actualDistance: result.actualDistance,
           }
         : null,
-      mode: "coop",
+      joinMode,
+      factoryResetId:config.factoryResetId ?? null,
+      mode: "coop",modeEpoch:snapshot.modeEpoch,modePolicy:game.modePolicy,isHost:game.members.hostSessionId===s.id,membership:game.members.state(),
       settings: {
         moveDistance: game.settings().moveDistance,
         steering: game.settings().steering,
@@ -170,7 +181,7 @@ export function registerMobile(
     };
   }
   function challenge(req, reply) {
-    let id = cookie(req, "cart_join"),
+    let id = cookie(req, cookieName("join")),
       b = bootstraps.get(id);
     if (!b) {
       if (bootstraps.size >= 1000)
@@ -180,14 +191,14 @@ export function registerMobile(
       id = token();
       b = { csrf: token(), expiresAt: now() + 15 * 60000 };
       bootstraps.set(id, b);
-      setCookie(req, reply, "cart_join", id, 900);
+      setCookie(req, reply, cookieName("join"), id, 900);
     }
     return b.csrf;
   }
   app.get("/api/v1/mobile/session", (req, reply) => {
     cleanup();
     origin(req);
-    const s = enabled && sessions.get(cookie(req, "cart_guest"));
+    const s = enabled && sessions.get(cookie(req, cookieName("guest")));
     if (s)
       return {
         joined: true,
@@ -195,6 +206,8 @@ export function registerMobile(
         csrfToken: s.csrf,
         state: controllerState(s),
       };
+    if (cookie(req, cookieName("guest"))) setCookie(req, reply, cookieName("guest"), "", 0);
+    if (!enabled && cookie(req, cookieName("join"))) setCookie(req, reply, cookieName("join"), "", 0);
     return {
       joined: false,
       ...publicState(),
@@ -209,7 +222,7 @@ export function registerMobile(
     game.ensureReady();
     if (!exact(req.body, ["name"]))
       fail(400, "INVALID_JOIN", "Supply one display name.");
-    const existing = sessions.get(cookie(req, "cart_guest"));
+    const existing = sessions.get(cookie(req, cookieName("guest")));
     if (existing) {
       authenticate(req, true);
       if (displayName(req.body.name).key !== existing.identity.key)
@@ -224,7 +237,7 @@ export function registerMobile(
         state: controllerState(existing),
       };
     }
-    const b = bootstraps.get(cookie(req, "cart_join"));
+    const b = bootstraps.get(cookie(req, cookieName("join")));
     if (!b || !same(req.headers["x-csrf-token"], b.csrf))
       fail(403, "CSRF_REQUIRED", "Open the join page before registering.");
     const a = attempts.get(req.ip) ?? { at: now(), n: 0 };
@@ -304,9 +317,9 @@ export function registerMobile(
     };
     sessions.set(s.sid, s);
     game.guestJoined?.(s);
-    bootstraps.delete(cookie(req, "cart_join"));
-    setCookie(req, reply, "cart_join", "", 0);
-    setCookie(req, reply, "cart_guest", s.sid, lifetime / 1000);
+    bootstraps.delete(cookie(req, cookieName("join")));
+    setCookie(req, reply, cookieName("join"), "", 0);
+    setCookie(req, reply, cookieName("guest"), s.sid, lifetime / 1000);
     changed();
     return { joined: true, csrfToken: s.csrf, state: controllerState(s) };
   });
@@ -318,7 +331,7 @@ export function registerMobile(
         "requestId",
         "expectedLevelInstanceId",
         "expectedAttemptId",
-        "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision",
+        "expectedMatchId", "expectedRoundId", "expectedCartId", "expectedMembershipRevision", "expectedMode", "expectedModeEpoch",
         "payload",
       ]) ||
       typeof b.requestId !== "string" ||
@@ -358,14 +371,14 @@ export function registerMobile(
         retryAfterMs: s.nextReactionAt - game.now(),
       });
     s.nextReactionAt = game.now() + 2000;
-    const current = game.mode === "vs" ? game.engine.world.carts.find(c => c.id === game.members.memberForSession(s.id)?.teamId) : game.world;
+    const current = game.mode === "crane" ? {cart:game.crane.w.crane} : game.mode === "vs" ? game.engine.world.carts.find(c => c.id === game.members.memberForSession(s.id)?.teamId) : game.world;
     const reaction = {
       name: s.identity.name,
       emoji: req.body.reaction,
       position: {
         x: current.cart.x,
         y:
-          6.5 -
+          game.mode==='crane'?game.crane.w.crane.y+3:6.5 -
           (current.phase === "FALLING"
             ? Math.min(
                 28,
@@ -374,7 +387,7 @@ export function registerMobile(
             : 0),
         z: current.cart.z,
       },
-      levelInstanceId: game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId,
+      levelInstanceId: game.mode === "crane" ? game.crane.w.roundId : game.mode === "vs" ? game.engine.world.roundId : game.world.levelInstanceId,
       at: game.now(),
       id: randomUUID(),
     };
@@ -384,8 +397,9 @@ export function registerMobile(
     return { ok: true, nextAllowedAt: s.nextReactionAt };
   });
   function removeParticipant(id) {
-    if(game.mode!=='vs')fail(409,'VS_REQUIRED','Enable VS first.');
-    if(!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase==='PAUSED'?game.engine.world.pausedPhase:game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
+    if(!['vs','crane'].includes(game.mode))fail(409,'VS_REQUIRED','Select a hosted game.');
+    if(game.mode==='vs'&&!['LOBBY','ROUND_RESULT','INTERMISSION','MATCH_RESULT'].includes(game.engine.world.phase==='PAUSED'?game.engine.world.pausedPhase:game.engine.world.phase))fail(409,'INVALID_PHASE','Remove participants in lobby or intermission.');
+    if(game.mode==='crane'&&!['LOBBY','SUCCESS','TIMEOUT','ABORTED'].includes(game.crane.w.phase))fail(409,'INVALID_PHASE','Remove guests in setup or results.');
     const member=game.members.find(id);
     const targets=[...sessions.values()].filter(s=>game.members.memberForSession(s.id)?.id===member.id);
     expire(targets);
@@ -394,6 +408,14 @@ export function registerMobile(
   }
   app.post("/api/v1/mobile/host", (req) => {
     const s=authenticate(req,true);
+    if (req.body?.action === "joinPresentation") {
+      game.members.assertHost(s.id, req.body.context);
+      if (!exact(req.body, ["action", "context", "joinMode"]) || !["qr", "link"].includes(req.body.joinMode))
+        fail(400, "INVALID_JOIN_MODE", "Choose qr or link for joinMode.");
+      saveJoinMode(req.body.joinMode);
+      changed();
+      return controllerState(s);
+    }
     if(req.body?.action==='remove'){
       game.members.assertHost(s.id,req.body.context);
       return removeParticipant(req.body.targetId);
@@ -405,7 +427,7 @@ export function registerMobile(
     if (!exact(req.body, []))
       fail(400, "INVALID_BODY", "Supply an empty object.");
     expire([s]);
-    setCookie(req, reply, "cart_guest", "", 0);
+    setCookie(req, reply, cookieName("guest"), "", 0);
     changed();
     return { ok: true };
   });
@@ -425,13 +447,16 @@ export function registerMobile(
   }
   app.post("/api/v1/admin/mobile", (req) => {
     adminSession(req, true);
-    if (!exact(req.body, ["enabled"]) || typeof req.body.enabled !== "boolean")
-      fail(400, "INVALID_MOBILE", "Supply enabled as a boolean.");
-    if (!req.body.enabled) {
+    if (!exact(req.body, ["enabled", "joinMode"]) || !Object.keys(req.body).length ||
+        ("enabled" in req.body && typeof req.body.enabled !== "boolean") ||
+        ("joinMode" in req.body && !["qr", "link"].includes(req.body.joinMode)))
+      fail(400, "INVALID_MOBILE", "Supply enabled as a boolean and/or joinMode as qr or link.");
+    if ("joinMode" in req.body) saveJoinMode(req.body.joinMode);
+    if (req.body.enabled === false) {
       expire([...sessions.values()]);
       bootstraps.clear();
     }
-    enabled = req.body.enabled;
+    if ("enabled" in req.body) enabled = req.body.enabled;
     changed();
     return adminState();
   });
@@ -451,9 +476,14 @@ export function registerMobile(
     changed();
     return { ok: true };
   });
+  function factoryReset() {
+    sessions.clear(); bootstraps.clear(); attempts.clear(); identities.clear();
+    reactions.length=0;joinSequence=0;runId=game.world.runId;
+    enabled=config.mobileEnabled;limit=config.mobileMaxPlayers;lifetime=config.mobileSessionMs;joinMode='qr';
+  }
   const protectedSecrets = () => [
     ...[...sessions.values()].flatMap((s) => [s.sid, s.csrf]),
     ...[...bootstraps.entries()].flatMap(([sid, b]) => [sid, b.csrf]),
   ];
-  return { publicState, adminState, cleanup, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
+  return { publicState, adminState, cleanup, factoryReset, protectedSecrets, activeSessions: () => [...sessions.values()], removeParticipant };
 }

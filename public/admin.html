@@ -105,9 +105,10 @@
             <p class="hint">
               Disabling revokes guest sessions and cancels their unstarted
               commands. API integrations and administrator controls stay
-              available. The environment defines the initial state after
-              restart.
+              available. The environment defines the initial state after restart unless a factory reset has restored persisted shipped defaults.
             </p>
+            <label>Join presentation<select id="mobile-join-mode"><option value="qr">QR code</option><option value="link">Link only (no QR)</option></select></label>
+            <p class="hint">Presentation is saved across restarts. The same join URL works in either mode.</p>
             <div id="admin-join-preview" class="admin-join-preview">
               <img
                 data-join-qr
@@ -120,7 +121,6 @@
               <p data-join-warning class="join-warning" hidden></p>
             </div>
             <p id="mobile-capacity"></p>
-            <button type="button" id="copy-join-url">Copy join URL</button>
             <p id="mobile-feedback" role="status"></p>
             <div class="scroll-table">
               <table>
@@ -264,20 +264,11 @@
                   ><button data-action="skip">Next level</button>
                 </div>
                 <hr />
-                <p>
-                  New game resets level to 1, falls, headlights, player activity
-                  and all player cooldowns.
-                </p>
+                <p class="hint">Factory reset erases game data/settings and disconnects all guests. Cannot be undone.</p>
                 <div class="form-row">
-                  <label
-                    >Optional seed
-                    <input
-                      id="seed"
-                      type="text"
-                      maxlength="128"
-                      placeholder="A new shared adventure" /></label
-                  ><button id="new-game" class="danger">New game…</button>
+                  <button id="new-game" class="danger">RESET GAME STATE</button>
                 </div>
+                <p id="last-game-reset" class="hint" hidden></p>
               </section>
               <section class="card" aria-labelledby="goose-title">
                 <h2 id="goose-title">Goose helper</h2>
@@ -301,7 +292,7 @@
           <details class="card" id="competition-admin">
             <summary>Modes, match and control policy</summary>
             <p id="competition-status"></p>
-            <label>Mode <select id="admin-mode"><option value="coop">Cooperative</option><option value="vs">Red vs Blue</option></select></label>
+            <label>Mode <select id="admin-mode"><option value="coop">Cooperative</option><option value="vs">Red vs Blue</option><option value="crane">Crane — Load the Ship</option></select></label>
             <button type="button" id="save-mode">Apply mode</button>
             <form id="policy-form">
               <label>Default move units <input id="policy-distance" type="number" min="1" max="20" step="any" required></label>
@@ -326,7 +317,7 @@
               <button type="button" data-match-action="endRound">End round as draw</button>
               <button type="button" data-match-action="endMatch">End match</button>
             </div>
-            <p id="policy-feedback" role="status"></p>
+            <section id="crane-admin" hidden><h2>Crane — unreleased review</h2><p id="crane-admin-status"></p><form id="crane-policy-form"><label>Horizontal step<input id="crane-admin-horizontal" type="number" min="1" max="10" value="5" required></label><label><input id="crane-admin-horizontalLocked" type="checkbox">Server exact lock</label><label>Hoist step<input id="crane-admin-hoist" type="number" min="1" max="5" value="2" required></label><label><input id="crane-admin-hoistLocked" type="checkbox">Server exact lock</label><label>Yaw degrees<input id="crane-admin-yaw" type="number" min="1" max="90" value="15" required></label><label><input id="crane-admin-yawLocked" type="checkbox">Server exact lock</label><button>Save Crane server policy</button></form><form id="crane-admin-setup"><label>Target<input id="crane-admin-target" type="number" min="1" max="20" value="10"></label><label>Minutes<input id="crane-admin-minutes" type="number" min="2" max="20" value="8"></label><button>Save next round</button></form><div class="host-actions"><button type="button" data-crane-admin="start">Start</button><button type="button" data-crane-admin="pause">Server pause</button><button type="button" data-crane-admin="resume">Server resume</button><button type="button" data-crane-admin="endRound">Abort</button><button type="button" data-crane-admin="retry">Retry</button><button type="button" data-crane-admin="next">Next ship</button></div><h3>Crane test drive</h3><div class="host-actions"><button type="button" data-crane-drive="moveLeft">Left</button><button type="button" data-crane-drive="moveRight">Right</button><button type="button" data-crane-drive="moveTowardShip">Toward ship</button><button type="button" data-crane-drive="moveTowardDock">Toward dock</button><button type="button" data-crane-drive="raise">Raise</button><button type="button" data-crane-drive="lower">Lower</button><button type="button" data-crane-drive="rotateLeft">Rotate left</button><button type="button" data-crane-drive="rotateRight">Rotate right</button><button type="button" data-crane-drive="grab">Grab</button><button type="button" data-crane-drive="release">Release</button><button type="button" data-crane-drive="stop">Stop</button><button type="button" data-crane-drive="honk">Horn</button><button type="button" data-crane-drive="lights">Lights</button></div><label>Host<select id="crane-admin-host"></select></label><button id="crane-admin-transfer" type="button">Assign host</button></section><form id="mode-policy-form"><p>Available games</p><label><input id="mode-available-coop" type="checkbox" checked>Cart Cooperative</label><label><input id="mode-available-vs" type="checkbox" checked>Cart VS</label><label><input id="mode-available-crane" type="checkbox" checked>Crane</label><label><input id="mode-host-allowed" type="checkbox">Allow host game selection at safe boundaries</label><button>Save mode policy</button></form><p id="policy-feedback" role="status"></p>
           </details>
           <div class="admin-reference">
             <details class="card" id="player-details">

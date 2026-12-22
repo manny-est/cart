@@ -1,4 +1,6 @@
-import { renderJoinPanel, joinDestination } from "./join-qr.mjs";
+import {factoryResetObserver} from "./factory-preferences.mjs";
+const observeFactoryReset=factoryResetObserver(localStorage);
+import { renderJoinPanel } from "./join-qr.mjs";
 const $ = (id) => document.getElementById(id);
 let csrf = "",
   busy = false;
@@ -24,6 +26,7 @@ const commandLabels = {
 };
 function renderManual() {
   if (!manual) return;
+  if(manual.state.mode==='crane'){for(const b of document.querySelectorAll('[data-command]'))b.disabled=true;$('manual-status').textContent='Use the Crane test-drive controls below. Normal cooldown and motion locks apply.';return;}
   const wait = manual.cooldownDisabled
     ? 0
     : Math.max(0, manual.nextAllowedAt - (Date.now() + serverOffset));
@@ -108,8 +111,11 @@ async function api(path, body) {
 async function refresh() {
   try {
     const d = await api("state");
+    if (observeFactoryReset(d.state.factoryResetId)) { location.reload(); return; }
     renderCompetition(d);
     csrf = d.csrfToken;
+    $("last-game-reset").hidden = !d.lastGameReset;
+    $("last-game-reset").textContent = d.lastGameReset ? `Last complete reset: ${new Date(d.lastGameReset.acceptedAt).toLocaleString()} by Server admin` : "";
     renderMobile(d.mobile);
     serverOffset = d.state.serverTime - Date.now();
     if (manual && manual.state.runId !== d.state.runId) {
@@ -128,7 +134,7 @@ async function refresh() {
       ? "Roof logo enabled."
       : "Roof logo disabled.";
     renderManual();
-    const goose = manual.state.goose;
+    const goose = manual.state.goose??{stage:"disabled",bandStart:0,bandEnd:0,honks:0,requiredHonks:0,disabledReason:"Crane has no goose/battery"};
     $("goose-status").textContent =
       `${d.state.mode==='vs'?'Rounds':'Levels'} ${goose.bandStart}–${goose.bandEnd} · ${goose.stage !== "idle" ? `Helper ${goose.stage}` : goose.disabledReason ? `Disabled: ${goose.disabledReason}` : goose.used ? "Summon used" : goose.lastRefund && goose.honks===19 ? "Refunded: no pre-drive route" : "Summon available"} · ${goose.honks}/${goose.requiredHonks} actual honks this level${d.state.gooseAchievement ? " · Goose Club earned" : ""}`;
     $("reset-goose").disabled =
@@ -142,7 +148,7 @@ async function refresh() {
     }
     $("login").hidden = true;
     $("dashboard").hidden = false;
-    $("status").textContent =
+    $("status").textContent = d.state.mode==='crane'?`Crane · ${d.state.phase} · ${d.state.loaded}/${d.state.target} loaded · ${d.state.lost} lost · ${d.connectedViewers} viewers`:
       `Level ${d.state.level} · ${d.state.falls} falls · ${d.state.phase} · ${d.connectedViewers} viewers · ${d.state.queueDepth} queued`;
     $("players").replaceChildren();
     for (const p of d.players) {
@@ -192,13 +198,14 @@ $("login-form").onsubmit = async (e) => {
     $("login-error").textContent = e.message;
   }
 };
-async function action(name, seed) {
+async function action(name, seed, confirmation) {
   if (busy) return;
   busy = true;
   try {
-    await api("actions", { action: name, ...(seed ? { seed } : {}) });
+    await api("actions", { action: name, ...(seed ? { seed } : {}), ...(confirmation ? { confirmation } : {}) });
+    if (name === "resetGameState") { manualReceipt = null; $("manual-feedback").textContent = ""; wipeInspector(); }
     $("admin-feedback").textContent =
-      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started", resetGoose: "Goose availability reset for this level band" }[name]}.`;
+      `${{ stop: "Cart stopped", pause: "Game paused", resume: "Game resumed", restart: "Level restarted", skip: "Advanced to next level", newRun: "New game started", resetGameState: "Factory reset complete; all mobile guests disconnected", resetGoose: "Goose availability reset for this level band" }[name]}.`;
     await refresh();
   } catch (e) {
     $("admin-feedback").textContent = e.message;
@@ -210,12 +217,13 @@ $("actions").onclick = (e) => {
   if (e.target.dataset.action) action(e.target.dataset.action);
 };
 $("new-game").onclick = () => {
-  if (
-    confirm(
-      "Start a new game? This resets level to 1, falls, headlights, player activity and all player cooldowns.",
-    )
-  )
-    action("newRun", $("seed").value.trim());
+  const confirmation = prompt("FACTORY RESET: erase ALL progress, achievements, player/crew records and history, restore shipped game settings and disconnect every mobile guest. This cannot be undone. Type RESET GAME STATE to confirm.");
+  if (confirmation === null) return;
+  if (confirmation !== "RESET GAME STATE") {
+    $("admin-feedback").textContent = "Reset cancelled: type RESET GAME STATE exactly.";
+    return;
+  }
+  action("resetGameState", undefined, confirmation);
 };
 $("logout").onclick = async () => {
   try {
@@ -406,17 +414,15 @@ setInterval(() => {
   if (!document.hidden) refreshInspector();
 }, 2000);
 
-let mobileBusy = false,
-  mobileInfo = null;
+let mobileBusy = false;
 function renderMobile(info) {
-  mobileInfo = info;
   if (!mobileBusy) $("mobile-enabled").checked = info.enabled;
-  const target = renderJoinPanel($("admin-join-preview"), info);
+  if (!mobileBusy) $("mobile-join-mode").value = info.joinMode;
+  renderJoinPanel($("admin-join-preview"), info);
   // Show address warnings even when participation is disabled, before enabling it.
   $("admin-join-preview").hidden = false;
   $("mobile-capacity").textContent =
     `${info.count} / ${info.capacity} registered mobile players · sessions last ${info.sessionHours} hours`;
-  $("copy-join-url").disabled = !target.url;
   $("mobile-players").replaceChildren();
   if (!info.players.length) {
     const tr = document.createElement("tr"),
@@ -475,12 +481,7 @@ $("mobile-enabled").onchange = async () => {
     await refresh();
   }
 };
-$("copy-join-url").onclick = () =>
-  copyText(
-    joinDestination(mobileInfo?.publicOrigin ?? location.origin).url,
-    null,
-    $("mobile-feedback"),
-  );
+
 
 refresh();
 setInterval(refresh, 1000);
@@ -504,9 +505,15 @@ $("reset-goose").onclick = () => action("resetGoose");
 let competitionState=null;
 function renderCompetition(d){
   competitionState=d.state;
-  const vs=d.state.mode==='vs';
+  const vs=d.state.mode==='vs',crane=d.state.mode==='crane';
+  $('crane-admin').hidden=!crane;
+  for(const m of ['coop','vs','crane'])$('mode-available-'+m).checked=d.settings.modePolicy.available.includes(m);$('mode-host-allowed').checked=d.settings.modePolicy.allowHostSelection;
+  if(crane){$('crane-admin-status').textContent=`${d.state.phase} · ${d.state.loaded}/${d.state.target} loaded · ${d.state.lost} lost · ${Math.ceil(d.state.remainingMs/1000)} seconds · ${d.state.crane.holding?'Holding cargo':'Empty'}`;
+    if(!document.activeElement?.closest('#crane-policy-form'))for(const k of ['horizontal','hoist','yaw']){ $('crane-admin-'+k).value=d.settings.cranePolicy[k];$('crane-admin-'+k+'Locked').checked=d.settings.cranePolicy[k+'Locked']}
+    const select=$('crane-admin-host'),old=select.value;select.replaceChildren();for(const m of d.state.membership.roster.filter(m=>m.connected&&m.mobile)){const o=document.createElement('option');o.value=m.id;o.textContent=m.name;select.append(o)}select.value=old;
+  }
   $('admin-vs-controls').hidden=!vs;
-  $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:'Cooperative game selected';
+  $('competition-status').textContent=vs?`${d.state.phase} · Round ${d.state.round} · Red ${d.state.scores.red} / Blue ${d.state.scores.blue} · Host ${d.state.competition.hostName??'vacant'}`:crane?'Crane · shared ship loading':'Cooperative game selected';
   if(!document.activeElement?.closest('#competition-admin')){
     const p=d.state.serverControlPolicy;
     $('admin-mode').value=d.state.mode;
@@ -531,3 +538,25 @@ $('admin-cart').onchange=()=>refresh();
 for(const b of document.querySelectorAll('[data-match-action]'))b.onclick=()=>{if(b.dataset.matchAction==='endMatch'&&!confirm('Abort this match?'))return;policyRequest('competition',{action:b.dataset.matchAction})};
 
 for(const b of document.querySelectorAll('[data-admin-team]'))b.onclick=()=>policyRequest('competition',{action:'team',targetId:$('admin-team-target').value,teamId:b.dataset.adminTeam});
+
+$('crane-policy-form').onsubmit=e=>{e.preventDefault();const p={};for(const k of ['horizontal','hoist','yaw']){p[k]=Number($('crane-admin-'+k).value);p[k+'Locked']=$('crane-admin-'+k+'Locked').checked}policyRequest('crane-policy',p)};
+$('crane-admin-setup').onsubmit=e=>{e.preventDefault();policyRequest('crane',{action:'configure',rules:{target:Number($('crane-admin-target').value),minutes:Number($('crane-admin-minutes').value)}})};
+for(const b of document.querySelectorAll('[data-crane-admin]'))b.onclick=()=>policyRequest('crane',{action:b.dataset.craneAdmin});
+for(const b of document.querySelectorAll('[data-crane-drive]'))b.onclick=async()=>{const s=competitionState;try{await api('commands',{requestId:`crane-admin-${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`,expectedMode:'crane',expectedModeEpoch:s.modeEpoch,expectedRoundId:s.roundId,expectedAttemptId:s.attemptId,payload:{...manual.identity,command:b.dataset.craneDrive}});await refresh()}catch(e){$('policy-feedback').textContent=e.message}};
+$('crane-admin-transfer').onclick=()=>policyRequest('crane',{action:'transfer',targetId:$('crane-admin-host').value});
+$('mode-policy-form').onsubmit=e=>{e.preventDefault();policyRequest('mode-policy',{available:['coop','vs','crane'].filter(m=>$('mode-available-'+m).checked),allowHostSelection:$('mode-host-allowed').checked})};
+
+$("mobile-join-mode").onchange = async () => {
+  if (mobileBusy) return;
+  mobileBusy = true;
+  $("mobile-join-mode").disabled = true;
+  try {
+    await api("mobile", { joinMode: $("mobile-join-mode").value });
+    $("mobile-feedback").textContent = "Join presentation saved.";
+  } catch (e) { $("mobile-feedback").textContent = e.message; }
+  finally {
+    mobileBusy = false;
+    $("mobile-join-mode").disabled = false;
+    await refresh();
+  }
+};

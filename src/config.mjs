@@ -90,7 +90,10 @@ export function readConfig(env = process.env) {
     );
   if (!["true", "false"].includes(env.LOGO_ENABLED ?? "false"))
     throw new Error("LOGO_ENABLED must be true or false");
+  if(env.COOKIE_NAMESPACE&&!/^[a-z][a-z0-9_]{0,31}$/.test(env.COOKIE_NAMESPACE))throw new Error("COOKIE_NAMESPACE must be a short lowercase identifier");
   return {
+    cookieNamespace:env.COOKIE_NAMESPACE??"cart",
+    reviewLabel:(env.REVIEW_LABEL??"").slice(0,100),
     mobileEnabled: mobileEnabled === "true",
     mobileMaxPlayers,
     mobileSessionMs: mobileSessionHours * 3600000,
@@ -105,4 +108,13 @@ export function readConfig(env = process.env) {
     dataPath: env.DATA_PATH ?? "/data/cart.sqlite",
     port: Number(env.PORT ?? 3000),
   };
+}
+
+// Deployment/security wiring has no public factory credential. Only product
+// configuration is reset; transport, credentials and the data volume stay valid.
+export function applyFactoryGameDefaults(config) {
+  const defaults = readConfig({ADMIN_PASSWORD:config.adminPassword, API_TOKEN:config.apiToken});
+  for (const key of ['reviewLabel','mobileEnabled','mobileMaxPlayers','mobileSessionMs','logoEnabled','logoFile','useUserGuid','cooldownMs'])
+    config[key] = defaults[key];
+  return config;
 }

@@ -378,15 +378,14 @@ try {
   admin.once("dialog", async (dialog) => {
     assert.match(
       dialog.message(),
-      /resets level to 1, falls, headlights, player activity and all player cooldowns/,
+      /Type RESET GAME STATE/,
     );
-    await dialog.accept();
+    await dialog.accept("RESET GAME STATE");
   });
-  await admin.locator("#seed").fill("browser-reset");
-  await admin.getByRole("button", { name: "New game…", exact: true }).click();
+  await admin.getByRole("button", { name: "RESET GAME STATE", exact: true }).click();
   await a.waitForFunction(
     () =>
-      window.cartView().state.seed === "browser-reset" &&
+      window.cartView?.().state?.seed === "department" &&
       window.cartView().state.level === 1 &&
       window.cartView().state.falls === 0 &&
       !window.cartView().state.lights,

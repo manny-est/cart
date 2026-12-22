@@ -14,7 +14,9 @@ export class ApiInspector {
     this.guestSecrets = () => [];
     this.entries = [];
     this.sequence = 0;
+    this.generation = 0;
   }
+  reset() { this.entries = []; this.sequence = 0; this.generation++; }
   redact(value) {
     let text = String(value);
     let guestSecrets;
@@ -74,6 +76,7 @@ export class ApiInspector {
     for (const key of [...url.searchParams.keys()])
       if (sensitive.test(key)) url.searchParams.set(key, hidden);
     req.apiActivity = {
+      generation: this.generation,
       started: performance.now(),
       at: Date.now(),
       method: req.method,
@@ -116,7 +119,7 @@ export class ApiInspector {
   }
   complete(req, status) {
     const r = req.apiActivity;
-    if (!r) return;
+    if (!r || r.generation !== this.generation) return;
     this.entries.push({
       id: ++this.sequence,
       at: r.at,
@@ -152,7 +155,13 @@ export class ApiInspector {
 
 export function instanceExamples(base, config, reveal, controls = null, context = null) {
   const token = reveal ? config.apiToken : hidden;
-  return [
+  const crane=context?.expectedMode==='crane';
+  const entries=crane?[
+    ...['moveLeft','moveRight','moveTowardShip','moveTowardDock'].map(c=>[c,{distance:controls.craneRules.horizontal}]),
+    ...['raise','lower'].map(c=>[c,{distance:controls.craneRules.hoist}]),
+    ...['rotateLeft','rotateRight'].map(c=>[c,{angleDeg:controls.craneRules.yaw}]),
+    ...['grab','release','stop','honk','lights'].map(c=>[c,{}])
+  ]:[
     ["forward", { distance: controls?.moveDistance.default ?? 5 }],
     ["reverse", { distance: controls?.moveDistance.default ?? 5 }],
     ["steerLeft", { angleDeg: controls?.steering.default ?? 10 }],
@@ -161,7 +170,7 @@ export function instanceExamples(base, config, reveal, controls = null, context 
     ["stop", {}],
     ["honk", { durationMs: 300 }],
     ["lights", { enabled: true }],
-  ].map(([command, parameters]) => {
+  ];return entries.map(([command, parameters]) => {
     const body = {
       requestId: `example-${randomUUID()}`,
       ...(context ?? {}),
