@@ -160,10 +160,48 @@ try {
           panel.x >= item.right ||
           panel.bottom <= item.y ||
           panel.y >= item.bottom,
-        `Responsive QR clears ${item.selector} at ${width}`,
+        `Responsive QR clears ${item.selector} at ${width}: ${JSON.stringify({panel,item})}`,
       );
   }
   await viewer.setViewportSize({ width: 1920, height: 1080 });
+  // LINK-only removes QR nodes in both presentations, including after QR was shown.
+  await admin.getByRole("tab", { name: "Mobile", exact: true }).click();
+  await admin.locator("#mobile-join-mode").selectOption("link");
+  await viewer.waitForFunction(() => document.querySelector('#join-panel').dataset.joinMode === 'link');
+  assert.equal(await viewer.locator('[data-join-qr]').count(), 0);
+  assert.equal(await admin.locator('[data-join-qr]').count(), 0);
+  assert.equal(await viewer.locator('[data-join-link]').evaluate(el => getComputedStyle(el).userSelect), 'text');
+  // Exercise the HTTP LAN fallback, where navigator.clipboard is unavailable.
+  await viewer.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {configurable:true,value:undefined});
+    document.execCommand = command => {
+      if (command !== 'copy') return false;
+      window.copiedJoinLink = window.getSelection().toString();
+      return true;
+    };
+  });
+  await viewer.locator('[data-join-copy]').click();
+  assert.equal(await viewer.evaluate(() => window.copiedJoinLink), expected);
+  await viewer.locator('[data-join-copy-status]').filter({hasText:'Join link copied.'}).waitFor();
+  // Both clipboard rejection and absent APIs leave a safe manual-copy path.
+  await viewer.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {configurable:true,value:{writeText:async()=>{throw Error('denied')}}});
+    document.execCommand = () => false;
+  });
+  await viewer.locator('[data-join-copy]').click();
+  await viewer.locator('[data-join-copy-status]').filter({hasText:'Select and copy'}).waitFor();
+  assert.equal(await viewer.evaluate(()=>window.getSelection().toString()),expected);
+  await viewer.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {configurable:true,value:{writeText:async text=>{window.copiedJoinLink=text}}});
+  });
+  await viewer.locator('[data-join-copy]').click();
+  await viewer.locator('[data-join-copy-status]').filter({hasText:'Join link copied.'}).waitFor();
+  assert.equal(await viewer.evaluate(()=>window.copiedJoinLink),expected);
+  const sharedJoinURL = await viewer.locator('[data-join-link]').getAttribute('href');
+  await screenshot(viewer, 'game-link-only.png');
+  await viewer.reload();
+  await viewer.waitForFunction(() => window.cartView?.().connected && document.querySelector('#join-panel').dataset.joinMode === 'link');
+  assert.equal(await viewer.locator('[data-join-qr]').count(),0,'A fresh link-only viewer never renders a QR');
   const phones = [];
   for (const profile of ["iPhone 13", "Pixel 7"]) {
     const context = await browser.newContext({ ...devices[profile] });
@@ -185,7 +223,7 @@ try {
         }
       }
     });
-    await page.goto(url + "/join");
+    await page.goto(sharedJoinURL);
     await page.locator("#guest-join").waitFor();
     await page.waitForFunction(
       () => !document.querySelector("#guest-join").disabled,
@@ -227,6 +265,9 @@ try {
   await untilReady(second);
   await second.getByRole("button", { name: "Honk", exact: true }).click();
   await viewer.locator("#feed").filter({ hasText: "Avery" }).waitFor();
+  await admin.locator("#mobile-join-mode").selectOption("qr");
+  await viewer.locator('[data-join-qr]').waitFor();
+  assert.equal(await viewer.locator('[data-join-link]').getAttribute('href'), expected);
   await first.reload();
   await first.getByRole("heading", { name: /Next move in/ }).waitFor();
   const tab = await phones[0].context.newPage();
@@ -421,10 +462,10 @@ try {
     .getByRole("button", { name: "Kick Jordan", exact: true })
     .waitFor();
   await admin
-    .getByRole("button", { name: "Copy join URL", exact: true })
+    .getByRole("button", { name: "Copy join link", exact: true })
     .click();
   await admin
-    .locator("#mobile-feedback")
+    .locator("[data-join-copy-status]")
     .filter({ hasText: "copied" })
     .waitFor();
   await admin.screenshot({
@@ -464,7 +505,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Mobile browser acceptance passed: actual QR decode/custom port; iPhone/Android-sized independent sessions; duplicate names; all controls; independent cooldown/reload/tab protection; explicit retry/no replay; minimal state/no 3D; shared feed; dark/phase QR; new game, kick/disable and API coexistence. Physical devices were not tested.",
+    "Mobile browser acceptance passed: QR/link-only switch and fresh viewer; selectable URL; clipboard success/rejection/HTTP fallback; link enrollment/play; actual QR decode/custom port; iPhone/Android-sized independent sessions; duplicate names; all controls; independent cooldown/reload/tab protection; explicit retry/no replay; minimal state/no 3D; shared feed; dark/phase QR; new game, kick/disable and API coexistence. Physical devices were not tested.",
   );
   console.log("Screenshots: " + output);
 } finally {

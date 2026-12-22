@@ -186,7 +186,13 @@ return msg;</pre
         <h2>Optional phone controllers and reactions</h2>
         <p>
           Ask the operator to enable Mobile participation in /admin, then scan
-          the QR on the shared screen or open <a href="/join">/join</a>. Phones
+          the QR on the shared screen or open <a href="/join">/join</a>. Choose
+          <strong>Link only (no QR)</strong> in Admin → Mobile → Join presentation,
+          or the current Host phone's Join presentation control. Link mode shows
+          a selectable, clickable URL and Copy join link button with no QR image.
+          The presentation choice survives restarts; enabling participation still
+          follows MOBILE_JOIN_ENABLED after restart. Use a LAN-reachable PUBLIC_ORIGIN
+          so another device can open the link. Phones
           need only a unique display name; they never receive the integration
           token. Their eight discrete controls use the same per-player cooldown
           and shared cart. Guest API routes and CSRF/session details are

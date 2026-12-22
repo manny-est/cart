@@ -61,6 +61,14 @@ try {
     b = await join("Harbor Two");
   await a.locator("#crane-host").waitFor();
   assert.equal(await b.locator("#crane-host").isVisible(), false);
+  await a.locator('#host-join-presentation').waitFor();
+  assert.equal(await b.locator('#host-join-presentation').isVisible(), false);
+  await a.locator('#host-join-mode').selectOption('link');
+  await a.locator('#host-save-join-mode').click();
+  await a.locator('#host-join-feedback').filter({hasText:'saved'}).waitFor();
+  await viewer.waitForFunction(()=>document.querySelector('#join-panel').dataset.joinMode==='link');
+  assert.equal(await viewer.locator('[data-join-qr]').count(),0);
+  assert.equal(await viewer.locator('[data-join-link]').getAttribute('href'),url+'/join');
   await a.locator("#crane-host summary").click();
   await a.locator("#crane-host-target").fill("1");
   await a.locator("#crane-host-rules button").click();
@@ -117,6 +125,9 @@ try {
   await viewer.locator("#sound").click();
   await viewer.locator("#music").click();
   await a.screenshot({ path: output + "/phone.png" });
+  await a.locator('#host-join-mode').selectOption('qr');
+  await a.locator('#host-save-join-mode').click();
+  await viewer.locator('[data-join-qr]').waitFor();
   const verifyQr = async () => {
     const qr = viewer.locator("[data-join-qr]");
     await qr.evaluate(async (image) => {
@@ -144,6 +155,13 @@ try {
   await a.locator("#crane-host-transfer").click();
   await b.locator("#crane-host").waitFor();
   await a.waitForFunction(() => document.querySelector("#crane-host").hidden);
+  assert.equal(await a.locator('#host-join-presentation').isVisible(),false);
+  await b.locator('#host-join-mode').selectOption('link');
+  await b.locator('#host-save-join-mode').click();
+  await viewer.waitForFunction(()=>document.querySelector('#join-panel').dataset.joinMode==='link');
+  await b.locator('#host-join-mode').selectOption('qr');
+  await b.locator('#host-save-join-mode').click();
+  await viewer.locator('[data-join-qr]').waitFor();
   const admin = await browser.newPage();
   admin.on("pageerror", (e) => errors.push(e.message));
   await admin.goto(url + "/admin");
@@ -268,7 +286,7 @@ try {
   assert.deepEqual(errors, []);
   assert.ok(await viewer.locator("[data-join-qr]").isVisible());
   console.log(
-    "Crane viewer/two phones/host transfer/password admin/music/effects/QR browser flow passed. No physical device/speaker claim.",
+    "Crane viewer/two phones/Host join presentation/host transfer/password admin/music/effects/QR browser flow passed. No physical device/speaker claim.",
   );
 } finally {
   await browser.close();

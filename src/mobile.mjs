@@ -41,6 +41,12 @@ export function registerMobile(
 ) {
   const cookieName=name=>`${config.cookieNamespace??"cart"}_${name}`;
   let enabled = config.mobileEnabled ?? false;
+  let joinMode = store.setting("mobileJoinMode", "qr");
+  if (!["qr", "link"].includes(joinMode)) joinMode = "qr";
+  function saveJoinMode(mode) {
+    store.saveSetting("mobileJoinMode", mode);
+    joinMode = mode;
+  }
   let runId = game.world.runId;
   let joinSequence = 0;
   const identities = new Map(
@@ -78,6 +84,7 @@ export function registerMobile(
     cleanup();
     return {
       enabled,
+      joinMode,
       count: sessions.size,
       capacity: limit,
       reactions: reactions.filter(
@@ -132,7 +139,7 @@ export function registerMobile(
   const reactions = [];
   function controllerState(s) {
     const competitive = game.controller?.(s);
-    if (competitive) return competitive;
+    if (competitive) return { ...competitive, joinMode };
     const snapshot = game.state();
     const p = player(s),
       result = game.results.get(s.lastId);
@@ -163,6 +170,7 @@ export function registerMobile(
             actualDistance: result.actualDistance,
           }
         : null,
+      joinMode,
       mode: "coop",modeEpoch:snapshot.modeEpoch,modePolicy:game.modePolicy,isHost:game.members.hostSessionId===s.id,membership:game.members.state(),
       settings: {
         moveDistance: game.settings().moveDistance,
@@ -396,6 +404,14 @@ export function registerMobile(
   }
   app.post("/api/v1/mobile/host", (req) => {
     const s=authenticate(req,true);
+    if (req.body?.action === "joinPresentation") {
+      game.members.assertHost(s.id, req.body.context);
+      if (!exact(req.body, ["action", "context", "joinMode"]) || !["qr", "link"].includes(req.body.joinMode))
+        fail(400, "INVALID_JOIN_MODE", "Choose qr or link for joinMode.");
+      saveJoinMode(req.body.joinMode);
+      changed();
+      return controllerState(s);
+    }
     if(req.body?.action==='remove'){
       game.members.assertHost(s.id,req.body.context);
       return removeParticipant(req.body.targetId);
@@ -427,13 +443,16 @@ export function registerMobile(
   }
   app.post("/api/v1/admin/mobile", (req) => {
     adminSession(req, true);
-    if (!exact(req.body, ["enabled"]) || typeof req.body.enabled !== "boolean")
-      fail(400, "INVALID_MOBILE", "Supply enabled as a boolean.");
-    if (!req.body.enabled) {
+    if (!exact(req.body, ["enabled", "joinMode"]) || !Object.keys(req.body).length ||
+        ("enabled" in req.body && typeof req.body.enabled !== "boolean") ||
+        ("joinMode" in req.body && !["qr", "link"].includes(req.body.joinMode)))
+      fail(400, "INVALID_MOBILE", "Supply enabled as a boolean and/or joinMode as qr or link.");
+    if ("joinMode" in req.body) saveJoinMode(req.body.joinMode);
+    if (req.body.enabled === false) {
       expire([...sessions.values()]);
       bootstraps.clear();
     }
-    enabled = req.body.enabled;
+    if ("enabled" in req.body) enabled = req.body.enabled;
     changed();
     return adminState();
   });

@@ -1,3 +1,7 @@
+# Unreleased review: QR/link-only join presentation
+
+Admin and current Host can choose saved QR or link-only presentation. The latter removes QR nodes/encoding and shows a selectable/clickable URL with accessible copying and HTTP LAN fallback. Mobile authentication, enablement/cap, cooldowns and the common `/join` path are preserved. 241 unit/API tests, build, mobile/Crane browser suites and runtime dependency audit pass. [Behavior and verification](JOIN_PRESENTATION.md). Stable release/production hold remains in effect; private review image and preview evidence are tracked outside Git.
+
 > Unreleased Crane review: [candidate checkpoint](CRANE_STATUS.md). Owner testing and explicit approval are required before any release or production change. The 2.1.0 release record below remains the current production baseline.
 
 # Current checkpoint — Cart 2.1.0 complete

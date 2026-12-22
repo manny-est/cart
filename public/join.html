@@ -175,6 +175,12 @@
           </button>
         </div>
         <p id="reaction-feedback" role="status"></p>
+        <section id="host-join-presentation" class="phone-card" hidden>
+          <label>Join presentation<select id="host-join-mode"><option value="qr">QR code</option><option value="link">Link only (no QR)</option></select></label>
+          <button type="button" id="host-save-join-mode">Save join presentation</button>
+          <p>Saved across restarts. Share the join URL shown on the game screen.</p>
+          <p id="host-join-feedback" role="status"></p>
+        </section>
         <details id="host-panel" class="phone-card" hidden>
           <summary>Host controls</summary>
           <p id="host-summary"></p>

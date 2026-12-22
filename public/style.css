@@ -786,6 +786,8 @@ summary {
 }
 
 .join-panel {
+  max-height: calc(100dvh - 24rem);
+  overflow: auto;
   position: fixed;
   left: 2.5rem;
   top: 11rem;
@@ -1176,3 +1178,12 @@ summary {
 .celebration .crane-records { font-size: .8rem; }
 .crane-mode .view-controls #reset-view { grid-column: 2; grid-row: 1; }
 .crane-mode #crane-view-options { grid-column: 1; grid-row: 1; align-self: center; }
+
+/* A plain join URL is usable on LAN HTTP without clipboard permissions. */
+[data-join-link] { user-select: text; -webkit-user-select: text; }
+[data-join-mode="link"] [data-join-link] {
+  font-size: 1.05rem; font-weight: 700; padding: .8rem;
+  border: 1px solid currentColor; border-radius: .5rem; margin-bottom: .8rem;
+}
+[data-join-copy] { margin-top: .65rem; }
+[data-join-copy-status]:empty { display: none; }

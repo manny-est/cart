@@ -1,3 +1,7 @@
+# Join presentation option — unreleased review
+
+QR/link-only selection is implemented in Admin → Mobile and current Host phone controls. The SQLite choice survives restarts; link mode renders no QR and uses the same mobile enrollment/controller flow, caps and cooldowns. [Behavior and verification](JOIN_PRESENTATION.md). Validation: 241 unit/API tests, build, mobile browser and Crane browser flows pass, including link-only enrollment/play, HTTP copy fallback, fresh-viewer QR absence and Host transfer. Isolated image/preview evidence is maintained privately. Production/public releases remain untouched pending explicit approval.
+
 # Approved improvements 1–9, 11–12 — unreleased
 
 2026-12-11: both requested phases implemented. Phase1 covers authoritative placement/hold feedback, distinct sound, practice/debrief, graphics, readiness/cue/camera options and crew queue; Phase2 adds cosmetic mechanisms/contact dust and atomic local crew records. Item10 keyboard controls and13–15 remain excluded. [Per-item behavior and verification](CRANE_APPROVED_UPGRADE.md) · [phase checkpoint](CRANE_UPGRADE_PROGRESS.md).

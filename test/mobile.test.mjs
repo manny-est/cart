@@ -806,3 +806,52 @@ test("goose reset requires administrator session/CSRF and preserves game, player
     409,
   );
 });
+
+test("join presentation persists without changing enablement, admission or player cooldown", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cart-join-mode-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "game.sqlite");
+  const { app } = await fixture(t, { mobileMaxPlayers: 1 }, path);
+  const a = await admin(app);
+  assert.equal((await app.inject({url:"/api/v1/state"})).json().mobile.joinMode, "qr");
+  for (const payload of [{}, {joinMode:"QR"}, {joinMode:null}, {enabled:false,joinMode:"bad"}, {joinMode:"link",capacity:99}])
+    assert.equal((await post(app,"admin/mobile",a,payload)).statusCode,400);
+  assert.equal((await post(app,"admin/mobile",{cookie:a.cookie},{joinMode:"link"})).statusCode,403);
+  assert.equal((await post(app,"admin/mobile",a,{joinMode:"link"})).json().joinMode,"link");
+  assert.equal((await app.inject({url:"/join"})).statusCode,200);
+  const g = await guest(app,"Link player");
+  assert.equal(g.r.statusCode,200);
+  assert.equal((await state(app,g)).json().joinMode,"link");
+  assert.equal((await guest(app,"Over cap")).r.statusCode,409);
+  assert.equal((await press(app,g)).statusCode,202);
+  assert.equal((await post(app,"admin/mobile",a,{joinMode:"qr"})).json().count,1);
+  assert.equal((await press(app,g)).statusCode,429);
+  await post(app,"admin/mobile",a,{joinMode:"link",enabled:false});
+  await app.close();
+  const {app: restarted} = await fixture(t,{mobileEnabled:false},path);
+  const mobile = (await restarted.inject({url:"/api/v1/state"})).json().mobile;
+  assert.equal(mobile.joinMode,"link");
+  assert.equal(mobile.enabled,false,"Presentation does not override deployment enablement");
+  assert.equal((await state(restarted,g)).statusCode,403);
+  const b = await admin(restarted);
+  assert.equal((await post(restarted,"admin/mobile",b,{enabled:true})).json().joinMode,"link");
+  assert.equal((await guest(restarted,"Link player")).r.statusCode,200);
+});
+
+test("join presentation Host mutations require current session, CSRF and context; transfer revokes authority", async (t) => {
+  const {app} = await fixture(t);
+  app.game.setMode("crane");
+  const host = await guest(app,"Host link"), other = await guest(app,"Crew link");
+  const hostState = (await state(app,host)).json();
+  const body = {action:"joinPresentation",context:hostState.membership.context,joinMode:"link"};
+  assert.equal((await post(app,"mobile/host",{},body)).statusCode,401);
+  assert.equal((await post(app,"mobile/host",{cookie:host.headers.cookie},body)).statusCode,403);
+  assert.equal((await post(app,"mobile/host",other.headers,body)).statusCode,403);
+  assert.equal((await post(app,"mobile/host",host.headers,{...body,context:{...body.context,roundId:"old"}})).statusCode,409);
+  assert.equal((await post(app,"mobile/host",host.headers,{...body,joinMode:"bad"})).statusCode,400);
+  assert.equal((await post(app,"mobile/host",host.headers,body)).json().joinMode,"link");
+  const targetId = hostState.membership.roster.find(m=>m.name==="Crew link").id;
+  assert.equal((await post(app,"mobile/host",host.headers,{action:"transfer",context:body.context,targetId})).statusCode,200);
+  assert.equal((await post(app,"mobile/host",host.headers,{...body,joinMode:"qr"})).statusCode,403);
+  assert.equal((await post(app,"mobile/host",other.headers,{...body,joinMode:"qr"})).json().joinMode,"qr");
+});

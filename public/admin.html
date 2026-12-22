@@ -108,6 +108,8 @@
               available. The environment defines the initial state after
               restart.
             </p>
+            <label>Join presentation<select id="mobile-join-mode"><option value="qr">QR code</option><option value="link">Link only (no QR)</option></select></label>
+            <p class="hint">Presentation is saved across restarts. The same join URL works in either mode.</p>
             <div id="admin-join-preview" class="admin-join-preview">
               <img
                 data-join-qr
@@ -120,7 +122,6 @@
               <p data-join-warning class="join-warning" hidden></p>
             </div>
             <p id="mobile-capacity"></p>
-            <button type="button" id="copy-join-url">Copy join URL</button>
             <p id="mobile-feedback" role="status"></p>
             <div class="scroll-table">
               <table>

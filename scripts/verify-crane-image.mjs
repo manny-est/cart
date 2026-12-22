@@ -74,6 +74,8 @@ try {
   await start();
   await login();
   const coop = (await req("/api/v1/state")).data;
+  assert.equal(coop.mobile.joinMode, "qr");
+  assert.equal((await admin("mobile", { joinMode: "link" })).joinMode, "link");
   await admin("mode", { mode: "crane" });
   await req(
     "/api/v1/players/join",
@@ -107,6 +109,8 @@ try {
   await login();
   const restored = (await req("/api/v1/state")).data;
   assert.equal(restored.phase, "PAUSED");
+  assert.equal(restored.mobile.joinMode, "link");
+  assert.equal((await admin("mobile", { joinMode: "qr" })).joinMode, "qr");
   assert.equal(restored.crane.holding, s.crane.holding);
   assert.equal(restored.cargo.length, s.cargo.length);
   assert.notEqual(restored.modeEpoch, s.modeEpoch);
@@ -127,6 +131,7 @@ try {
       passed: true,
       image,
       checks: [
+        "persisted join presentation after container replacement",
         "local image Crane pickup",
         "coherent held volume replacement",
         "fresh context and revoked sessions",

@@ -367,6 +367,8 @@ setInterval(() => {
 }, 100);
 
 function renderHost() {
+  $('host-join-presentation').hidden = !state.isHost;
+  if (document.activeElement !== $('host-join-mode')) $('host-join-mode').value = state.joinMode ?? 'qr';
   const vs=state.mode==='vs',crane=state.mode==='crane';document.body.dataset.team=vs?state.teamId:'';
   $('crane-host').hidden=!(crane&&state.isHost);
   $('host-mode-choice').hidden=!(state.isHost&&state.modePolicy?.allowHostSelection);
@@ -433,3 +435,14 @@ $('crane-host-rules').onsubmit=e=>{e.preventDefault();const rules={};for(const k
 $('crane-host-transfer').onclick=()=>craneHost('transfer',{targetId:$('crane-host-guest').value});
 $('crane-host-remove').onclick=()=>craneHost('remove',{targetId:$('crane-host-guest').value});
 $('host-change-mode').onclick=()=>craneHost('mode',{mode:$('host-mode').value});
+
+$('host-save-join-mode').onclick = async () => {
+  const button = $('host-save-join-mode');
+  button.disabled = true;
+  try {
+    await api('host', { action: 'joinPresentation', context: state.membership.context, joinMode: $('host-join-mode').value });
+    $('host-join-feedback').textContent = 'Join presentation saved.';
+    await poll();
+  } catch (e) { $('host-join-feedback').textContent = e.message; }
+  finally { button.disabled = false; }
+};

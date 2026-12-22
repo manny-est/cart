@@ -1,4 +1,4 @@
-import { renderJoinPanel, joinDestination } from "./join-qr.mjs";
+import { renderJoinPanel } from "./join-qr.mjs";
 const $ = (id) => document.getElementById(id);
 let csrf = "",
   busy = false;
@@ -407,17 +407,15 @@ setInterval(() => {
   if (!document.hidden) refreshInspector();
 }, 2000);
 
-let mobileBusy = false,
-  mobileInfo = null;
+let mobileBusy = false;
 function renderMobile(info) {
-  mobileInfo = info;
   if (!mobileBusy) $("mobile-enabled").checked = info.enabled;
-  const target = renderJoinPanel($("admin-join-preview"), info);
+  if (!mobileBusy) $("mobile-join-mode").value = info.joinMode;
+  renderJoinPanel($("admin-join-preview"), info);
   // Show address warnings even when participation is disabled, before enabling it.
   $("admin-join-preview").hidden = false;
   $("mobile-capacity").textContent =
     `${info.count} / ${info.capacity} registered mobile players · sessions last ${info.sessionHours} hours`;
-  $("copy-join-url").disabled = !target.url;
   $("mobile-players").replaceChildren();
   if (!info.players.length) {
     const tr = document.createElement("tr"),
@@ -476,12 +474,7 @@ $("mobile-enabled").onchange = async () => {
     await refresh();
   }
 };
-$("copy-join-url").onclick = () =>
-  copyText(
-    joinDestination(mobileInfo?.publicOrigin ?? location.origin).url,
-    null,
-    $("mobile-feedback"),
-  );
+
 
 refresh();
 setInterval(refresh, 1000);
@@ -545,3 +538,18 @@ for(const b of document.querySelectorAll('[data-crane-admin]'))b.onclick=()=>pol
 for(const b of document.querySelectorAll('[data-crane-drive]'))b.onclick=async()=>{const s=competitionState;try{await api('commands',{requestId:`crane-admin-${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`,expectedMode:'crane',expectedModeEpoch:s.modeEpoch,expectedRoundId:s.roundId,expectedAttemptId:s.attemptId,payload:{...manual.identity,command:b.dataset.craneDrive}});await refresh()}catch(e){$('policy-feedback').textContent=e.message}};
 $('crane-admin-transfer').onclick=()=>policyRequest('crane',{action:'transfer',targetId:$('crane-admin-host').value});
 $('mode-policy-form').onsubmit=e=>{e.preventDefault();policyRequest('mode-policy',{available:['coop','vs','crane'].filter(m=>$('mode-available-'+m).checked),allowHostSelection:$('mode-host-allowed').checked})};
+
+$("mobile-join-mode").onchange = async () => {
+  if (mobileBusy) return;
+  mobileBusy = true;
+  $("mobile-join-mode").disabled = true;
+  try {
+    await api("mobile", { joinMode: $("mobile-join-mode").value });
+    $("mobile-feedback").textContent = "Join presentation saved.";
+  } catch (e) { $("mobile-feedback").textContent = e.message; }
+  finally {
+    mobileBusy = false;
+    $("mobile-join-mode").disabled = false;
+    await refresh();
+  }
+};

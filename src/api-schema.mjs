@@ -404,9 +404,9 @@ openapi.paths["/api/v1/mobile/leave"] = {
 for (const [path, properties, required, summary] of [
   [
     "/api/v1/admin/mobile",
-    { enabled: { type: "boolean" } },
-    ["enabled"],
-    "Toggle mobile participation until restart; disable revokes guests and their unstarted work",
+    { enabled: { type: "boolean" }, joinMode: { enum: ["qr", "link"], description: "Saved in SQLite across restarts; default qr. Presentation only." } },
+    [],
+    "Supply enabled and/or joinMode. Enablement lasts until restart; joinMode persists. Disable revokes guests and their unstarted work",
   ],
   [
     "/api/v1/admin/mobile/kick",
@@ -424,6 +424,7 @@ for (const [path, properties, required, summary] of [
         type: "object",
         additionalProperties: false,
         required,
+        minProperties: 1,
         properties,
       }),
       responses: {
@@ -480,11 +481,11 @@ openapi.paths["/api/v1/admin/cooldown"] = {
   },
 };
 
-const matchContext={type:'object',additionalProperties:false,required:['generation','matchId','roundId','phase'],properties:{generation:{type:'string'},matchId:{type:['string','null']},roundId:{type:['string','null']},phase:{type:'string',enum:['LOBBY','COUNTDOWN','RACING','ROUND_RESULT','INTERMISSION','MATCH_RESULT','PAUSED']}}};
+const matchContext={type:'object',additionalProperties:false,required:['generation','matchId','roundId','phase'],properties:{generation:{type:'string'},matchId:{type:['string','null']},roundId:{type:['string','null']},phase:{type:'string',enum:['LOBBY','COUNTDOWN','RACING','ROUND_RESULT','INTERMISSION','MATCH_RESULT','PAUSED','LOADING','SUCCESS','TIMEOUT','ABORTED']}}};
 const matchRules={type:'object',additionalProperties:false,properties:{rounds:{type:'integer',minimum:1,maximum:20,default:5},roundMinutes:{type:'number',minimum:2,maximum:20,default:8},moveDistance:{type:'number',minimum:1,maximum:20,default:5},steering:{type:'number',minimum:1,maximum:10,default:10},moveLocked:{type:'boolean',default:false},steeringLocked:{type:'boolean',default:false},gooseEnabled:{type:'boolean',default:false}}};
-const management={type:'object',required:['action','context'],properties:{action:{type:'string',enum:['configure','start','practice','retry','next','pause','resume','endRound','endMatch','team','shuffle','transfer','remove']},context:matchContext,rules:matchRules,targetId:{type:'string'},teamId:{enum:['red','blue']}}};
+const management={type:'object',required:['action','context'],properties:{action:{type:'string',enum:['configure','start','practice','retry','next','pause','resume','endRound','endMatch','team','shuffle','transfer','remove','joinPresentation']},joinMode:{enum:['qr','link']},context:matchContext,rules:matchRules,targetId:{type:'string'},teamId:{enum:['red','blue']}}};
 openapi.paths['/api/v1/players/join']={post:{summary:'Enroll an authenticated integration in VS; no host authority',security:[{controller:[]}],requestBody:jsonBody({type:'object',additionalProperties:false,required:['user'],properties:{user:{type:'string',minLength:1,maxLength:48},userGuid:{type:'string',description:'Stable UUID required in GUID mode.'}}}),responses:{200:response('Sanitized member, current expectedMatchId/expectedRoundId/expectedCartId/expectedAttemptId context and membershipRevision'),400:response('Invalid identity'),401:response('Bearer token required'),409:response('VS not enabled')}}};
-openapi.paths['/api/v1/mobile/host']={post:{summary:'Current session Host management, guarded by lobby/match/round/phase',security:[{guestSession:[]}],parameters:guestCsrf,requestBody:jsonBody(management),responses:{200:response('Updated state or member'),401:response('Guest required'),403:response('CSRF/origin/Host required'),409:response('Stale context, frozen rules, locked server policy, empty team or server-admin pause')}}};
+openapi.paths['/api/v1/mobile/host']={post:{summary:'Current session Host management, guarded by lobby/match/round/phase',description:'joinPresentation with joinMode qr or link updates the saved shared-screen join presentation. It never enables joining, changes caps or alters gameplay rules.',security:[{guestSession:[]}],parameters:guestCsrf,requestBody:jsonBody(management),responses:{200:response('Updated state or member'),401:response('Guest required'),403:response('CSRF/origin/Host required'),409:response('Stale context, frozen rules, locked server policy, empty team or server-admin pause')}}};
 for(const [path,schema,summary] of [
  ['mode',{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{enum:['coop','vs','crane']}}},'Select co-op or VS while no live match exists'],
  ['control-policy',{type:'object',additionalProperties:false,properties:{moveDistance:{type:'number',minimum:1,maximum:20},steering:{type:'number',minimum:1,maximum:10},moveLocked:{type:'boolean'},steeringLocked:{type:'boolean'},gooseLockedOff:{type:'boolean'}}},'Persist server defaults and independent exact locks'],
